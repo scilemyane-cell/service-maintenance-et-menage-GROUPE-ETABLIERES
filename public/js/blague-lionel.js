@@ -3,9 +3,13 @@
 // juste après la connexion (là où le profil utilisateur est chargé).
 // Branché dans app-main.js (watchAuth) avec le nom + email du compte connecté.
 
-export function initBlagueLionel(nomUtilisateur) {
+export function initBlagueLionel(nomUtilisateur, role) {
   const CLE = 'blague-lionel-ouverte-20261130';
   const nom = String(nomUtilisateur || '').toLowerCase();
+  // Lien de test Super Admin : app.html?test-lionel=1 -> affiche tout de suite, sans rien enregistrer
+  let test = false;
+  try { test = role === 'super_admin' && new URLSearchParams(location.search).get('test-lionel') === '1'; } catch (e) {}
+  if (test) { setTimeout(() => afficher(true), 800); return; }
   if (!nom.includes('lionel')) return;
   try { if (localStorage.getItem(CLE)) return; } catch (e) {}
 
@@ -20,7 +24,7 @@ export function initBlagueLionel(nomUtilisateur) {
   };
   verifier();
 
-  function afficher() {
+  function afficher(modeTest) {
     if (document.getElementById('bl-overlay')) return;
     const style = document.createElement('style');
     style.textContent = `
@@ -70,7 +74,7 @@ export function initBlagueLionel(nomUtilisateur) {
       }, 650);
     });
     document.getElementById('bl-ok').addEventListener('click', () => {
-      try { localStorage.setItem(CLE, '1'); } catch (e) {}
+      if (!modeTest) { try { localStorage.setItem(CLE, '1'); } catch (e) {} }
       ov.remove();
     });
   }
