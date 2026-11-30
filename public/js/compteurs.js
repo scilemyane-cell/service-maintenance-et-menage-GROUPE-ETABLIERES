@@ -1319,8 +1319,8 @@ function labelPourCle(compteur, cle) {
   return lbl ? `${cle} — ${lbl}` : cle;
 }
 
-function photosBlockHTML(prefix, compteur, photos, optionnel = false) {
-  return clesIndex(compteur).map(cle => {
+function photosBlockHTML(prefix, compteur, photos, optionnel = false, cles = null) {
+  return (cles || clesIndex(compteur)).map(cle => {
     const photo = photos[cle];
     return `
       <div style="margin-bottom:12px">
@@ -1364,13 +1364,45 @@ function wirePhotosBlock(prefix, compteur, photos, onChange) {
       fileInput.click();
     });
   });
-  fileInput?.addEventListener("change", (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
+  fileInput?.addEventListener("change", async (e) => {
+    const brut = e.target.files[0];
+    e.target.value = ""; // permet de reprendre une photo identique
+    if (!brut) return;
     const cle = e.target.dataset.cle;
-    photos[cle] = { file, previewUrl: URL.createObjectURL(file) };
+    const statut = root.querySelector(`.${prefix}-photo-status`);
+    if (statut) statut.textContent = "⏳ Préparation de la photo…";
+    const file = await compresserPhoto(brut);
+    const photo = { file, previewUrl: URL.createObjectURL(file) };
+    // Envoi lancé tout de suite, en arrière-plan : au moment d'enregistrer, la photo est déjà partie.
+    photo.envoi = envoyerUnePhoto(compteur, cle, file);
+    photo.envoi.catch(() => {}); // en cas d'échec, l'enregistrement la renverra (ou la mettra en file d'attente)
+    photos[cle] = photo;
     onChange();
   });
+}
+
+// Réduit la photo (≈ 1600 px, JPEG) : 4 à 8 Mo → ~300 Ko, chiffres toujours lisibles.
+async function compresserPhoto(file) {
+  try {
+    if (!file.type.startsWith("image/") || file.size < 600 * 1024) return file;
+    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close?.();
+    const blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", 0.85));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], (file.name || "photo").replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg", lastModified: Date.now() });
+  } catch (e) { console.warn("Compression photo impossible, envoi de l'original :", e); return file; }
+}
+
+let jetonEnCours = null;
+async function envoyerUnePhoto(compteur, cle, file, token = null) {
+  const t = token || await (jetonEnCours ||= getAccessToken().finally(() => setTimeout(() => { jetonEnCours = null; }, 60000)));
+  const sousDossier = cle === "valeur" ? compteur.nom : `${compteur.nom} (${cle})`;
+  const { url, itemId, isImage, name } = await uploadToDrive(file, t, [compteur.dossierNom, "Relevé de compteur", sousDossier], DOSSIERS_ROOT_FOLDER);
+  return { url, itemId, isImage, name };
 }
 
 // Un superviseur/admin peut valider un relevé sans toutes les photos —
@@ -1390,14 +1422,13 @@ function photosCompletes(compteur, photos, user) {
 async function envoyerToutesLesPhotos(compteur, photos) {
   const token = await getAccessToken(); // un seul jeton pour tous les envois de ce relevé
   const resultat = {};
-  for (const [cle, photo] of Object.entries(photos)) {
-    if (photo.itemId) { resultat[cle] = photo; continue; } // déjà envoyée (repli après échec partiel)
-    const sousDossier = cle === "valeur" ? compteur.nom : `${compteur.nom} (${cle})`;
-    const { url, itemId, isImage, name } = await uploadToDrive(
-      photo.file, token, [compteur.dossierNom, "Relevé de compteur", sousDossier], DOSSIERS_ROOT_FOLDER
-    );
-    resultat[cle] = { url, itemId, isImage, name };
-  }
+  // En parallèle ; une photo déjà partie en arrière-plan n'est pas renvoyée.
+  await Promise.all(Object.entries(photos).map(async ([cle, photo]) => {
+    if (photo.itemId) { resultat[cle] = photo; return; } // déjà envoyée (repli après échec partiel)
+    const deja = photo.envoi ? await photo.envoi.catch(() => null) : null;
+    resultat[cle] = deja || await envoyerUnePhoto(compteur, cle, photo.file, token);
+    if (!deja) photo.envoi = Promise.resolve(resultat[cle]);
+  }));
   return resultat;
 }
 
@@ -1520,8 +1551,14 @@ async function ouvrirReleve(compteurId, retourSiteId) {
 function renderReleve() {
   const { compteur, valeurs, photos, illisibles } = ui.releveEnCours;
   const complet = photosCompletes(compteur, photos, mountedUser);
-  const champs = clesIndex(compteur).length > 1
-    ? clesIndex(compteur).map(k => `
+  // Compteur à plusieurs index (élec 4 index) : un index à la fois → valeur + photo → suivant.
+  const toutes = clesIndex(compteur), multi = toutes.length > 1;
+  const etape = multi ? Math.min(ui.releveEnCours.etape || 0, toutes.length - 1) : 0;
+  const clesEtape = multi ? [toutes[etape]] : toutes;
+  const derniere = !multi || etape === toutes.length - 1;
+  const etapeOk = (k) => (illisibles[k] || (valeurs[k] !== undefined && valeurs[k] !== "")) && (photos[k] || peutAntidater(mountedUser));
+  const champs = multi
+    ? clesEtape.map(k => `
         <label>${k}${libelleIndex(compteur, k) ? ` <span style="color:var(--text-dim);font-weight:400">(${esc(libelleIndex(compteur, k))})</span>` : ""}
           <input type="number" inputmode="decimal" min="0" step="0.01" id="cpt-r-${k}" value="${valeurs[k] ?? ""}" placeholder="kWh" ${illisibles[k] ? "disabled" : ""}>
         </label>
@@ -1545,6 +1582,8 @@ function renderReleve() {
         ${compteur.emplacement ? `<p class="hint" style="margin:0 0 12px">${esc(compteur.emplacement)}</p>` : ""}
         ${compteur.dernierReleve ? `<p class="hint" style="margin:0 0 12px">Dernier relevé : ${formatDate(compteur.dernierReleve.at)} — ${formatValeurs(compteur)}</p>` : ""}
 
+        ${multi ? `<div style="display:flex;gap:6px;margin:0 0 12px">${toutes.map((k, i) => `<button type="button" data-cpt-etape="${i}" style="flex:1;padding:6px 2px;border-radius:8px;border:2px solid ${i === etape ? "var(--gold)" : "var(--border)"};background:${etapeOk(k) ? "rgba(27,175,122,.15)" : "var(--panel-alt)"};color:var(--text);font-size:12px;font-weight:700;cursor:pointer">${etapeOk(k) ? "✓ " : ""}${esc(k)}<br><span style="font-weight:400;font-size:11px">${illisibles[k] ? "illisible" : valeurs[k] ? esc(String(valeurs[k])) : "—"}</span></button>`).join("")}</div>
+          <p style="margin:0 0 8px;font-weight:700">Index ${etape + 1} / ${toutes.length}</p>` : ""}
         <div class="form-grid">${champs}</div>
 
         ${peutAntidater(mountedUser) ? `
@@ -1554,10 +1593,13 @@ function renderReleve() {
           <p class="hint" style="margin:2px 0 0">Laisse aujourd'hui par défaut, ou choisis une date antérieure si ce relevé a été fait plus tôt et pas encore saisi.</p>
         ` : ""}
 
-        <label style="display:block;font-size:11px;color:var(--text-dim);margin:14px 0 6px">${peutAntidater(mountedUser) ? "Photo(s) — optionnelle(s) pour un superviseur/admin (utile pour compléter d'anciens relevés)" : clesIndex(compteur).length > 1 ? `Une photo par index (${clesIndex(compteur).length} obligatoires)` : "Photo du compteur (obligatoire)"}</label>
-        <div id="cpt-r-photo-zone">${photosBlockHTML("cpt-r", compteur, photos, peutAntidater(mountedUser))}</div>
+        <label style="display:block;font-size:11px;color:var(--text-dim);margin:14px 0 6px">${peutAntidater(mountedUser) ? "Photo — optionnelle pour un superviseur/admin (utile pour compléter d'anciens relevés)" : multi ? "Photo de cet index (obligatoire)" : "Photo du compteur (obligatoire)"}</label>
+        <div id="cpt-r-photo-zone">${photosBlockHTML("cpt-r", compteur, photos, peutAntidater(mountedUser), clesEtape)}</div>
 
-        <button class="add-btn" id="cpt-r-save" style="width:100%;margin-top:16px;font-size:15px;padding:12px" ${complet ? "" : "disabled style=\"opacity:.5\""}>✓ Enregistrer le relevé</button>
+        ${derniere
+          ? `<button class="add-btn" id="cpt-r-save" style="width:100%;margin-top:16px;font-size:15px;padding:12px" ${complet ? "" : "disabled style=\"opacity:.5\""}>✓ Enregistrer le relevé</button>`
+          : `<button class="add-btn" id="cpt-r-next" style="width:100%;margin-top:16px;font-size:15px;padding:12px">Index suivant →</button>`}
+        ${multi && etape > 0 ? `<button class="nav-btn" id="cpt-r-prev" style="width:100%;margin-top:8px">← Index précédent</button>` : ""}
         <div id="cpt-r-status" style="font-size:12px;margin-top:10px"></div>
       </div>
     </div>
@@ -1586,7 +1628,17 @@ function renderReleve() {
   activerChoixDate(mountedContainer);
   document.getElementById("cpt-r-date")?.addEventListener("change", (e) => { ui.releveEnCours.dateChoisie = e.target.value; });
   wirePhotosBlock("cpt-r", compteur, photos, () => { syncValeurs(); render(); });
-  document.getElementById("cpt-r-save").addEventListener("click", async () => {
+  mountedContainer.querySelectorAll("[data-cpt-etape]").forEach(b => b.addEventListener("click", () => { syncValeurs(); ui.releveEnCours.etape = +b.dataset.cptEtape; render(); }));
+  document.getElementById("cpt-r-prev")?.addEventListener("click", () => { syncValeurs(); ui.releveEnCours.etape = etape - 1; render(); });
+  document.getElementById("cpt-r-next")?.addEventListener("click", () => {
+    syncValeurs();
+    const k = toutes[etape], st = document.getElementById("cpt-r-status");
+    if (!illisibles[k] && (valeurs[k] === undefined || valeurs[k] === "")) { st.innerHTML = `<span style="color:var(--red)">Saisis la valeur de l'index ${esc(k)}, ou coche « Illisible ».</span>`; return; }
+    if (!photos[k] && !peutAntidater(mountedUser)) { st.innerHTML = `<span style="color:var(--red)">Prends la photo de l'index ${esc(k)}.</span>`; return; }
+    ui.releveEnCours.etape = etape + 1; render();
+    setTimeout(() => document.getElementById(`cpt-r-${toutes[etape + 1]}`)?.focus(), 50);
+  });
+  document.getElementById("cpt-r-save")?.addEventListener("click", async () => {
     syncValeurs();
     const statusEl = document.getElementById("cpt-r-status");
     if (!photosCompletes(compteur, photos, mountedUser)) { statusEl.innerHTML = `<span style="color:var(--red)">Il manque au moins une photo.</span>`; return; }
@@ -1602,12 +1654,11 @@ function renderReleve() {
       const { statut } = await finaliserEnregistrementReleve(compteur, valeurs, photos, estAnterieure ? dateChoisie : null, illisibles);
       ui.screen = "liste"; ui.releveCompteurId = null; ui.releveEnCours = null;
       if (ui.releveRetourSiteId) ui.ouverts.add(ui.releveRetourSiteId);
-      if (statut === "en_attente") {
-        await load();
-        window.toast("📡 Pas de réseau : ce relevé a été enregistré sur cet appareil et sera envoyé automatiquement dès le retour de connexion.");
-      } else {
-        await load();
-      }
+      render(); // retour immédiat à la liste, la mise à jour suit en arrière-plan
+      window.toast(statut === "en_attente"
+        ? "📡 Pas de réseau : ce relevé a été enregistré sur cet appareil et sera envoyé automatiquement dès le retour de connexion."
+        : "✅ Relevé enregistré");
+      load().catch(e => window.toast("Relevé enregistré, mais la liste n'a pas pu se rafraîchir : " + (e?.message || e)));
     } catch (e) {
       statusEl.innerHTML = `<span style="color:var(--red)">❌ ${esc(e.message || String(e))}</span>`;
     }
