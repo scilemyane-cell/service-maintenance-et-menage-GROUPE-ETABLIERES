@@ -28,12 +28,12 @@ const fmtH = (h) => { const t = Math.round(h * 60); return `${Math.floor(t / 60)
 const heure = (t) => t ? new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "";
 const TD = "border:1px solid #999;padding:4px 6px;font-size:11px";
 
-let st = { cal: { sites: [], dates: [] }, photos: [], reps: [], suivi: {}, chefs: new Set() }, ui = { semaine: null }, unsubs = [], cont = null, user = null, disp = "";
+let st = { cal: { sites: [], dates: [] }, photos: [], reps: [], suivi: {}, chefs: new Set() }, ui = { semaine: null, vue: "grille" }, unsubs = [], cont = null, user = null, disp = "";
 const refSuivi = () => doc(db, "config", "tracabilite-poubelles-" + slug(disp));
 
 export function mountTracabilitePoubelles(container, u, dispositif) {
   unsubs.forEach(f => f()); unsubs = [];
-  cont = container; user = u; disp = dispositif;
+  cont = container; user = u; disp = dispositif; ui.vue = "grille";
   if (!ui.semaine) ui.semaine = dateKey(lundi(addDays(new Date(), -2))); // lundi/mardi : la semaine écoulée
   container.innerHTML = `<p class="hint">Chargement…</p>`;
   unsubs.push(onSnapshot(doc(db, "config", "poubelles-" + slug(dispositif)), (s) => { const d = s.exists() ? s.data() : {}; st.cal = { sites: d.sites || ["Cécile Sauvage"], dates: d.dates || [] }; render(); }, () => render()));
@@ -131,6 +131,7 @@ function ficheHTML(s, suivi) {
 function render() {
   if (!cont || !document.contains(cont)) { unsubs.forEach(f => f()); unsubs = []; return; }
   if (cont.contains(document.activeElement) && document.activeElement.id === "tp-obs") return; // ne pas effacer une saisie en cours
+  if (ui.vue === "grille") return renderGrille();
   const s = semaine(ui.semaine), suivi = st.suivi[ui.semaine] || {}, ed = estEditeur(user);
   const nbFaits = s.passages.filter(x => x.fait).length;
   // Récap des semaines récentes (à vérifier / validées).
@@ -138,6 +139,7 @@ function render() {
   cont.innerHTML = `<div class="stack">
     <div class="form-card no-print">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <button class="nav-btn" data-tp-grille>← Toutes les fiches</button>
         <button class="nav-btn" data-tp-sem="-1">‹</button>
         <b>Semaine du ${fmtShort(new Date(s.ws + "T12:00"))} au ${fmtShort(new Date(s.we + "T12:00"))}</b>
         <button class="nav-btn" data-tp-sem="1">›</button>
@@ -164,6 +166,7 @@ function brancher(s, suivi) {
   const $ = (q) => cont.querySelector(q), $$ = (q) => cont.querySelectorAll(q);
   $$("[data-tp-sem]").forEach(b => b.onclick = () => { ui.semaine = dateKey(addDays(new Date(ui.semaine + "T12:00"), 7 * +b.dataset.tpSem)); render(); });
   $$("[data-tp-aller]").forEach(b => b.onclick = () => { ui.semaine = b.dataset.tpAller; render(); });
+  $("[data-tp-grille]")?.addEventListener("click", () => { ui.vue = "grille"; render(); });
   $$("[data-tp-print]").forEach(b => b.onclick = () => imprimerFiche(b.dataset.tpPrint === "1"));
   const { liste } = photosClassees(s);
   $$("[data-tp-voir]").forEach(im => im.onclick = () => voirPhotos(liste, +im.dataset.tpVoir));
@@ -180,4 +183,50 @@ function brancher(s, suivi) {
     if (!confirm("Annuler la validation de cette fiche ?")) return;
     try { await sauverSuivi({ valideLe: null, validePar: null }); } catch (err) { alert("Impossible : " + (err?.message || err)); }
   });
+}
+
+// Grille (même vue que la traçabilité MNA) : une ligne par semaine, une colonne par site.
+function renderGrille() {
+  const lundiAuj = dateKey(lundi(new Date()));
+  const toutes = [...st.photos.map(p => p.d), ...st.cal.dates.map(x => x.d), ...st.reps.map(r => r.weekStart), ...Object.keys(st.suivi)]
+    .filter(Boolean).map(d => dateKey(lundi(new Date(d + "T12:00"))));
+  const plusAncienne = toutes.length ? toutes.sort()[0] : lundiAuj;
+  const semaines = [];
+  for (let d = new Date(lundiAuj + "T12:00"); dateKey(d) >= plusAncienne && semaines.length < 200; d = addDays(d, -7)) semaines.push(dateKey(d));
+  const libres = [...new Set(st.photos.map(p => p.site).filter(Boolean))];
+  const cols = [...new Set([...(st.cal.sites || []), ...libres])];
+  if (!cols.length) cols.push("Cécile Sauvage");
+  const COUL = ["#139c8f", "#2f6fd6", "#d9772b", "#8a4fd1", "#5a7d1a"];
+  const mc = (x) => x.toLocaleDateString("fr-FR", { month: "short" }).replace(".", "");
+  const carte = (s, site) => {
+    const pass = s.passages.filter(x => !x.site || x.site === site || cols.length === 1);
+    const reps = s.reps;
+    if (!pass.length && !reps.length && !st.suivi[s.ws]) return `<span class="tr-g-rien">—</span>`;
+    const faits = pass.filter(x => x.fait).length, total = pass.length, pct = total ? Math.round(faits / total * 100) : 0;
+    const nbPh = pass.reduce((t, x) => t + x.ph.length, 0);
+    const v = st.suivi[s.ws] || {};
+    const etat = v.valideLe ? ["valid", "✅ Validée"] : s.ws < lundiAuj ? ["averif", "⏳ À vérifier"] : [faits ? "cours" : "vide", faits ? "En cours" : "Vide"];
+    const agent = String(s.agents[0] || reps[0]?.agentNom || "Mahdi").split(/[\s@]/)[0];
+    return `<button type="button" class="tr-g-fiche ${etat[0]}" data-tp-ouvrir="${s.ws}" title="${esc(agent)} — ${faits}/${total} passage(s)">
+      <span class="tr-g-haut"><b>${esc(agent)}</b><em>${etat[1]}</em></span>
+      <span class="tr-g-barre"><i class="${pct >= 90 ? "vert" : pct >= 70 ? "orange" : "rouge"}" style="width:${pct}%"></i></span>
+      <span class="tr-g-bas"><span>${pct} % · ${faits}/${total}</span>${nbPh ? `<span>📷 ${nbPh}</span>` : ""}</span></button>`;
+  };
+  cont.innerHTML = `<div class="stack">
+    <div class="table-wrap tr-g-wrap"><table class="tr-g" style="min-width:${170 + cols.length * 160}px"><colgroup><col style="width:170px">${cols.map(() => "<col>").join("")}</colgroup>
+      <thead><tr><th>Semaine</th>${cols.map((c, i) => `<th title="${esc(c)}" style="--c:${COUL[i % COUL.length]}"><span class="tr-g-site"><span>🗑️ ${esc(c)}</span></span></th>`).join("")}</tr></thead><tbody>
+      ${semaines.map((w, wi) => {
+        const d = new Date(w + "T12:00"), fin = addDays(d, 4), mois = d.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+        const prev = wi ? new Date(semaines[wi - 1] + "T12:00").toLocaleDateString("fr-FR", { month: "long", year: "numeric" }) : "";
+        const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() + 3)), j1 = new Date(Date.UTC(t.getUTCFullYear(), 0, 4)), nSem = 1 + Math.round(((t - j1) / 864e5 - 3 + ((j1.getUTCDay() + 6) % 7)) / 7);
+        const s = semaine(w);
+        return `${mois !== prev ? `<tr class="tr-g-mois"><th colspan="${cols.length + 1}"><span>📅 ${mois.charAt(0).toUpperCase() + mois.slice(1)}</span></th></tr>` : ""}<tr class="${w === lundiAuj ? "courante" : ""}"><th>
+          <div class="tr-cal"><div class="tr-cal-page"><span class="tr-cal-m">${mc(d)}</span><b>${d.getDate()}</b></div>
+          <div class="tr-cal-txt"><b>Sem. ${nSem}</b><span>lun ${d.getDate()} ${mc(d)}<br>→ ven ${fin.getDate()} ${mc(fin)}</span>${w === lundiAuj ? `<em>cette semaine</em>` : ""}</div></div></th>
+          ${cols.map((c, i) => `<td style="--c:${COUL[i % COUL.length]}">${carte(s, c)}</td>`).join("")}</tr>`;
+      }).join("")}
+    </tbody></table></div>
+    <p class="hint tr-g-leg"><i class="valid"></i> Validée <i class="averif"></i> À vérifier <i class="cours"></i> En cours (semaine actuelle) · % = passages de la tournée faits avec leurs photos · clique sur une fiche pour l'ouvrir</p>
+  </div>`;
+  cont.querySelectorAll("[data-tp-ouvrir]").forEach(b => b.onclick = () => { ui.semaine = b.dataset.tpOuvrir; ui.vue = "fiche"; render(); });
 }
