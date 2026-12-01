@@ -1557,16 +1557,23 @@ function renderReleve() {
   const clesEtape = multi ? [toutes[etape]] : toutes;
   const derniere = !multi || etape === toutes.length - 1;
   const etapeOk = (k) => (illisibles[k] || (valeurs[k] !== undefined && valeurs[k] !== "")) && (photos[k] || peutAntidater(mountedUser));
+  const blocEtape = (k) => {
+    const ph = photos[k];
+    return `<div style="font-weight:700;margin:0 0 6px">Index ${etape + 1}/${toutes.length} · ${esc(k)}${libelleIndex(compteur, k) ? ` <span style="color:var(--text-dim);font-weight:400;font-size:13px">${esc(libelleIndex(compteur, k))}</span>` : ""}</div>
+      <div style="display:flex;gap:8px;align-items:stretch">
+        <input type="number" inputmode="decimal" enterkeyhint="next" min="0" step="0.01" id="cpt-r-${k}" value="${valeurs[k] ?? ""}" placeholder="kWh" ${illisibles[k] ? "disabled" : ""} style="flex:1;min-width:0;font-size:20px;margin:0">
+        ${ph ? `<div style="position:relative;flex:0 0 64px">
+            <img ${ph.itemId ? `data-resolve-photo="${esc(ph.itemId)}"` : `src="${esc(ph.previewUrl || ph.url)}"`} alt="" style="width:64px;height:100%;min-height:52px;object-fit:cover;border-radius:10px;border:2px solid #1baf7a">
+            <button type="button" data-del-photo="${k}" class="cpt-r-del-photo" style="position:absolute;top:-7px;right:-7px;background:var(--red);color:#fff;border:none;border-radius:50%;width:22px;height:22px;font-size:12px;line-height:1">✕</button></div>`
+          : `<button type="button" data-photo-btn="${k}" class="add-btn cpt-r-photo-btn" style="flex:0 0 auto;margin:0;padding:0 16px;font-size:15px;white-space:nowrap">📷 Photo</button>`}
+      </div>
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-dim);margin:8px 0 0;width:auto;font-weight:400">
+        <input type="checkbox" data-illisible="${k}" ${illisibles[k] ? "checked" : ""} style="width:16px;height:16px;margin:0;accent-color:var(--gold)"> 🌫️ Illisible
+      </label>
+      <input type="file" accept="image/*" capture="environment" class="cpt-r-photo-input" style="display:none"><span class="cpt-r-photo-status" style="font-size:12px;display:block"></span>`;
+  };
   const champs = multi
-    ? clesEtape.map(k => `
-        <label>${k}${libelleIndex(compteur, k) ? ` <span style="color:var(--text-dim);font-weight:400">(${esc(libelleIndex(compteur, k))})</span>` : ""}
-          <input type="number" inputmode="decimal" min="0" step="0.01" id="cpt-r-${k}" value="${valeurs[k] ?? ""}" placeholder="kWh" ${illisibles[k] ? "disabled" : ""}>
-        </label>
-        <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-dim);margin:-6px 0 4px;grid-column:1/-1">
-          <input type="checkbox" data-illisible="${k}" ${illisibles[k] ? "checked" : ""} style="width:15px;height:15px;accent-color:var(--gold)">
-          🌫️ Illisible (buée, cadran cassé, inaccessible…)
-        </label>
-      `).join("")
+    ? ""
     : `<label>Valeur relevée<input type="number" inputmode="decimal" min="0" step="0.001" id="cpt-r-valeur" value="${valeurs.valeur ?? ""}" placeholder="${uniteValeur(compteur)}" ${illisibles.valeur ? "disabled" : ""}></label>
        <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-dim);margin:-6px 0 4px;grid-column:1/-1">
          <input type="checkbox" data-illisible="valeur" ${illisibles.valeur ? "checked" : ""} style="width:15px;height:15px;accent-color:var(--gold)">
@@ -1583,8 +1590,14 @@ function renderReleve() {
         ${compteur.dernierReleve ? `<p class="hint" style="margin:0 0 12px">Dernier relevé : ${formatDate(compteur.dernierReleve.at)} — ${formatValeurs(compteur)}</p>` : ""}
 
         ${multi ? `<div style="display:flex;gap:6px;margin:0 0 12px">${toutes.map((k, i) => `<button type="button" data-cpt-etape="${i}" style="flex:1;padding:6px 2px;border-radius:8px;border:2px solid ${i === etape ? "var(--gold)" : "var(--border)"};background:${etapeOk(k) ? "rgba(27,175,122,.15)" : "var(--panel-alt)"};color:var(--text);font-size:12px;font-weight:700;cursor:pointer">${etapeOk(k) ? "✓ " : ""}${esc(k)}<br><span style="font-weight:400;font-size:11px">${illisibles[k] ? "illisible" : valeurs[k] ? esc(String(valeurs[k])) : "—"}</span></button>`).join("")}</div>
-          <p style="margin:0 0 8px;font-weight:700">Index ${etape + 1} / ${toutes.length}</p>` : ""}
-        <div class="form-grid">${champs}</div>
+          ${blocEtape(toutes[etape])}` : `<div class="form-grid">${champs}</div>`}
+
+        ${multi ? `
+        ${derniere
+          ? `<button class="add-btn" id="cpt-r-save" style="width:100%;margin-top:14px;font-size:15px;padding:12px" ${complet ? "" : "disabled style=\"opacity:.5\""}>✓ Enregistrer le relevé</button>`
+          : `<button class="add-btn" id="cpt-r-next" style="width:100%;margin-top:14px;font-size:15px;padding:12px">Index suivant →</button>`}
+        <div id="cpt-r-status" style="font-size:12px;margin-top:8px"></div>
+        ${etape > 0 ? `<button class="nav-btn" id="cpt-r-prev" style="width:100%;margin-top:6px">← Index précédent</button>` : ""}` : ""}
 
         ${peutAntidater(mountedUser) ? `
           <label style="display:block;margin-top:10px">Date du relevé
@@ -1593,14 +1606,11 @@ function renderReleve() {
           <p class="hint" style="margin:2px 0 0">Laisse aujourd'hui par défaut, ou choisis une date antérieure si ce relevé a été fait plus tôt et pas encore saisi.</p>
         ` : ""}
 
-        <label style="display:block;font-size:11px;color:var(--text-dim);margin:14px 0 6px">${peutAntidater(mountedUser) ? "Photo — optionnelle pour un superviseur/admin (utile pour compléter d'anciens relevés)" : multi ? "Photo de cet index (obligatoire)" : "Photo du compteur (obligatoire)"}</label>
+        ${multi ? "" : `
+        <label style="display:block;font-size:11px;color:var(--text-dim);margin:14px 0 6px">${peutAntidater(mountedUser) ? "Photo — optionnelle pour un superviseur/admin (utile pour compléter d'anciens relevés)" : "Photo du compteur (obligatoire)"}</label>
         <div id="cpt-r-photo-zone">${photosBlockHTML("cpt-r", compteur, photos, peutAntidater(mountedUser), clesEtape)}</div>
-
-        ${derniere
-          ? `<button class="add-btn" id="cpt-r-save" style="width:100%;margin-top:16px;font-size:15px;padding:12px" ${complet ? "" : "disabled style=\"opacity:.5\""}>✓ Enregistrer le relevé</button>`
-          : `<button class="add-btn" id="cpt-r-next" style="width:100%;margin-top:16px;font-size:15px;padding:12px">Index suivant →</button>`}
-        ${multi && etape > 0 ? `<button class="nav-btn" id="cpt-r-prev" style="width:100%;margin-top:8px">← Index précédent</button>` : ""}
-        <div id="cpt-r-status" style="font-size:12px;margin-top:10px"></div>
+        <button class="add-btn" id="cpt-r-save" style="width:100%;margin-top:16px;font-size:15px;padding:12px" ${complet ? "" : "disabled style=\"opacity:.5\""}>✓ Enregistrer le relevé</button>
+        <div id="cpt-r-status" style="font-size:12px;margin-top:10px"></div>`}
       </div>
     </div>
   `;
@@ -1627,7 +1637,25 @@ function renderReleve() {
   });
   activerChoixDate(mountedContainer);
   document.getElementById("cpt-r-date")?.addEventListener("change", (e) => { ui.releveEnCours.dateChoisie = e.target.value; });
-  wirePhotosBlock("cpt-r", compteur, photos, () => { syncValeurs(); render(); });
+  wirePhotosBlock("cpt-r", compteur, photos, () => {
+    syncValeurs();
+    const k = toutes[etape];
+    if (multi && !derniere && photos[k] && (illisibles[k] || (valeurs[k] !== undefined && valeurs[k] !== ""))) {
+      ui.releveEnCours.etape = etape + 1; // valeur + photo faites : on enchaîne sur l'index suivant
+      window.toast?.(`✓ Index ${k} pris`);
+    }
+    render();
+  });
+  if (multi) {
+    const champ = document.getElementById(`cpt-r-${toutes[etape]}`);
+    champ?.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault(); syncValeurs();
+      const bouton = mountedContainer.querySelector(".cpt-r-photo-btn");
+      if (bouton && champ.value !== "") bouton.click(); // valeur tapée → on ouvre directement l'appareil photo
+      else (document.getElementById("cpt-r-next") || document.getElementById("cpt-r-save"))?.click();
+    });
+  }
   mountedContainer.querySelectorAll("[data-cpt-etape]").forEach(b => b.addEventListener("click", () => { syncValeurs(); ui.releveEnCours.etape = +b.dataset.cptEtape; render(); }));
   document.getElementById("cpt-r-prev")?.addEventListener("click", () => { syncValeurs(); ui.releveEnCours.etape = etape - 1; render(); });
   document.getElementById("cpt-r-next")?.addEventListener("click", () => {
