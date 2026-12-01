@@ -24,7 +24,7 @@ import {
   qrPayloadForCompteur, nouveauCompteur, INDEX_ELEC, INDEX_LABELS, clesIndex,
   estEnRetard, fenetreReleve, motRetard, prochaineEcheanceLabel, MOIS_LABELS, calculerEcarts, detecterAnomalies,
   trouverSectionPourType, consommationMensuelle, uniteValeur, supprimerReleve, modifierReleve,
-  creerSectionDossierPourCompteur, libelleIndex,
+  creerSectionDossierPourCompteur, libelleIndex, anomaliesReleve, consoMoisDuReleve,
   listerTousLesReleves, consommationMensuelleAgregee, consommationRecente,
 } from "./compteurs-data.js";
 import { getAccessToken, uploadToDrive, getImageDisplayUrl, DOSSIERS_ROOT_FOLDER, getFolderWebUrl } from "./sharepoint-storage.js";
@@ -792,6 +792,16 @@ function formatEcarts(compteur, ecarts) {
   return `<span style="color:${e < 0 ? 'var(--red)' : 'var(--gold)'};font-weight:600">${e >= 0 ? "+" : ""}${e.toFixed(2)} ${uniteValeur(compteur)}</span>`;
 }
 
+// Consommation du mois (calendaire) rattaché au relevé, extrapolée selon les dates réelles des relevés.
+function formatConsoMois(compteur, cm) {
+  const cles = clesIndex(compteur);
+  const f = (x) => x === null ? "?" : `<span style="color:var(--gold)">${Math.round(x).toLocaleString("fr-FR")}</span>`;
+  if (cm.total === null) return `<span class="hint">—</span>`;
+  if (cles.length > 1) return `${cles.map(k => `${k}\u00A0${f(cm.parCle[k])}`).join(" · ")}<br><b>Total ${Math.round(cm.total).toLocaleString("fr-FR")} ${uniteValeur(compteur)}</b>`;
+  const x = cm.parCle.valeur;
+  return x === null ? "?" : `<b style="color:var(--gold)">${(Math.round(x * 100) / 100).toLocaleString("fr-FR")} ${uniteValeur(compteur)}</b>`;
+}
+
 function renderHistoriqueHTML(historique, compteur) {
   if (!compteur) return `<p class="hint">Compteur introuvable.</p>`;
   if (historique.length === 0) return `<p class="hint" style="margin:8px 0">Aucun relevé enregistré pour l'instant.</p>`;
@@ -799,19 +809,23 @@ function renderHistoriqueHTML(historique, compteur) {
   return `
     <div class="table-wrap" style="border:none">
       <table>
-        <thead><tr><th>Date</th><th>Valeur(s)</th><th>Consommation</th><th>Relevé par</th><th>Photo(s)</th>${estSuperAdmin ? "<th></th>" : ""}</tr></thead>
+        <thead><tr><th>Mois</th><th>Valeur(s)</th><th>Consommation du mois</th><th>Relevé par</th><th>Photo(s)</th>${estSuperAdmin ? "<th></th>" : ""}</tr></thead>
         <tbody>
           ${historique.map((r, i) => {
             // Ancien format (avant la photo par index) : un seul
             // photoItemId à la racine — conservé pour l'historique déjà
             // enregistré avant cette évolution.
             const photos = r.photos || (r.photoItemId ? { valeur: { itemId: r.photoItemId } } : {});
-            const ecarts = historique[i + 1] ? calculerEcarts(r.valeurs, historique[i + 1].valeurs) : null;
+            const cm = consoMoisDuReleve(compteur, historique, r);
+            const anomalies = r.corrige ? [] : anomaliesReleve(compteur, r, historique.slice(i + 1, i + 8));
+            const nomMois = cm.mois.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+            const prec = historique[i + 1];
+            const titreConso = prec ? `Relevés du ${new Date(prec.createdAt).toLocaleDateString("fr-FR")} et du ${new Date(r.createdAt).toLocaleDateString("fr-FR")} (${Math.round((r.createdAt - prec.createdAt) / 864e5)} jours) — consommation ramenée aux ${cm.jours} jours de ${cm.mois.toLocaleDateString("fr-FR", { month: "long" })}` : "Premier relevé : point de départ";
             return `
             <tr>
-              <td>${formatDate(r.createdAt)}${r.corrige ? ` <span title="Corrigé le ${esc(new Date(r.corrige.le).toLocaleString("fr-FR"))} par ${esc(r.corrige.par || "")} — avant : ${esc(Object.values(r.corrige.avant?.valeurs || {}).join(" · "))}" style="color:#1a73e8;font-size:11px">✏️ corrigé</span>` : ""}${r.saisiHorsDate ? ` <span title="Saisi rétroactivement, à une date antérieure" style="color:var(--gold);font-size:11px">🕓 antidaté</span>` : ""}${r.anomalie?.length && !r.corrige ? ` <span title="${esc(r.anomalie.join(" "))}" style="color:var(--red);font-size:11px;font-weight:700">⚠️ à vérifier</span>` : ""}</td>
+              <td title="Relevé fait le ${esc(formatDate(r.createdAt))}"><b>${esc(nomMois.charAt(0).toUpperCase() + nomMois.slice(1))}</b>${r.corrige ? ` <span title="Corrigé le ${esc(new Date(r.corrige.le).toLocaleString("fr-FR"))} par ${esc(r.corrige.par || "")} — avant : ${esc(Object.values(r.corrige.avant?.valeurs || {}).join(" · "))}" style="color:#1a73e8;font-size:11px">✏️ corrigé</span>` : ""}${r.saisiHorsDate ? ` <span title="Saisi rétroactivement, à une date antérieure" style="color:var(--gold);font-size:11px">🕓 antidaté</span>` : ""}${anomalies.length ? ` <span title="${esc(anomalies.join(" "))}" style="color:var(--red);font-size:11px;font-weight:700">⚠️ à vérifier</span>` : ""}</td>
               <td>${clesIndex(compteur).length > 1 ? clesIndex(compteur).map(k => `${k}\u00A0${r.illisibles?.[k] ? "🌫️ illisible" : (r.valeurs?.[k] ?? "?")}`).join(" · ") : (r.illisibles?.valeur ? "🌫️ illisible" : `${r.valeurs?.valeur ?? "?"} ${uniteValeur(compteur)}`)}</td>
-              <td>${formatEcarts(compteur, ecarts)}</td>
+              <td title="${esc(titreConso)}">${formatConsoMois(compteur, cm)}</td>
               <td>${esc(r.releveParNom || "")}</td>
               <td style="white-space:nowrap">
                 ${Object.entries(photos).map(([k, p]) => p?.itemId
