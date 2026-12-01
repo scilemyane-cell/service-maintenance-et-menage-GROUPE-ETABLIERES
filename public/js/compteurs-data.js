@@ -408,35 +408,40 @@ export function calculerEcarts(valeursRecentes, valeursPrecedentes) {
 // pour établir une moyenne de référence. Renvoie un tableau de messages
 // (vide = rien d'anormal détecté).
 export function detecterAnomalies(compteur, nouvellesValeurs, historiqueRecent = []) {
-  const messages = [];
-  const cles = clesIndex(compteur);
-  const derniereValeur = compteur.dernierReleve?.valeurs;
+  const precedents = historiqueRecent.length ? historiqueRecent : (compteur.dernierReleve ? [{ valeurs: compteur.dernierReleve.valeurs, createdAt: compteur.dernierReleve.at }] : []);
+  return anomaliesReleve(compteur, { valeurs: nouvellesValeurs, createdAt: Date.now() }, precedents);
+}
 
-  for (const cle of cles) {
-    const nouvelle = parseFloat(nouvellesValeurs[cle]);
-    if (isNaN(nouvelle)) continue;
-    const precedente = derniereValeur ? parseFloat(derniereValeur[cle]) : null;
-    if (precedente !== null && !isNaN(precedente)) {
-      if (nouvelle < precedente) {
-        messages.push(`${cle !== "valeur" ? cle + " : " : ""}la nouvelle valeur (${nouvelle}) est inférieure au dernier relevé (${precedente}) — normalement impossible sauf remplacement du compteur.`);
-        continue; // pas la peine de comparer à la moyenne si déjà signalé en baisse
-      }
-      const ecartActuel = nouvelle - precedente;
-      // Moyenne des écarts sur l'historique récent (au moins 2 relevés
-      // nécessaires pour établir une référence)
-      const valeursHist = historiqueRecent.map(r => parseFloat(r.valeurs?.[cle])).filter(v => !isNaN(v));
-      if (valeursHist.length >= 2) {
-        const ecarts = [];
-        for (let i = 0; i < valeursHist.length - 1; i++) ecarts.push(valeursHist[i] - valeursHist[i + 1]);
-        const ecartsPositifs = ecarts.filter(e => e > 0);
-        if (ecartsPositifs.length > 0) {
-          const moyenne = ecartsPositifs.reduce((a, b) => a + b, 0) / ecartsPositifs.length;
-          if (moyenne > 0 && ecartActuel > moyenne * 2.5 && ecartActuel > moyenne + 5) {
-            messages.push(`${cle !== "valeur" ? cle + " : " : ""}hausse de ${ecartActuel.toFixed(2)} depuis le dernier relevé, contre une moyenne habituelle de ${moyenne.toFixed(2)} — vérifie une fuite ou une erreur de saisie.`);
-          }
-        }
-      }
-    }
+// Anomalies d'un relevé par rapport aux relevés précédents (du plus récent au plus ancien) :
+//  • index en baisse (impossible sauf remplacement du compteur) ;
+//  • consommation PAR JOUR plus de 2,5 fois supérieure à l'habitude. Pour un compteur à plusieurs index, on
+//    compare le TOTAL des index : le passage saison basse → saison haute déplace la consommation d'un index
+//    à l'autre sans que ce soit une anomalie.
+export function anomaliesReleve(compteur, releve, precedents = []) {
+  const messages = [], cles = clesIndex(compteur), multi = cles.length > 1;
+  const prec = precedents[0];
+  if (!prec) return messages;
+  const v = (r, k) => r.illisibles?.[k] ? null : nombre(r.valeurs?.[k]);
+  cles.forEach(k => {
+    const a = v(prec, k), b = v(releve, k);
+    if (a !== null && b !== null && b < a) messages.push(`${multi ? k + " : " : ""}la nouvelle valeur (${b}) est inférieure au relevé précédent (${a}) — normalement impossible sauf remplacement du compteur.`);
+  });
+  if (messages.length) return messages;
+  const rythme = (r2, r1) => { // consommation par jour entre deux relevés (index lisibles sur les deux)
+    let tot = 0, ok = false;
+    cles.forEach(k => { const a = v(r1, k), b = v(r2, k); if (a !== null && b !== null) { tot += b - a; ok = true; } });
+    const jours = Math.max(1, ((r2.createdAt || 0) - (r1.createdAt || 0)) / JOUR_MS);
+    return ok && tot >= 0 ? { parJour: tot / jours, tot, jours } : null;
+  };
+  const actuel = rythme(releve, prec);
+  if (!actuel) return messages;
+  const habit = [];
+  for (let i = 0; i < Math.min(6, precedents.length - 1); i++) { const x = rythme(precedents[i], precedents[i + 1]); if (x && x.parJour > 0) habit.push(x.parJour); }
+  if (habit.length < 2) return messages;
+  const moy = habit.reduce((a, b) => a + b, 0) / habit.length;
+  if (actuel.parJour > moy * 2.5 && actuel.tot - moy * actuel.jours > 5) {
+    const u = uniteValeur(compteur);
+    messages.push(`consommation de ${Math.round(actuel.parJour)} ${u}/jour${multi ? " (tous index)" : ""} depuis le relevé précédent, contre ${Math.round(moy)} ${u}/jour habituellement — vérifie une fuite ou une erreur de saisie.`);
   }
   return messages;
 }
@@ -470,31 +475,55 @@ function watchCompteursAlertCountBrut(callback) {
 // d'OCTOBRE) — et un relevé fait EN RETARD, jusqu'au 15, compte encore pour le mois précédent. Les mois de
 // consommation vont donc du 16 au 16 (relevé du 16 au 31 → ce mois-ci ; du 1er au 15 → mois précédent).
 export const JOUR_BASCULE = 16;
-export const debutMoisReleve = (y, m) => new Date(y, m, JOUR_BASCULE);
+// La consommation d'un mois est calculée sur le mois CALENDAIRE (du 1er au 1er), à partir de la date réelle
+// des relevés : l'index est interpolé au 1er du mois entre les deux relevés qui l'encadrent (ex. relevés du
+// 02/11 et du 01/12 → novembre = 29 jours mesurés ramenés aux 30 jours de novembre).
+export const debutMoisReleve = (y, m) => new Date(y, m, 1);
+// Mois auquel un relevé est rattaché (relevé du 01/12 → novembre ; du 27/11 → novembre ; du 20/11 → novembre).
+export const moisDuReleve = (ms) => moisReleveCourant(new Date(ms));
+const JOUR_MS = 86400000;
+const EXTRAPOLATION_MAX = 10 * JOUR_MS; // au-delà du premier / dernier relevé, on prolonge au plus 10 jours
+const nombre = (v) => { const n = parseFloat(String(v ?? "").replace(",", ".")); return Number.isFinite(n) ? n : null; };
+// Points [date, valeur] d'un index, dans l'ordre chronologique (relevés illisibles exclus).
+export function pointsIndex(releves, cle) {
+  return [...releves].filter(r => !r.illisibles?.[cle]).map(r => [r.createdAt || 0, nombre(r.valeurs?.[cle])])
+    .filter(([t, v]) => t && v !== null).sort((a, b) => a[0] - b[0]);
+}
+// Valeur de l'index à un instant donné : interpolée entre les deux relevés qui l'encadrent, ou prolongée
+// (10 jours maximum) au rythme de l'intervalle voisin avant le premier / après le dernier relevé.
+export function valeurIndexA(pts, ms) {
+  if (pts.length < 2) return pts.length === 1 && pts[0][0] === ms ? pts[0][1] : null;
+  const n = pts.length;
+  const lin = ([ta, va], [tb, vb]) => tb === ta ? vb : va + (vb - va) * (ms - ta) / (tb - ta);
+  if (ms <= pts[0][0]) return pts[0][0] - ms > EXTRAPOLATION_MAX ? null : lin(pts[0], pts[1]);
+  if (ms >= pts[n - 1][0]) return ms - pts[n - 1][0] > EXTRAPOLATION_MAX ? null : lin(pts[n - 2], pts[n - 1]);
+  for (let i = 1; i < n; i++) if (ms <= pts[i][0]) return lin(pts[i - 1], pts[i]);
+  return null;
+}
+// Consommation d'un index entre deux instants (null si les relevés ne couvrent pas la période).
+export function consoIndexPeriode(pts, t0, t1) {
+  const a = valeurIndexA(pts, t0), b = valeurIndexA(pts, t1);
+  return a === null || b === null ? null : Math.max(0, b - a);
+}
+// Consommation du mois calendaire auquel un relevé est rattaché, index par index (+ total).
+export function consoMoisDuReleve(compteur, releves, releve) {
+  const m = moisDuReleve(releve.createdAt), t0 = new Date(m.getFullYear(), m.getMonth(), 1).getTime(), t1 = new Date(m.getFullYear(), m.getMonth() + 1, 1).getTime();
+  const parCle = {}; let total = 0, ok = false;
+  clesIndex(compteur).forEach(k => { const c = consoIndexPeriode(pointsIndex(releves, k), t0, t1); parCle[k] = c; if (c !== null) { total += c; ok = true; } });
+  return { mois: m, parCle, total: ok ? total : null, jours: Math.round((t1 - t0) / JOUR_MS) };
+}
 // Mois de relevé « en cours » (1er jour du mois) : jusqu'au 15 novembre, on est encore sur octobre.
 export const moisReleveCourant = (d = new Date()) => d.getDate() < JOUR_BASCULE ? new Date(d.getFullYear(), d.getMonth() - 1, 1) : new Date(d.getFullYear(), d.getMonth(), 1);
 
 export function consommationMensuelle(releves, cle, nbMois = 12) {
-  const chrono = [...releves].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-  const valeurAvant = (ms) => {
-    let derniere = null;
-    for (const r of chrono) {
-      if ((r.createdAt || 0) >= ms) break;
-      const v = parseFloat(r.valeurs?.[cle]);
-      if (!isNaN(v)) derniere = v;
-    }
-    return derniere;
-  };
-
+  const pts = pointsIndex(releves, cle);
   const maintenant = moisReleveCourant();
   const mois = [];
   for (let i = nbMois - 1; i >= 0; i--) {
     const debut = debutMoisReleve(maintenant.getFullYear(), maintenant.getMonth() - i);
     const fin = debutMoisReleve(maintenant.getFullYear(), maintenant.getMonth() - i + 1);
-    const avant = valeurAvant(debut.getTime());
-    const apres = valeurAvant(fin.getTime());
-    const conso = (avant !== null && apres !== null) ? Math.max(0, apres - avant) : null;
-    mois.push({ label: debut.toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }), valeur: conso });
+    const conso = consoIndexPeriode(pts, debut.getTime(), fin.getTime());
+    mois.push({ label: debut.toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }), valeur: conso === null ? null : Math.round(conso * 100) / 100 });
   }
   return mois;
 }
@@ -542,15 +571,13 @@ export function consommationMensuelleAgregee(compteurs, tousReleves, nbMois = 12
   const compteursAvecDonnees = mois.map(() => 0); // pour ne pas laisser croire à 0 si aucun compteur n'a de données ce mois-là
   compteurs.forEach(compteur => {
     const cles = clesIndex(compteur);
-    const relevesChrono = tousReleves.filter(r => r.compteurId === compteur.id).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-    if (relevesChrono.length === 0) return;
+    const releves = tousReleves.filter(r => r.compteurId === compteur.id);
+    if (releves.length === 0) return;
+    const ptsCles = cles.map(k => pointsIndex(releves, k));
     mois.forEach((m, i) => {
-      const avant = valeurTotaleAvant(relevesChrono, cles, m.debut.getTime());
-      const apres = valeurTotaleAvant(relevesChrono, cles, m.fin.getTime());
-      if (avant !== null && apres !== null) {
-        totaux[i] += Math.max(0, apres - avant);
-        compteursAvecDonnees[i]++;
-      }
+      let tot = 0, ok = false;
+      ptsCles.forEach(pts => { const c = consoIndexPeriode(pts, m.debut.getTime(), m.fin.getTime()); if (c !== null) { tot += c; ok = true; } });
+      if (ok) { totaux[i] += tot; compteursAvecDonnees[i]++; }
     });
   });
   return { labels: mois.map(m => m.label), valeurs: totaux.map((v, i) => compteursAvecDonnees[i] > 0 ? v : null) };
