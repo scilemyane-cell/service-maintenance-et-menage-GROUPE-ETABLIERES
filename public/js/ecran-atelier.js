@@ -3,7 +3,8 @@
 //   • urgences en cours (les nouvelles clignotent, son en option) ;
 //   • nouvelles demandes des 7 derniers jours ;
 //   • pense-bête : événements à ne pas oublier (ajout / suppression ici) ;
-//   • astreinte du jour (N1 / N2 + téléphone) ;
+//   • astreinte du jour (N1 / N2) et absents, en haut ;
+//   • écran « Compteurs à relever » qui s'intercale (18 s toutes les 75 s) pendant la période de relevé ;
 //   • horloge et date en grand.
 // Bouton « Plein écran » : l'écran garde l'appli affichée sans veille.
 import { compteCeJour, joursAbsence } from "./absences-util.js";
@@ -121,10 +122,60 @@ function astreinteHTML() {
 
 // ---- Nouvelle présentation (proposée sur la version de TEST /beta) ----
 // Données en plus : logements à préparer, compteurs à relever, météo (Open-Meteo, La Roche-sur-Yon).
-let logementsV2 = [], compteursV2 = null, meteoV2 = null, meteoLe = 0, extrasV2 = false;
+let logementsV2 = [], compteursV2 = null, meteoV2 = null, meteoLe = 0, extrasV2 = false, cptOutils = null;
+
+// ---- Animations « au fil de l'horloge » (indépendantes des rafraîchissements de l'écran) ----
+// Pense-bête : 3 premières lignes fixes, les suivantes défilent par groupes de 4.
+// Compteurs : toutes les 75 s, un écran « Compteurs à relever » s'affiche 18 s (s'il y en a).
+const ROT_MEMO = 8000, CYCLE_CPT = 75000, DUREE_CPT = 18000;
+const vueCompteurs = (t = Date.now()) => (t % CYCLE_CPT) >= CYCLE_CPT - DUREE_CPT;
+const pageMemo = (n, t = Date.now()) => n ? Math.floor(t / ROT_MEMO) % n : 0;
+let tickAnim = null;
+function animer() {
+  if (!conteneur || !document.contains(conteneur)) return;
+  const t = Date.now();
+  conteneur.querySelectorAll(".eb-rot").forEach(z => {
+    const pages = z.querySelectorAll(".eb-page"); if (pages.length < 2) return;
+    const i = pageMemo(pages.length, t);
+    pages.forEach((p, k) => p.classList.toggle("on", k === i));
+    z.querySelectorAll(".eb-pts i").forEach((p, k) => p.classList.toggle("on", k === i));
+  });
+  const ov = conteneur.querySelector(".eb-cpt"), eb = conteneur.querySelector(".eb");
+  if (ov && eb) {
+    const on = vueCompteurs(t);
+    if (ov.classList.contains("on") !== on) { ov.classList.toggle("on", on); ov.classList.toggle("anim", on); eb.classList.toggle("cpt-on", on); }
+  }
+}
+
+const ICONE_CPT = { eau: "💧", gaz: "🔥", chauffage: "🌡️", elec: "⚡" };
+function compteursHTML() {
+  if (!cptOutils || !compteursV2) return "";
+  const suivis = compteursV2.filter(c => c.frequence !== "demande" || c.campagneLe);
+  const aRelever = suivis.filter(c => { try { return cptOutils.estEnRetard(c); } catch { return false; } });
+  if (!aRelever.length) return "";
+  const parSite = new Map();
+  aRelever.forEach(c => { const k = c.dossierNom || "Sans site"; if (!parSite.has(k)) parSite.set(k, []); parSite.get(k).push(c); });
+  const sites = [...parSite.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], "fr"));
+  const fen = cptOutils.fenetreReleve(), mot = cptOutils.motRetard();
+  const faits = suivis.length - aRelever.length, pct = suivis.length ? faits / suivis.length : 0, R = 70, C = 2 * Math.PI * R;
+  const visibles = sites.slice(0, 12), reste = sites.slice(12).reduce((t, x) => t + x[1].length, 0);
+  const on = vueCompteurs();
+  return `<div class="eb-cpt ${on ? "on" : ""}"><div class="eb-cpt-in">
+    <div class="eb-cpt-tete">
+      <div><div class="eb-cpt-sur">🔢 COMPTEURS ${mot === "en retard" ? "EN RETARD" : "À RELEVER"}</div><div class="eb-cpt-per">${fen.ouverte ? `Période de relevé ${esc(fen.libelle)}` : `La période ${esc(fen.libelle)} est terminée`}</div></div>
+      <div class="eb-cpt-nb"><b>${aRelever.length}</b><span>compteur${aRelever.length > 1 ? "s" : ""}<br>${esc(mot)}</span></div>
+      <div class="eb-cpt-anneau"><svg viewBox="0 0 180 180"><circle cx="90" cy="90" r="${R}" class="fond"/><circle cx="90" cy="90" r="${R}" class="val" style="stroke-dasharray:${C};--off:${C * (1 - pct)}px;stroke-dashoffset:${C * (1 - pct)}px"/></svg><div><b>${faits}/${suivis.length}</b><span>relevés</span></div></div>
+    </div>
+    <div class="eb-cpt-grille">${visibles.map(([site, l], i) => `<div class="eb-cc" style="--i:${i}"><div class="eb-cc-t"><b>${esc(site)}</b><span>${l.length}</span></div><div class="eb-cc-l">${l.slice(0, 4).map(c => `<em>${ICONE_CPT[c.type] || "🔢"} ${esc(c.nom || "")}${c.dernierReleve ? "" : " <small>jamais relevé</small>"}</em>`).join("")}${l.length > 4 ? `<em class="plus">+ ${l.length - 4} autre${l.length - 4 > 1 ? "s" : ""}</em>` : ""}</div></div>`).join("")}</div>
+    ${reste ? `<div class="eb-cpt-pied">+ ${reste} compteur${reste > 1 ? "s" : ""} sur d'autres sites</div>` : ""}
+    <div class="eb-cpt-pied">📱 Appli → Relevé compteur (ou scanner le QR du compteur)</div>
+  </div></div>`;
+}
 function chargerExtrasV2() {
   if (extrasV2) return; extrasV2 = true;
   import("./logements-data.js").then(m => unsubs.push(m.watchMesLogements("*", (l) => { logementsV2 = l || []; render(); }))).catch(() => {});
+  // Compteurs à relever : écran qui s'intercale régulièrement (voir animer()).
+  import("./compteurs-data.js").then(m => { cptOutils = m; unsubs.push(m.watchCompteursListe((l) => { compteursV2 = l || []; render(); })); }).catch(() => {});
   const meteo = async () => {
     try {
       const r = await fetch("https://api.open-meteo.com/v1/forecast?latitude=46.67&longitude=-1.43&current=temperature_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&timezone=Europe%2FParis&forecast_days=3");
@@ -159,17 +210,24 @@ function renderV2(now, actifsMemos, urgTri, nouv, plein) {
   let ast = null;
   try { if (people?.n1?.length) { const a = people.astreinteActive || {}, p = { ...people, n1: people.n1.filter(n => a[n] !== false), n2: (people.n2 || []).filter(n => a[n] !== false) };
     if (p.n1.length && p.n2.length) { const { titN1, titN2 } = computeWeeklyTitulaires(p, absences); ast = { n1: resolveDayN1(now, p, absences, titN1)?.assigned, n2: resolveDayN2(now, p, absences, titN2)?.assigned }; } } } catch { /* */ }
-  const tel = (n) => coord[n]?.telephone ? `<em>${esc(coord[n].telephone)}</em>` : "";
-  const memosAuj = actifsMemos.slice(0, 12);
+  const memosAuj = actifsMemos.slice(0, 19);
+  const carteMemo = (m) => { const q = quand(m.date); return `<div class="eb-m ${q.cls} ${m.important ? "imp" : ""}"><span>${m.important ? "⭐ " : ""}${esc(q.txt)}</span><b>${esc(m.texte || "")}</b></div>`; };
+  const memosFixes = memosAuj.slice(0, 3), memosReste = memosAuj.slice(3);
+  const pagesMemo = []; for (let i = 0; i < memosReste.length; i += 4) pagesMemo.push(memosReste.slice(i, i + 4));
+  const pIdx = pageMemo(pagesMemo.length);
   chargerExtrasV2();
   const absentsAuj = [...new Set((absences || []).filter(a => a.start && String(a.start).slice(0, 10) <= auj && String(a.end || a.start).slice(0, 10) >= auj && compteCeJour(a, auj)).map(a => a.person).filter(Boolean))];
   const logAuj = logementsV2.filter(r => r.date === auj), logProch = logementsV2.filter(r => r.date > auj);
   const maxT = Math.max(1, ...techs.map(x => x[1]));
-  conteneur.innerHTML = `${STYLE}${STYLE_V2}<div class="ea-scene ${window.__modeTele ? "tele" : ""}"><div class="eb">
+  const cptHTML = compteursHTML();
+  conteneur.innerHTML = `${STYLE}${STYLE_V2}<div class="ea-scene ${window.__modeTele ? "tele" : ""}"><div class="eb ${cptHTML && vueCompteurs() ? "cpt-on" : ""}">
     <header class="eb-tete">
       <div class="eb-id"><div class="eb-titre">ATELIER · SERVICE MAINTENANCE</div><div class="eb-date">${now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</div></div>
       <div class="eb-heure">${now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</div>
-      <div class="eb-ast">${ast ? `<div class="eb-ast-t">📞 Astreinte</div><div class="eb-ast-l"><span>N1</span><b>${esc(ast.n1 || "—")}</b>${tel(ast.n1)}</div><div class="eb-ast-l n2"><span>N2</span><b>${esc(ast.n2 || "—")}</b>${tel(ast.n2)}</div>` : ""}</div>
+      <div class="eb-haut-d">
+        ${ast ? `<div class="eb-ast"><div class="eb-ast-t">📞 Astreinte</div><div class="eb-ast-l"><span>N1</span><b>${esc(ast.n1 || "—")}</b></div><div class="eb-ast-l n2"><span>N2</span><b>${esc(ast.n2 || "—")}</b></div></div>` : ""}
+        <div class="eb-abs ${absentsAuj.length ? "" : "ok"}"><div class="eb-ast-t">🏖️ Absents${absentsAuj.length ? ` <b>${absentsAuj.length}</b>` : ""}</div>${absentsAuj.length ? `<div class="eb-abs-n">${absentsAuj.map(a => `<b>${esc(a)}</b>`).join("")}</div>` : `<div class="eb-abs-vide">👷 Toute l'équipe est là</div>`}</div>
+      </div>
       <div class="eb-cmd"><button data-ea="son" class="${sonActif ? "on" : ""}" title="Son des nouvelles urgences">${sonActif ? "🔔" : "🔕"}</button><button data-ea="edit" title="Pense-bête">✏️</button><button data-ea="plein" title="Plein écran">${plein ? "⤢" : "⛶"}</button></div>
     </header>
     ${edition ? editionHTML() : ""}
@@ -183,14 +241,11 @@ function renderV2(now, actifsMemos, urgTri, nouv, plein) {
           : `<div class="eb-ok"><span>✅</span>Aucune urgence en cours</div>`}
       </section>
       <div class="eb-mil">
-        <section class="eb-bloc eb-absents">
-          <div class="eb-h"><span>🏖️ ABSENTS AUJOURD'HUI</span>${absentsAuj.length ? `<b class="eb-big orange">${absentsAuj.length}</b>` : ""}</div>
-          ${absentsAuj.length ? `<div class="eb-abs-l">${absentsAuj.map(a => `<b>${esc(a)}</b>`).join("")}</div>` : `<p class="eb-abs-ok">👷 Toute l'équipe est là</p>`}
-        </section>
         <section class="eb-bloc eb-jour">
           <div class="eb-h"><span>📋 AUJOURD'HUI</span></div>
-          <div class="ea-defil eb-defil"><div class="ea-piste"><div class="ea-lot">${logAuj.length || logProch.length ? `<div class="eb-ligne"><span class="eb-ic">🏠</span><div><b>Logements à préparer${logAuj.length ? ` : ${logAuj.length} aujourd'hui` : ""}</b><p>${(logAuj.length ? logAuj : logProch).slice(0, 4).map(r => `${esc(r.bat)} ${esc(String(r.numero))}${r.creneau ? ` (${r.creneau === "matin" ? "matin" : "après-midi"})` : ""}${logAuj.length ? "" : ` · ${new Date(r.date + "T12:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" })}`}${r.pour ? ` → ${esc(String(r.pour).split(" ")[0])}` : ""}`).join(" · ")}${(logAuj.length || logProch.length) > 4 ? " …" : ""}</p></div></div>` : ""}
-          ${memosAuj.length ? `<div class="eb-sep">📌 À ne pas oublier</div>${memosAuj.map(m => { const q = quand(m.date); return `<div class="eb-m ${q.cls} ${m.important ? "imp" : ""}"><span>${m.important ? "⭐ " : ""}${esc(q.txt)}</span><b>${esc(m.texte || "")}</b></div>`; }).join("")}` : ""}</div></div></div>
+          <div class="eb-jour-c">${logAuj.length || logProch.length ? `<div class="eb-ligne"><span class="eb-ic">🏠</span><div><b>Logements à préparer${logAuj.length ? ` : ${logAuj.length} aujourd'hui` : ""}</b><p>${(logAuj.length ? logAuj : logProch).slice(0, 4).map(r => `${esc(r.bat)} ${esc(String(r.numero))}${r.creneau ? ` (${r.creneau === "matin" ? "matin" : "après-midi"})` : ""}${logAuj.length ? "" : ` · ${new Date(r.date + "T12:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" })}`}${r.pour ? ` → ${esc(String(r.pour).split(" ")[0])}` : ""}`).join(" · ")}${(logAuj.length || logProch.length) > 4 ? " …" : ""}</p></div></div>` : ""}
+          ${memosAuj.length ? `<div class="eb-sep">📌 À ne pas oublier</div>${memosFixes.map(carteMemo).join("")}
+            ${pagesMemo.length === 1 ? pagesMemo[0].map(carteMemo).join("") : pagesMemo.length > 1 ? `<div class="eb-rot-t">↻ Aussi à retenir</div><div class="eb-rot">${pagesMemo.map((pg, i) => `<div class="eb-page ${i === pIdx ? "on" : ""}">${pg.map(carteMemo).join("")}</div>`).join("")}</div><div class="eb-pts">${pagesMemo.map((_, i) => `<i class="${i === pIdx ? "on" : ""}"></i>`).join("")}</div>` : ""}` : `<p class="eb-dim">Rien de prévu. Ajoute un rappel avec ✏️.</p>`}</div>
         </section>
       </div>
       <div class="eb-droite">
@@ -198,7 +253,7 @@ function renderV2(now, actifsMemos, urgTri, nouv, plein) {
         <section class="eb-bloc eb-bilan eb-graphe">${graphiqueHTML()}</section>
       </div>
     </div>
-    
+    ${cptHTML}
   </div></div>`;
   ajuster();
   defilerUrgences();
@@ -334,7 +389,7 @@ async function surEnvoi(e) {
 function nettoyer() {
   unsubs.forEach(u => { try { u(); } catch { /* */ } }); unsubs = [];
   extrasV2 = false;
-  clearInterval(timer); timer = null; clearInterval(minuterieRotation); minuterieRotation = null;
+  clearInterval(timer); timer = null; clearInterval(minuterieRotation); minuterieRotation = null; clearInterval(tickAnim); tickAnim = null;
   try { wakeLock?.release(); } catch { /* */ } wakeLock = null;
 }
 
@@ -400,6 +455,7 @@ export function mountEcranAtelier(container, u) {
   clearInterval(minuterieRotation);
   minuterieRotation = setInterval(() => { const a = document.activeElement; if (a && conteneur?.contains(a) && a.matches("input")) return; panneau = (panneau + 1) % PANNEAUX.length; render(); }, DUREE_PANNEAU);
   timer = setInterval(() => { const a = document.activeElement; if (!(a && conteneur?.contains(a) && a.matches("input"))) render(); }, 30000);
+  clearInterval(tickAnim); tickAnim = setInterval(animer, 1000);
   render();
 }
 
@@ -408,10 +464,44 @@ const STYLE_V2 = `<style>
   .eb-tete{display:grid;grid-template-columns:1fr auto 1fr auto;align-items:center;gap:24px;margin-bottom:22px}
   .eb-titre{font-size:22px;font-weight:800;letter-spacing:.18em;color:#94a3b8}.eb-date{font-size:40px;font-weight:800}.eb-date::first-letter{text-transform:uppercase}
   .eb-heure{font-size:120px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:2px}
-  .eb-ast{justify-self:end;background:#111a2e;border:1px solid #23324f;border-radius:18px;padding:12px 20px;min-width:420px}
+  .eb-haut-d{justify-self:end;display:flex;gap:16px;align-items:stretch}
+  .eb-ast{background:#111a2e;border:1px solid #23324f;border-radius:18px;padding:12px 20px;min-width:260px}
+  .eb-abs{background:#111a2e;border:2px solid #f59e0b;border-radius:18px;padding:12px 20px;max-width:520px;min-width:260px}.eb-abs.ok{border-color:#14532d}
+  .eb-abs .eb-ast-t b{color:#fbbf24;font-size:22px;margin-left:6px}
+  .eb-abs-n{display:flex;flex-wrap:wrap;gap:8px}.eb-abs-n b{font-size:28px;font-weight:800;background:#0d1526;border:1px solid #334155;border-radius:10px;padding:2px 12px}
+  .eb-abs-vide{font-size:26px;font-weight:700;color:#86efac;margin-top:6px}
+  .eb-jour-c{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+  .eb-jour .eb-m b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .eb-rot-t{margin:6px 0 8px;font-size:17px;font-weight:800;letter-spacing:.08em;color:#64748b;text-transform:uppercase}
+  .eb-rot{display:grid}.eb-page{grid-area:1/1;opacity:0;transform:translateX(60px);transition:opacity .9s ease,transform .9s cubic-bezier(.2,.8,.2,1);pointer-events:none}
+  .eb-page.on{opacity:1;transform:none;pointer-events:auto}
+  .eb-pts{display:flex;gap:8px;justify-content:center;margin-top:4px}.eb-pts i{width:12px;height:12px;border-radius:50%;background:#334155;transition:background .5s,transform .5s}.eb-pts i.on{background:#fbbf24;transform:scale(1.3)}
+  /* Écran « Compteurs à relever » */
+  .eb-corps,.eb-tete{transition:filter .9s ease,transform .9s ease,opacity .9s ease}
+  .eb.cpt-on .eb-corps,.eb.cpt-on .eb-tete{filter:blur(10px) brightness(.5);transform:scale(.96);opacity:.5}
+  .eb-cpt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:40px 50px;pointer-events:none;opacity:0;transform:translateY(60px) scale(.98);transition:opacity .9s ease,transform .9s cubic-bezier(.2,.8,.2,1)}
+  .eb-cpt.on{opacity:1;transform:none}
+  .eb-cpt-in{width:100%;height:100%;box-sizing:border-box;background:linear-gradient(160deg,rgba(14,40,74,.97),rgba(10,16,28,.97));border:2px solid #2563eb;border-radius:32px;padding:34px 44px;box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 1px rgba(96,165,250,.2) inset;display:flex;flex-direction:column;gap:24px;overflow:hidden}
+  .eb-cpt-tete{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:40px}
+  .eb-cpt-sur{font-size:52px;font-weight:800;letter-spacing:.06em}.eb-cpt-per{font-size:28px;color:#93c5fd;margin-top:6px}
+  .eb-cpt-nb{display:flex;align-items:center;gap:16px}.eb-cpt-nb b{font-size:140px;line-height:1;font-weight:800;color:#fbbf24}.eb-cpt-nb span{font-size:28px;font-weight:700;color:#cbd5e1;line-height:1.2}
+  .eb-cpt-anneau{position:relative;width:180px;height:180px}.eb-cpt-anneau svg{width:100%;height:100%;transform:rotate(-90deg)}
+  .eb-cpt-anneau circle{fill:none;stroke-width:16;stroke-linecap:round}.eb-cpt-anneau .fond{stroke:#1e293b}.eb-cpt-anneau .val{stroke:#22c55e}
+  .eb-cpt.anim .eb-cpt-anneau .val{animation:eb-anneau 1.6s .4s cubic-bezier(.2,.8,.2,1) both}
+  @keyframes eb-anneau{from{stroke-dashoffset:440px}}
+  .eb-cpt-anneau div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}.eb-cpt-anneau b{font-size:36px}.eb-cpt-anneau span{font-size:18px;color:#94a3b8}
+  .eb-cpt-grille{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:min-content;gap:18px;align-content:start}
+  .eb-cc{background:#0d1526;border:1px solid #23324f;border-left:8px solid #f59e0b;border-radius:18px;padding:16px 18px}
+  .eb-cpt.anim .eb-cc{animation:eb-carte .7s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(.35s + var(--i) * 90ms)}
+  @keyframes eb-carte{from{opacity:0;transform:translateY(30px) scale(.94)}to{opacity:1;transform:none}}
+  .eb-cc-t{display:flex;align-items:center;justify-content:space-between;gap:10px}.eb-cc-t b{font-size:28px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .eb-cc-t span{flex:none;min-width:46px;text-align:center;font-size:26px;font-weight:800;background:#f59e0b;color:#1a1205;border-radius:99px;padding:2px 12px}
+  .eb-cc-l{display:flex;flex-direction:column;gap:4px;margin-top:10px}.eb-cc-l em{font-style:normal;font-size:22px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.eb-cc-l em.plus{color:#94a3b8}
+  .eb-cc-l small{font-size:16px;color:#fca5a5;margin-left:6px}
+  .eb-cpt-pied{font-size:24px;color:#93c5fd;text-align:center}
   .eb-ast-t{font-size:18px;font-weight:800;color:#94a3b8;letter-spacing:.12em;text-transform:uppercase;margin-bottom:4px}
   .eb-ast-l{display:flex;align-items:baseline;gap:14px;font-size:30px}.eb-ast-l span{font-size:18px;font-weight:800;background:#2563eb;border-radius:8px;padding:2px 10px}.eb-ast-l.n2 span{background:#475569}
-  .eb-ast-l b{font-weight:800}.eb-ast-l em{font-style:normal;color:#93c5fd;font-size:26px;margin-left:auto}
+  .eb-ast-l b{font-weight:800;white-space:nowrap}.eb-ast-l em{font-style:normal;color:#93c5fd;font-size:26px;margin-left:auto}
   .eb-cmd{display:flex;flex-direction:column;gap:6px;opacity:.35}.eb-cmd:hover{opacity:1}
   .eb-cmd button{width:46px;height:40px;border-radius:10px;border:1px solid #23324f;background:#111a2e;color:#fff;font-size:20px;cursor:pointer}.eb-cmd button.on{border-color:#22c55e}
   .eb-corps{flex:1;min-height:0;display:grid;grid-template-columns:1.4fr 1fr .95fr;gap:24px}
