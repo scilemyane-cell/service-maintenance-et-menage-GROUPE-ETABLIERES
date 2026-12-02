@@ -4,7 +4,7 @@
 //   • nouvelles demandes des 7 derniers jours ;
 //   • pense-bête : événements à ne pas oublier (ajout / suppression ici) ;
 //   • astreinte du jour (N1 / N2) et absents, en haut ;
-//   • écran « Compteurs à relever » qui s'intercale (18 s toutes les 75 s) pendant la période de relevé ;
+//   • écran « Compteurs à relever » qui s'intercale (12 s après 30 s d'écran principal) tant qu'il reste des compteurs à relever ;
 //   • horloge et date en grand.
 // Bouton « Plein écran » : l'écran garde l'appli affichée sans veille.
 import { compteCeJour, joursAbsence } from "./absences-util.js";
@@ -126,8 +126,9 @@ let logementsV2 = [], compteursV2 = null, meteoV2 = null, meteoLe = 0, extrasV2 
 
 // ---- Animations « au fil de l'horloge » (indépendantes des rafraîchissements de l'écran) ----
 // Pense-bête : 3 premières lignes fixes, les suivantes défilent par groupes de 4.
-// Compteurs : toutes les 75 s, un écran « Compteurs à relever » s'affiche 18 s (s'il y en a).
-const ROT_MEMO = 8000, CYCLE_CPT = 75000, DUREE_CPT = 18000;
+// Compteurs : 30 s d'écran principal, puis 12 s d'écran « Compteurs à relever ». Quand tout est relevé,
+// plus d'alternance : l'écran principal reste affiché (compteursHTML() ne renvoie rien).
+const ROT_MEMO = 8000, CYCLE_CPT = 42000, DUREE_CPT = 12000;
 const vueCompteurs = (t = Date.now()) => (t % CYCLE_CPT) >= CYCLE_CPT - DUREE_CPT;
 const pageMemo = (n, t = Date.now()) => n ? Math.floor(t / ROT_MEMO) % n : 0;
 let tickAnim = null;
@@ -486,9 +487,9 @@ const STYLE_V2 = `<style>
   .eb-page.on{opacity:1;transform:none;pointer-events:auto}
   .eb-pts{display:flex;gap:8px;justify-content:center;margin-top:4px}.eb-pts i{width:12px;height:12px;border-radius:50%;background:#334155;transition:background .5s,transform .5s}.eb-pts i.on{background:#fbbf24;transform:scale(1.3)}
   /* Écran « Compteurs à relever » */
-  .eb-corps,.eb-tete{transition:filter .9s ease,transform .9s ease,opacity .9s ease}
+  .eb-corps,.eb-tete{transition:filter .6s ease,transform .6s ease,opacity .6s ease}
   .eb.cpt-on .eb-corps,.eb.cpt-on .eb-tete{filter:blur(10px) brightness(.5);transform:scale(.96);opacity:.5}
-  .eb-cpt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:40px 50px;pointer-events:none;opacity:0;transform:translateY(60px) scale(.98);transition:opacity .9s ease,transform .9s cubic-bezier(.2,.8,.2,1)}
+  .eb-cpt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:40px 50px;pointer-events:none;opacity:0;transform:translateY(60px) scale(.98);transition:opacity .6s ease,transform .6s cubic-bezier(.2,.8,.2,1)}
   .eb-cpt.on{opacity:1;transform:none}
   .eb-cpt-in{width:100%;height:100%;box-sizing:border-box;background:linear-gradient(160deg,rgba(14,40,74,.97),rgba(10,16,28,.97));border:2px solid #2563eb;border-radius:32px;padding:34px 44px;box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 1px rgba(96,165,250,.2) inset;display:flex;flex-direction:column;gap:24px;overflow:hidden}
   .eb-cpt-tete{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:40px}
@@ -501,7 +502,7 @@ const STYLE_V2 = `<style>
   .eb-cpt-anneau div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}.eb-cpt-anneau b{font-size:36px}.eb-cpt-anneau span{font-size:18px;color:#94a3b8}
   .eb-cpt-grille{--k:1;flex:1;min-height:0;overflow:hidden;position:relative}
   .eb-cpt-flux{column-count:4;column-gap:18px}
-  .eb-cpt.anim .eb-cpt-grille.defile .eb-cpt-flux{animation:eb-cpt-defil 14s 2.5s linear both}
+  .eb-cpt.anim .eb-cpt-grille.defile .eb-cpt-flux{animation:eb-cpt-defil 9s 1.5s linear both}
   @keyframes eb-cpt-defil{to{transform:translateY(var(--dh))}}
   .eb-cc{display:inline-block;width:100%;box-sizing:border-box;break-inside:avoid;margin-bottom:calc(16px * var(--k));background:#0d1526;border:1px solid #23324f;border-left:8px solid #f59e0b;border-radius:16px;padding:calc(14px * var(--k)) 16px}
   .eb-cpt.anim .eb-cc{animation:eb-carte .7s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(.35s + var(--i) * 90ms)}
