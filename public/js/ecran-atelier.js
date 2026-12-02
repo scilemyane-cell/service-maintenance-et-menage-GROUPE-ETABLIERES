@@ -4,7 +4,7 @@
 //   • nouvelles demandes des 7 derniers jours ;
 //   • pense-bête : événements à ne pas oublier (ajout / suppression ici) ;
 //   • astreinte du jour (N1 / N2) et absents, en haut ;
-//   • écran « Compteurs à relever » qui s'intercale (12 s après 30 s d'écran principal) tant qu'il reste des compteurs à relever ;
+//   • écran « Compteurs à relever » qui s'intercale (12 s après 20 s d'écran principal) tant qu'il reste des compteurs à relever ;
 //   • horloge et date en grand.
 // Bouton « Plein écran » : l'écran garde l'appli affichée sans veille.
 import { compteCeJour, joursAbsence } from "./absences-util.js";
@@ -126,9 +126,9 @@ let logementsV2 = [], compteursV2 = null, meteoV2 = null, meteoLe = 0, extrasV2 
 
 // ---- Animations « au fil de l'horloge » (indépendantes des rafraîchissements de l'écran) ----
 // Pense-bête : 3 premières lignes fixes, les suivantes défilent par groupes de 4.
-// Compteurs : 30 s d'écran principal, puis 12 s d'écran « Compteurs à relever ». Quand tout est relevé,
+// Compteurs : 20 s d'écran principal, puis 12 s d'écran « Compteurs à relever ». Quand tout est relevé,
 // plus d'alternance : l'écran principal reste affiché (compteursHTML() ne renvoie rien).
-const ROT_MEMO = 8000, CYCLE_CPT = 42000, DUREE_CPT = 12000;
+const ROT_MEMO = 8000, CYCLE_CPT = 32000, DUREE_CPT = 12000;
 const vueCompteurs = (t = Date.now()) => (t % CYCLE_CPT) >= CYCLE_CPT - DUREE_CPT;
 const pageMemo = (n, t = Date.now()) => n ? Math.floor(t / ROT_MEMO) % n : 0;
 let tickAnim = null;
