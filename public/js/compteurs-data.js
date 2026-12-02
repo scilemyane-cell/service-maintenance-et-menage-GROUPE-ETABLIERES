@@ -336,6 +336,9 @@ export async function enregistrerReleve(compteur, valeurs, photos, user, dateAnt
     ...(anomalie && anomalie.length ? { anomalie } : {}), // validé malgré l'avertissement → « ⚠️ à vérifier »
   });
   majLocale(RELEVES_CACHE, ref.id, { compteurId: compteur.id, dossierId: compteur.dossierId, dossierNom: compteur.dossierNom, type: compteur.type, nomCompteur: compteur.nom, valeurs, illisibles, photos, releveParNom: user?.nom || user?.email || "Inconnu", createdAt: at, saisiHorsDate: !!dateAntidatee, ...(anomalie && anomalie.length ? { anomalie } : {}), majLeMs: Date.now() });
+  // Relevé ANTIDATÉ plus ancien que le dernier relevé connu (ex. octobre saisi après novembre) : il rejoint
+  // l'historique mais ne remplace PAS le « dernier relevé » du compteur (avant : le compteur affichait la vieille date).
+  if (compteur.dernierReleve?.at && at < compteur.dernierReleve.at) return;
   majLocale("compteurs", compteur.id, { dernierReleve: { at, valeurs, photos, illisibles, releveParNom: user?.nom || user?.email || "Inconnu", majLe: Timestamp.now() } });
   await updateDoc(doc(db, COMPTEURS, compteur.id), {
     dernierReleve: {
@@ -344,6 +347,17 @@ export async function enregistrerReleve(compteur, valeurs, photos, user, dateAnt
       majLe: serverTimestamp(), // repère pour la copie locale (cache-delta)
     },
   });
+}
+
+// Remet le « dernier relevé » d'un compteur en accord avec son historique (le relevé le plus récent).
+// Répare les compteurs abîmés par l'ancien comportement des relevés antidatés. Renvoie true si corrigé.
+export async function reparerDernierReleve(compteur, historique) {
+  const dernier = historique?.[0];
+  if (!dernier || (compteur.dernierReleve?.at || 0) === (dernier.createdAt || 0)) return false;
+  const dr = { at: dernier.createdAt, valeurs: dernier.valeurs, photos: dernier.photos || null, illisibles: dernier.illisibles || {}, releveParNom: dernier.releveParNom };
+  majLocale("compteurs", compteur.id, { dernierReleve: { ...dr, majLe: Timestamp.now() } });
+  await updateDoc(doc(db, COMPTEURS, compteur.id), { dernierReleve: { ...dr, majLe: serverTimestamp() }, majLe: serverTimestamp() });
+  return true;
 }
 
 // Historique complet d'un compteur, du plus récent au plus ancien.
