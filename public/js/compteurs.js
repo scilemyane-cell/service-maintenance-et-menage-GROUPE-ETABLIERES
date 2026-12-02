@@ -24,7 +24,7 @@ import {
   qrPayloadForCompteur, nouveauCompteur, INDEX_ELEC, INDEX_LABELS, clesIndex,
   estEnRetard, fenetreReleve, motRetard, prochaineEcheanceLabel, MOIS_LABELS, calculerEcarts, detecterAnomalies,
   trouverSectionPourType, consommationMensuelle, uniteValeur, supprimerReleve, modifierReleve,
-  creerSectionDossierPourCompteur, libelleIndex, anomaliesReleve, consoMoisDuReleve,
+  creerSectionDossierPourCompteur, libelleIndex, anomaliesReleve, consoMoisDuReleve, reparerDernierReleve,
   listerTousLesReleves, consommationMensuelleAgregee, consommationRecente,
 } from "./compteurs-data.js";
 import { getAccessToken, uploadToDrive, getImageDisplayUrl, DOSSIERS_ROOT_FOLDER, getFolderWebUrl } from "./sharepoint-storage.js";
@@ -152,6 +152,23 @@ async function load() {
   state.sites = sites;
   state.compteurs = compteurs;
   if (ui.screen === "liste") render();
+  verifierDerniersReleves();
+}
+
+// Une fois par session, pour un superviseur : les compteurs dont le « dernier relevé » n'est pas le plus récent
+// de leur historique (abîmés par l'ancien enregistrement des relevés antidatés) sont remis d'aplomb.
+let verifDerniersFaite = false;
+async function verifierDerniersReleves() {
+  if (verifDerniersFaite || !peutAntidater(mountedUser)) return;
+  verifDerniersFaite = true;
+  try {
+    const tous = await listerTousLesReleves();
+    const parCpt = new Map();
+    tous.forEach(r => { const p = parCpt.get(r.compteurId); if (!p || (r.createdAt || 0) > (p.createdAt || 0)) parCpt.set(r.compteurId, r); });
+    let n = 0;
+    for (const c of state.compteurs) { const r = parCpt.get(c.id); if (r && (r.createdAt || 0) > (c.dernierReleve?.at || 0) && await reparerDernierReleve(c, [r])) n++; }
+    if (n) { console.info(`Compteurs : ${n} « dernier relevé » remis à jour.`); await load(); }
+  } catch (e) { console.warn("Vérification des derniers relevés impossible :", e); }
 }
 
 // ---- Compteur le plus proche (géolocalisation) : proposé directement au technicien sur place ----
@@ -856,6 +873,7 @@ async function chargerEtAfficherHistorique(compteurId) {
   holder.innerHTML = `<p class="hint" style="margin:8px 0">⏳ Chargement…</p>`;
   const compteur = state.compteurs.find(c => c.id === compteurId);
   const historique = await listerHistoriqueCompteur(compteurId);
+  if (compteur && peutAntidater(mountedUser)) reparerDernierReleve(compteur, historique).then(ok => { if (ok) load(); }).catch(() => {});
   holder.innerHTML = renderHistoriqueHTML(historique, compteur);
   resolvePhotos(holder);
   dessinerGraphiqueHistorique(holder, historique, compteur);
