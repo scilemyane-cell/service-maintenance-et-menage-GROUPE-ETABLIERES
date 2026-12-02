@@ -796,7 +796,7 @@ function formatEcarts(compteur, ecarts) {
 function formatConsoMois(compteur, cm) {
   const cles = clesIndex(compteur);
   const f = (x) => x === null ? "?" : `<span style="color:var(--gold)">${Math.round(x).toLocaleString("fr-FR")}</span>`;
-  if (cm.total === null) return `<span class="hint">—</span>`;
+  if (cm.total === null) return cm.enBaisse ? `<span style="color:var(--red);font-size:12px">index en baisse — à corriger ✏️</span>` : `<span class="hint">—</span>`;
   if (cles.length > 1) return `${cles.map(k => `${k}\u00A0${f(cm.parCle[k])}`).join(" · ")}<br><b>Total ${Math.round(cm.total).toLocaleString("fr-FR")} ${uniteValeur(compteur)}</b>`;
   const x = cm.parCle.valeur;
   return x === null ? "?" : `<b style="color:var(--gold)">${(Math.round(x * 100) / 100).toLocaleString("fr-FR")} ${uniteValeur(compteur)}</b>`;
@@ -818,6 +818,7 @@ function renderHistoriqueHTML(historique, compteur) {
             const photos = r.photos || (r.photoItemId ? { valeur: { itemId: r.photoItemId } } : {});
             const cm = consoMoisDuReleve(compteur, historique, r);
             const anomalies = r.corrige ? [] : anomaliesReleve(compteur, r, historique.slice(i + 1, i + 8));
+            cm.enBaisse = anomalies.some(a => a.includes("inférieure"));
             const nomMois = cm.mois.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
             const prec = historique[i + 1];
             const titreConso = prec ? `Relevés du ${new Date(prec.createdAt).toLocaleDateString("fr-FR")} et du ${new Date(r.createdAt).toLocaleDateString("fr-FR")} (${Math.round((r.createdAt - prec.createdAt) / 864e5)} jours) — consommation ramenée aux ${cm.jours} jours de ${cm.mois.toLocaleDateString("fr-FR", { month: "long" })}` : "Premier relevé : point de départ";

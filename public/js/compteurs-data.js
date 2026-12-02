@@ -199,7 +199,15 @@ export function estEnRetard(compteur) {
   // Pendant la période : « à relever » tant qu'il n'est pas fait ; après
   // la période : « en retard » s'il n'a pas été fait depuis son ouverture.
   if (!compteur.dernierReleve?.at) return true;
-  return compteur.dernierReleve.at < fenetreReleve().debut.getTime();
+  return compteur.dernierReleve.at < debutComptageReleve();
+}
+
+// À partir de quand un relevé compte pour le mois que la période en cours clôture : dès le 16 de ce mois
+// (même règle que le rattachement des relevés à un mois). Un relevé fait le 26/11, juste avant l'ouverture
+// de la période du 27, compte donc bien pour novembre et le compteur n'apparaît pas « à relever ».
+export function debutComptageReleve(d = new Date()) {
+  const deb = fenetreReleve(d).debut;
+  return new Date(deb.getFullYear(), deb.getMonth(), JOUR_BASCULE).getTime();
 }
 
 // Période de relevé mensuelle : du 27 au 3 du mois suivant (inclus).
@@ -503,7 +511,7 @@ export function valeurIndexA(pts, ms) {
 // Consommation d'un index entre deux instants (null si les relevés ne couvrent pas la période).
 export function consoIndexPeriode(pts, t0, t1) {
   const a = valeurIndexA(pts, t0), b = valeurIndexA(pts, t1);
-  return a === null || b === null ? null : Math.max(0, b - a);
+  return a === null || b === null || b < a ? null : b - a; // index en baisse = erreur de saisie : rien plutôt qu'un faux 0
 }
 // Consommation du mois calendaire auquel un relevé est rattaché, index par index (+ total).
 export function consoMoisDuReleve(compteur, releves, releve) {
