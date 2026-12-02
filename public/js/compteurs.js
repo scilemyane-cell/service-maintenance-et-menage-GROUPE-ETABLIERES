@@ -36,10 +36,10 @@ import {
   enqueuePendingReleve, estErreurReseau, demarrerSyncAuto, countPendingReleves, onQueueChange,
 } from "./offline-queue.js";
 
-const TYPE_ICONE = { eau: "💧", gaz: "🔥", chauffage: "🌡️", elec: "⚡" };
-const TYPE_LABEL = { eau: "Eau", gaz: "Gaz", chauffage: "Chauffage urbain", elec: "Électricité" };
+const TYPE_ICONE = { eau: "💧", gaz: "🔥", chauffage: "🌡️", geothermie: "🌍", elec: "⚡" };
+const TYPE_LABEL = { eau: "Eau", gaz: "Gaz", chauffage: "Chauffage urbain", geothermie: "Géothermie", elec: "Électricité" };
 const iconeCompteur = (c) => estEauChaude(c) ? "♨️" : (TYPE_ICONE[c?.type] || "");
-const TYPES_COMPTEUR = ["eau", "gaz", "chauffage", "elec"]; // ordre d'affichage partout (liste, groupement par type, formulaires)
+const TYPES_COMPTEUR = ["eau", "gaz", "chauffage", "geothermie", "elec"]; // ordre d'affichage partout (liste, groupement par type, formulaires)
 const ROLES_SUPERVISION = ["super_admin", "admin", "n1"]; // seuls eux peuvent antidater un relevé
 
 function peutAntidater(user) {
@@ -293,6 +293,7 @@ function exporterPdfSite(siteId) {
       ${tableauType("gaz", "Gaz")}
       ${tableauType("elec", "Électricité")}
       ${tableauType("chauffage", "Chauffage urbain")}
+      ${tableauType("geothermie", "Géothermie")}
       ${compteurs.length === 0 ? `<p>Aucun compteur configuré sur ce site.</p>` : ""}
     </div>
   `;
@@ -1061,6 +1062,7 @@ function renderAddForm(site) {
             <option value="eau" ${type === "eau" ? "selected" : ""}>💧 Eau</option>
             <option value="gaz" ${type === "gaz" ? "selected" : ""}>🔥 Gaz</option>
             <option value="chauffage" ${type === "chauffage" ? "selected" : ""}>🌡️ Chauffage urbain</option>
+            <option value="geothermie" ${type === "geothermie" ? "selected" : ""}>🌍 Géothermie</option>
             <option value="elec" ${type === "elec" ? "selected" : ""}>⚡ Électricité</option>
           </select>
         </label>
@@ -1091,7 +1093,7 @@ function renderAddForm(site) {
       ${suggestions.length > 0 ? `<p class="hint" style="margin:6px 0 0">💡 Suggestions de nom reprises des équipements de la fiche de ce dossier de site : ${suggestions.map(esc).join(", ")}</p>` : ""}
       ${ui.addingAutoNom ? `<p class="hint" style="margin:4px 0 0;color:var(--gold)">✓ Nom et emplacement repris automatiquement de "${esc(ui.addingAutoNom)}" (modifiable)</p>` : ""}
       <p style="font-size:12px;font-weight:700;color:var(--text-dim);margin:14px 0 6px">🔁 Fréquence de relevé attendue</p>
-      ${frequenceFieldsHTML("cpt-new", freq, ui.addingEcheanceJour || 1, ui.addingEcheanceMois || 1)}
+      ${frequenceFieldsHTML("cpt-new", freq, ui.addingEcheanceJour || 1, ui.addingEcheanceMois || 1, { debut: 10, fin: 5 })}
       <div style="display:flex;gap:8px;margin-top:10px">
         <button class="add-btn" id="cpt-new-save">💾 Ajouter</button>
         <button class="nav-btn" id="cpt-new-cancel">Annuler</button>
@@ -1103,12 +1105,13 @@ function renderAddForm(site) {
 
 // Champs de fréquence, partagés entre le formulaire d'ajout et celui de
 // modification (même structure, préfixe d'id différent).
-function frequenceFieldsHTML(prefix, frequence, jour, mois) {
+function frequenceFieldsHTML(prefix, frequence, jour, mois, chauffe = {}) {
   return `
     <div class="form-grid">
       <label>Fréquence
         <select id="${prefix}-frequence">
           <option value="mensuel" ${frequence === "mensuel" ? "selected" : ""}>Tous les mois</option>
+          <option value="chauffe" ${frequence === "chauffe" ? "selected" : ""}>Tous les mois, pendant la période de chauffe</option>
           <option value="annuel" ${frequence === "annuel" ? "selected" : ""}>Une fois par an, à date fixe</option>
           <option value="demande" ${frequence === "demande" ? "selected" : ""}>Sur demande (pas de relance — relevé en masse lancé par un admin)</option>
         </select>
@@ -1120,6 +1123,15 @@ function frequenceFieldsHTML(prefix, frequence, jour, mois) {
             ${MOIS_LABELS.map((m, i) => `<option value="${i + 1}" ${mois === i + 1 ? "selected" : ""}>${m}</option>`).join("")}
           </select>
         </label>
+      ` : ""}
+      ${frequence === "chauffe" ? `
+        <label>Début de la chauffe
+          <select id="${prefix}-chauffe-debut">${MOIS_LABELS.map((m, i) => `<option value="${i + 1}" ${(chauffe.debut || 10) === i + 1 ? "selected" : ""}>${m}</option>`).join("")}</select>
+        </label>
+        <label>Fin de la chauffe
+          <select id="${prefix}-chauffe-fin">${MOIS_LABELS.map((m, i) => `<option value="${i + 1}" ${(chauffe.fin || 5) === i + 1 ? "selected" : ""}>${m}</option>`).join("")}</select>
+        </label>
+        <p class="hint" style="grid-column:1/-1;margin:0">Relevé de départ à la fin du mois qui précède la chauffe, puis chaque mois (du 27 au 3) jusqu'à la fin de la chauffe. Hors période : pas de relance.</p>
       ` : ""}
     </div>
   `;
@@ -1196,7 +1208,7 @@ function renderEditForm(c) {
         ${c.nbIndex === "custom" ? renderIndexPersonnalisesHTML("cpt-edit", c.indexPersonnalises) : ""}
       ` : ""}
       <p style="font-size:12px;font-weight:700;color:var(--text-dim);margin:14px 0 6px">🔁 Fréquence de relevé attendue</p>
-      ${frequenceFieldsHTML("cpt-edit", c.frequence || "mensuel", c.echeanceJour || 1, c.echeanceMois || 1)}
+      ${frequenceFieldsHTML("cpt-edit", c.frequence || "mensuel", c.echeanceJour || 1, c.echeanceMois || 1, { debut: c.chauffeDebut, fin: c.chauffeFin })}
       <div style="display:flex;gap:8px;margin-top:10px">
         <button class="add-btn" id="cpt-edit-save" data-id="${c.id}">💾 Enregistrer</button>
         <button class="nav-btn" id="cpt-edit-cancel">Annuler</button>
@@ -1251,6 +1263,10 @@ function attachEditFormListeners() {
     if (frequence === "annuel") {
       patch.echeanceJour = parseInt(document.getElementById("cpt-edit-echeance-jour").value, 10) || 1;
       patch.echeanceMois = parseInt(document.getElementById("cpt-edit-echeance-mois").value, 10) || 1;
+    }
+    if (frequence === "chauffe") {
+      patch.chauffeDebut = parseInt(document.getElementById("cpt-edit-chauffe-debut").value, 10) || 10;
+      patch.chauffeFin = parseInt(document.getElementById("cpt-edit-chauffe-fin").value, 10) || 5;
     }
     statusEl.innerHTML = `<span style="color:var(--text-dim)">⏳ Enregistrement…</span>`;
     try {
@@ -1331,6 +1347,10 @@ function attachAddFormListeners() {
     if (frequence === "annuel") {
       compteur.echeanceJour = parseInt(document.getElementById("cpt-new-echeance-jour").value, 10) || 1;
       compteur.echeanceMois = parseInt(document.getElementById("cpt-new-echeance-mois").value, 10) || 1;
+    }
+    if (frequence === "chauffe") {
+      compteur.chauffeDebut = parseInt(document.getElementById("cpt-new-chauffe-debut").value, 10) || 10;
+      compteur.chauffeFin = parseInt(document.getElementById("cpt-new-chauffe-fin").value, 10) || 5;
     }
     statusEl.innerHTML = `<span style="color:var(--text-dim)">⏳ Ajout…</span>`;
     try {

@@ -13,6 +13,7 @@ export const ENERGIES = [
   { id: "elec", label: "Électricité", icone: "⚡", couleur: "#eda100" },
   { id: "gaz", label: "Gaz", icone: "🔥", couleur: "#eb6834" },
   { id: "chauffage", label: "Chauffage urbain", icone: "♨️", couleur: "#e87ba4" },
+  { id: "geothermie", label: "Géothermie", icone: "🌍", couleur: "#2f9e6e" },
 ];
 const JOUR = 86400000;
 const st = { energie: null, lier: null, assoc: "" }; // lier = id du compteur qu'on est en train de relier ; assoc = filtre association

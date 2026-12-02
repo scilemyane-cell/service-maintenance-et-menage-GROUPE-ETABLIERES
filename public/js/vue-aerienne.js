@@ -13,8 +13,8 @@ const FONDS = {
   ign: { lib: "IGN HR", url: "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg", attr: "© IGN Géoplateforme", max: 19, fin: 19 },
   plan: { lib: "PLAN", url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", attr: "© OpenStreetMap", max: 19 },
 };
-const TYPE_LIB = { eau: "Eau", gaz: "Gaz", chauffage: "Chauffage", elec: "Électricité" };
-const TYPES = { eau: { c: "#38bdf8", i: "💧", l: "EAU" }, gaz: { c: "#fb923c", i: "🔥", l: "GAZ" }, chauffage: { c: "#f472b6", i: "🌡️", l: "CHAUF." }, elec: { c: "#facc15", i: "⚡", l: "ÉLEC" } };
+const TYPE_LIB = { eau: "Eau", gaz: "Gaz", chauffage: "Chauffage", geothermie: "Géothermie", elec: "Électricité" };
+const TYPES = { eau: { c: "#38bdf8", i: "💧", l: "EAU" }, gaz: { c: "#fb923c", i: "🔥", l: "GAZ" }, chauffage: { c: "#f472b6", i: "🌡️", l: "CHAUF." }, geothermie: { c: "#34d399", i: "🌍", l: "GÉOTH." }, elec: { c: "#facc15", i: "⚡", l: "ÉLEC" } };
 const CLE_FOND = "etablieres-va-fond";
 
 let ov = null, map = null, fond = null, marqueurs = {}, horloge = null, st = null;
