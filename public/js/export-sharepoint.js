@@ -317,8 +317,8 @@ async function extraireFichesMenage() {
   return lignes;
 }
 
-const TYPE_LABEL_RELEVE = { eau: "Eau", gaz: "Gaz", chauffage: "Chauffage urbain", elec: "Électricité" };
-const UNITE_TYPE = { eau: "m³", gaz: "m³", chauffage: "kWh", elec: "kWh" };
+const TYPE_LABEL_RELEVE = { eau: "Eau", gaz: "Gaz", chauffage: "Chauffage urbain", geothermie: "Géothermie", elec: "Électricité" };
+const UNITE_TYPE = { eau: "m³", gaz: "m³", chauffage: "kWh", geothermie: "kWh", elec: "kWh" };
 
 // Ne dépend pas du type du compteur (qui peut avoir changé depuis, ex.
 // passage de 4 à 1 index) : regarde directement la forme des valeurs
@@ -395,7 +395,7 @@ function anneeScolaire(ms) {
   return `${debut}-${debut + 1}`;
 }
 
-const TYPE_LABEL_COMPTEUR = { eau: "Eau", gaz: "Gaz", chauffage: "Chauffage urbain", elec: "Électricité" };
+const TYPE_LABEL_COMPTEUR = { eau: "Eau", gaz: "Gaz", chauffage: "Chauffage urbain", geothermie: "Géothermie", elec: "Électricité" };
 
 // PDF détaillé d'UN SEUL compteur : graphique en bâtons de la
 // consommation mensuelle sur 12 mois, puis l'historique complet des

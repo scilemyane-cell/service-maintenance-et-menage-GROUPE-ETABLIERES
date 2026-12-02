@@ -74,14 +74,14 @@ export function libelleIndex(compteur, cle) {
 // Unité affichée pour la valeur relevée — kWh pour l'électricité et le
 // chauffage urbain (facturé à l'énergie livrée), m³ pour l'eau et le gaz.
 export function uniteValeur(compteur) {
-  if (compteur.type === "elec" || compteur.type === "chauffage") return "kWh";
+  if (compteur.type === "elec" || compteur.type === "chauffage" || compteur.type === "geothermie") return "kWh";
   return "m³";
 }
 
 export function nouveauCompteur(type) {
   const noms = {
     elec: "Tableau électrique", eau: "Compteur d'eau",
-    gaz: "Compteur de gaz", chauffage: "Compteur de chauffage urbain",
+    gaz: "Compteur de gaz", chauffage: "Compteur de chauffage urbain", geothermie: "Compteur géothermie",
   };
   return {
     type, // "eau" | "gaz" | "chauffage" | "elec"
@@ -108,6 +108,7 @@ export function trouverSectionPourType(sections, type) {
   const motsType = {
     eau: ["eau"], gaz: ["gaz"], elec: ["électri", "electri", "linky"],
     chauffage: ["chauffage", "urbain", "cpcu", "sous-station", "sous station"],
+    geothermie: ["géotherm", "geotherm", "pompe à chaleur", "pac"],
   }[type] || [];
   const contientMotType = (titre) => motsType.some(m => titre.includes(m));
   let match = (sections || []).find(s => {
@@ -141,7 +142,7 @@ export async function synchroniserEmplacementsCompteurs(dossierId, sections) {
 
 const TITRE_SECTION_PAR_TYPE = {
   eau: "Compteur d'eau", gaz: "Compteur de gaz",
-  elec: "Compteur électrique (Linky)", chauffage: "Compteur de chauffage urbain",
+  elec: "Compteur électrique (Linky)", chauffage: "Compteur de chauffage urbain", geothermie: "Compteur géothermie",
 };
 
 // À appeler juste après la création d'un nouveau compteur (voir
@@ -191,6 +192,8 @@ export function estEnRetard(compteur) {
     if (!compteur.campagneLe) return false;
     return !compteur.dernierReleve?.at || compteur.dernierReleve.at < compteur.campagneLe;
   }
+  // Période de chauffe : relevé mensuel seulement pour les mois de la chauffe (+ relevé de départ le mois d'avant).
+  if (compteur.frequence === "chauffe" && !enPeriodeChauffe(compteur)) return false;
   if (compteur.frequence === "annuel") {
     if (!compteur.dernierReleve?.at) return true;
     return compteur.dernierReleve.at < derniereEcheanceAnnuelle(compteur).getTime();
@@ -224,7 +227,21 @@ export function fenetreReleve(d = new Date()) {
 // Mot affiché pour un compteur non relevé : pendant la période « à relever », après « en retard ».
 export const motRetard = () => (fenetreReleve().ouverte ? "à relever" : "en retard");
 
+// Mois (1-12) que clôt la période de relevé en cours (période du 27/11 au 03/12 → novembre).
+const moisClos = (d = new Date()) => fenetreReleve(d).debut.getMonth() + 1;
+// Le compteur « période de chauffe » doit-il être relevé pour ce mois ? Mois de la chauffe, plus le mois
+// d'avant (relevé de départ). Ex. octobre → mai : relevés fin septembre, fin octobre… fin mai.
+export function enPeriodeChauffe(compteur, d = new Date()) {
+  const deb = compteur.chauffeDebut || 10, fin = compteur.chauffeFin || 5;
+  const depart = deb === 1 ? 12 : deb - 1, m = moisClos(d);
+  return depart <= fin ? (m >= depart && m <= fin) : (m >= depart || m <= fin);
+}
+
 export function prochaineEcheanceLabel(compteur) {
+  if (compteur.frequence === "chauffe") {
+    const nom = (i) => MOIS_LABELS[(i || 1) - 1]?.toLowerCase();
+    return `chaque mois du 27 au 3, pendant la chauffe (${nom(compteur.chauffeDebut || 10)} → ${nom(compteur.chauffeFin || 5)})${enPeriodeChauffe(compteur) ? "" : " — hors période"}`;
+  }
   if (compteur.frequence === "demande") return compteur.campagneLe ? `relevé en masse demandé le ${new Date(compteur.campagneLe).toLocaleDateString("fr-FR")}` : "sur demande (pas de relevé mensuel)";
   if (compteur.frequence === "annuel") {
     return `chaque année le ${String(compteur.echeanceJour || 1).padStart(2, "0")}/${String(compteur.echeanceMois || 1).padStart(2, "0")}`;

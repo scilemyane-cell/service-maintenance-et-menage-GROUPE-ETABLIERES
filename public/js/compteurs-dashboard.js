@@ -24,6 +24,7 @@ const ENERGIES = [
   { id: "eau", label: "Eau", couleur: "#2a78d6" },
   { id: "gaz", label: "Gaz", couleur: "#eb6834" },
   { id: "chauffage", label: "Chauffage urbain", couleur: "#e87ba4" },
+  { id: "geothermie", label: "Géothermie", couleur: "#2f9e6e" },
 ];
 const JOUR = 86400000;
 const BLEU = "#2a78d6", GRIS = "#C9CCD2";

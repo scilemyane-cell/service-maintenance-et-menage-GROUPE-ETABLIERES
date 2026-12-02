@@ -155,7 +155,7 @@ function ajusterCompteurs() {
   g.classList.toggle("defile", trop > 0);
   if (trop > 0) f.style.setProperty("--dh", `-${trop + 20}px`);
 }
-const ICONE_CPT = { eau: "💧", gaz: "🔥", chauffage: "🌡️", elec: "⚡" };
+const ICONE_CPT = { eau: "💧", gaz: "🔥", chauffage: "🌡️", geothermie: "🌍", elec: "⚡" };
 function compteursHTML() {
   if (!cptOutils || !compteursV2) return "";
   const suivis = compteursV2.filter(c => c.frequence !== "demande" || c.campagneLe);
