@@ -725,7 +725,7 @@ function renderInterne() {
       await ajouterPhoto({ ficheId: id, siteId: data.siteId || "", siteName: data.siteName || "", weekStart: data.weekStart, agentUid: data.agentUid, agentNom: data.agentNom || "",
         piece: inp.dataset.phRoom, jour, moment: inp.dataset.phMoment || "", data: dataUrl, par: effectiveAgent()?.nom || "" });
       if (etat) etat.textContent = "";
-      window.toast?.("✓ Photo ajoutée");
+      window.toast?.(navigator.onLine ? "✓ Photo ajoutée" : "✓ Photo gardée sur la tablette — envoi automatique au retour du réseau");
     } catch (err) { if (etat) etat.textContent = ""; alert("Photo impossible : " + (err?.message || err)); }
   }));
   // Clé "f:i" = ancienne photo rangée dans la fiche ; "d:id" = document photo.

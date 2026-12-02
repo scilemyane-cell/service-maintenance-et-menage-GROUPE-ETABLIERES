@@ -1,3 +1,4 @@
+import { ecritureLocale } from "./hors-ligne.js";
 import { partager } from "./ecoute-partagee.js";
 import { db } from "./firebase-init.js";
 import {
@@ -62,8 +63,10 @@ export async function saveFiche(id, data) {
   CHAMPS_AUDIT.forEach(k => delete envoi[k]);
   if (!dejaDatee && data.saisieTardiveLe && !avant?.saisieInitialeLe) { envoi.saisieTardiveLe = data.saisieTardiveLe; envoi.saisieInitialeLe = data.saisieTardiveLe; }
   majLocale("fiches", id, { ...envoi, majLe: Timestamp.now(), supprimeLe: null });
-  await setDoc(doc(db, "fiches", id), { ...envoi, majLe: serverTimestamp(), supprimeLe: deleteField() }, { merge: true });
+  // Sans réseau : la modification est gardée sur l'appareil et partira seule (voir hors-ligne.js).
+  const ecriture = setDoc(doc(db, "fiches", id), { ...envoi, majLe: serverTimestamp(), supprimeLe: deleteField() }, { merge: true });
   journaliserModif(id, data, avant);
+  await ecritureLocale(ecriture);
 }
 
 // ---- Journal de remplissage (qui, quand, quoi) ----

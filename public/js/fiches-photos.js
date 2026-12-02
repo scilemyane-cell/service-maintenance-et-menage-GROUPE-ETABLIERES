@@ -5,7 +5,8 @@
 // En fin de semaine les photos sont archivées en PDF sur SharePoint puis
 // supprimées d'ici (voir tracabilite-archive.js) : le stockage reste léger.
 import { db } from "./firebase-init.js";
-import { collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot, query, where, getDocs } from "./firestore-compte.js";
+import { collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, getDocs } from "./firestore-compte.js";
+import { ecritureLocale } from "./hors-ligne.js";
 
 export const COL_PHOTOS = "fiches-photos";
 
@@ -27,6 +28,11 @@ export async function photosDeLaFiche(ficheId) {
   const s = await getDocs(query(collection(db, COL_PHOTOS), where("ficheId", "==", ficheId)));
   return s.docs.map(d => ({ id: d.id, ...d.data() }));
 }
-export const ajouterPhoto = (p) => addDoc(collection(db, COL_PHOTOS), { legende: "", ...p, le: Date.now() });
-export const majPhoto = (id, champs) => updateDoc(doc(db, COL_PHOTOS, id), champs);
-export const supprimerPhoto = (id) => deleteDoc(doc(db, COL_PHOTOS, id));
+// Sans réseau, la photo est gardée sur l'appareil et partira au retour du réseau (voir hors-ligne.js).
+export async function ajouterPhoto(p) {
+  const ref = doc(collection(db, COL_PHOTOS));
+  await ecritureLocale(setDoc(ref, { legende: "", ...p, le: Date.now() }));
+  return ref;
+}
+export const majPhoto = (id, champs) => ecritureLocale(updateDoc(doc(db, COL_PHOTOS, id), champs));
+export const supprimerPhoto = (id) => ecritureLocale(deleteDoc(doc(db, COL_PHOTOS, id)));
