@@ -668,6 +668,8 @@
     window.__smmNom = user?.nom || user?.email || "";
     window.__smmRole = user?.role || null;
     import("./blague-lionel.js").then(m => m.initBlagueLionel(`${user?.nom || ""} ${user?.email || ""}`, user?.role)).catch(() => {});
+    // Saisie sans réseau : bandeau « Hors ligne / envoi en attente » et copie de l'appli sur l'appareil.
+    import("./hors-ligne.js").then(m => { m.installerModeHorsLigne(); m.initHorsLigne(); }).catch(() => {});
     import("./geoloc-partage.js").then(m => m.initPartagePosition(user, modulesConstruction)).catch(() => {});
     // L'écran atelier suit l'astreinte lui-même : NE PAS redessiner toute l'appli (ça recréait l'écran
     // et faisait sortir la télé du plein écran à chaque modification du planning d'astreinte).
