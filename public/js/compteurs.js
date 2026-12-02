@@ -867,7 +867,8 @@ async function chargerEtAfficherHistorique(compteurId) {
     const fond = document.createElement("div"); fond.className = "cd-fond"; fond.style.zIndex = "1400";
     fond.innerHTML = `<div class="cd-fenetre" style="max-width:440px"><div class="cd-fenetre-tete"><div><b>✏️ Corriger le relevé</b><small>${esc(compteur.nom || "")} — ${esc(compteur.dossierNom || "")}</small></div><button class="cd-x" data-x>✕</button></div>
       <div class="stack" style="gap:10px">
-        ${cles.map(k => `<label style="display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:13px">${cles.length > 1 ? esc(k) : `Valeur (${esc(uniteValeur(compteur))})`}<input type="text" inputmode="decimal" data-v="${esc(k)}" value="${esc(r.valeurs?.[k] ?? "")}" style="padding:10px;border-radius:10px;font-size:16px"></label>`).join("")}
+        ${cles.map(k => `<div><label style="display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:13px">${cles.length > 1 ? esc(k) : `Valeur (${esc(uniteValeur(compteur))})`}<input type="text" inputmode="decimal" data-v="${esc(k)}" value="${esc(r.illisibles?.[k] ? "" : (r.valeurs?.[k] ?? ""))}" ${r.illisibles?.[k] ? "disabled" : ""} style="padding:10px;border-radius:10px;font-size:16px"></label>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-dim);margin-top:6px;font-weight:400"><input type="checkbox" data-ill="${esc(k)}" ${r.illisibles?.[k] ? "checked" : ""} style="width:16px;height:16px;margin:0;accent-color:var(--gold)"> 🌫️ Illisible</label></div>`).join("")}
         <div style="font-weight:700;font-size:13px">Date du relevé${choixDateHTML("corr-date", isoLocal(d))}</div>
         <p class="hint" style="margin:0">L'ancienne valeur reste notée (mention « ✏️ corrigé »).</p>
         <div style="display:flex;gap:8px;justify-content:flex-end"><button class="nav-btn" data-x>Annuler</button><button class="add-btn" data-ok>✓ Enregistrer la correction</button></div>
@@ -877,19 +878,26 @@ async function chargerEtAfficherHistorique(compteurId) {
     const fermer = () => fond.remove();
     fond.querySelectorAll("[data-x]").forEach(b => b.onclick = fermer);
     fond.addEventListener("click", e => { if (e.target === fond) fermer(); });
+    // Décocher « Illisible » rend la saisie possible (ex. relevé noté illisible, valeur retrouvée sur la photo).
+    fond.querySelectorAll("[data-ill]").forEach(cb => cb.addEventListener("change", () => {
+      const inp = fond.querySelector(`[data-v="${CSS.escape(cb.dataset.ill)}"]`);
+      inp.disabled = cb.checked; if (cb.checked) inp.value = ""; else inp.focus();
+    }));
     fond.querySelector("[data-ok]").onclick = async (ev) => {
-      const valeurs = { ...(r.valeurs || {}) };
+      const valeurs = { ...(r.valeurs || {}) }, illisibles = {};
       for (const inp of fond.querySelectorAll("[data-v]")) {
+        const k = inp.dataset.v;
+        if (fond.querySelector(`[data-ill="${CSS.escape(k)}"]`)?.checked) { illisibles[k] = true; valeurs[k] = ""; continue; }
         const v = inp.value.trim().replace(",", ".");
-        if (v === "" || isNaN(parseFloat(v))) { alert("Valeur invalide."); inp.focus(); return; }
-        valeurs[inp.dataset.v] = v;
+        if (v === "" || isNaN(parseFloat(v))) { alert("Valeur invalide (ou coche « Illisible »)."); inp.focus(); return; }
+        valeurs[k] = v;
       }
       const iso = fond.querySelector("#corr-date").value;
       const at = iso === isoLocal(d) ? r.createdAt : new Date(`${iso}T12:00:00`).getTime(); // même jour : on garde l'heure d'origine
       if (!Number.isFinite(at) || at > Date.now() + 60000) { alert("Date invalide."); return; }
       const bouton = ev.currentTarget; bouton.disabled = true;
       try {
-        await modifierReleve(compteurId, r, valeurs, at, mountedUser);
+        await modifierReleve(compteurId, r, valeurs, at, mountedUser, illisibles);
         statsReleves = null;
         fermer(); window.toast?.("✓ Relevé corrigé");
         await load();

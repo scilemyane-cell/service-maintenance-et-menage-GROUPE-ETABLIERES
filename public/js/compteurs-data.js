@@ -376,10 +376,10 @@ export async function supprimerReleve(compteurId, releveId) {
 // Corrige UN relevé (valeur(s) et/ou date) après une erreur de saisie —
 // Super Admin uniquement (règles Firestore). Garde une trace : anciennes
 // valeurs/date, qui a corrigé et quand. Remet à jour « dernierReleve ».
-export async function modifierReleve(compteurId, releve, valeurs, at, user) {
+export async function modifierReleve(compteurId, releve, valeurs, at, user, illisibles = releve.illisibles || {}) {
   const maj = {
-    valeurs, createdAt: at, majLeMs: Date.now(),
-    corrige: { le: Date.now(), par: user?.nom || user?.email || "Inconnu", avant: { valeurs: releve.valeurs || {}, createdAt: releve.createdAt || null } },
+    valeurs, illisibles, createdAt: at, majLeMs: Date.now(),
+    corrige: { le: Date.now(), par: user?.nom || user?.email || "Inconnu", avant: { valeurs: releve.valeurs || {}, illisibles: releve.illisibles || {}, createdAt: releve.createdAt || null } },
   };
   if (at !== releve.createdAt) maj.saisiHorsDate = true;
   await updateDoc(doc(db, RELEVES, releve.id), maj);
