@@ -147,6 +147,14 @@ function animer() {
   }
 }
 
+function ajusterCompteurs() {
+  const g = conteneur?.querySelector(".eb-cpt-grille"), f = g?.firstElementChild; if (!f) return;
+  let k = 1; g.style.setProperty("--k", k);
+  while (f.offsetHeight > g.clientHeight && k > 0.5) { k = Math.round((k - 0.05) * 100) / 100; g.style.setProperty("--k", k); }
+  const trop = f.offsetHeight - g.clientHeight;
+  g.classList.toggle("defile", trop > 0);
+  if (trop > 0) f.style.setProperty("--dh", `-${trop + 20}px`);
+}
 const ICONE_CPT = { eau: "💧", gaz: "🔥", chauffage: "🌡️", elec: "⚡" };
 function compteursHTML() {
   if (!cptOutils || !compteursV2) return "";
@@ -158,7 +166,7 @@ function compteursHTML() {
   const sites = [...parSite.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], "fr"));
   const fen = cptOutils.fenetreReleve(), mot = cptOutils.motRetard();
   const faits = suivis.length - aRelever.length, pct = suivis.length ? faits / suivis.length : 0, R = 70, C = 2 * Math.PI * R;
-  const visibles = sites.slice(0, 12), reste = sites.slice(12).reduce((t, x) => t + x[1].length, 0);
+
   const on = vueCompteurs();
   return `<div class="eb-cpt ${on ? "on" : ""}"><div class="eb-cpt-in">
     <div class="eb-cpt-tete">
@@ -166,8 +174,7 @@ function compteursHTML() {
       <div class="eb-cpt-nb"><b>${aRelever.length}</b><span>compteur${aRelever.length > 1 ? "s" : ""}<br>${esc(mot)}</span></div>
       <div class="eb-cpt-anneau"><svg viewBox="0 0 180 180"><circle cx="90" cy="90" r="${R}" class="fond"/><circle cx="90" cy="90" r="${R}" class="val" style="stroke-dasharray:${C};--off:${C * (1 - pct)}px;stroke-dashoffset:${C * (1 - pct)}px"/></svg><div><b>${faits}/${suivis.length}</b><span>relevés</span></div></div>
     </div>
-    <div class="eb-cpt-grille">${visibles.map(([site, l], i) => `<div class="eb-cc" style="--i:${i}"><div class="eb-cc-t"><b>${esc(site)}</b><span>${l.length}</span></div><div class="eb-cc-l">${l.slice(0, 4).map(c => `<em>${ICONE_CPT[c.type] || "🔢"} ${esc(c.nom || "")}${c.dernierReleve ? "" : " <small>jamais relevé</small>"}</em>`).join("")}${l.length > 4 ? `<em class="plus">+ ${l.length - 4} autre${l.length - 4 > 1 ? "s" : ""}</em>` : ""}</div></div>`).join("")}</div>
-    ${reste ? `<div class="eb-cpt-pied">+ ${reste} compteur${reste > 1 ? "s" : ""} sur d'autres sites</div>` : ""}
+    <div class="eb-cpt-grille"><div class="eb-cpt-flux">${sites.map(([site, l], i) => `<div class="eb-cc" style="--i:${Math.min(i, 20)}"><div class="eb-cc-t"><b>${esc(site)}</b><span>${l.length}</span></div><div class="eb-cc-l">${l.map(c => `<em>${ICONE_CPT[c.type] || "🔢"} ${esc(c.nom || "")}${c.dernierReleve ? "" : " <small>jamais relevé</small>"}</em>`).join("")}</div></div>`).join("")}</div></div>
     <div class="eb-cpt-pied">📱 Appli → Relevé compteur (ou scanner le QR du compteur)</div>
   </div></div>`;
 }
@@ -257,6 +264,7 @@ function renderV2(now, actifsMemos, urgTri, nouv, plein) {
   </div></div>`;
   ajuster();
   defilerUrgences();
+  ajusterCompteurs();
 }
 
 function render() {
@@ -308,6 +316,7 @@ function render() {
   </div></div>`;
   ajuster();
   defilerUrgences();
+  ajusterCompteurs();
 }
 
 // Urgences : si elles ne tiennent pas toutes dans le bloc, la liste défile
@@ -490,14 +499,17 @@ const STYLE_V2 = `<style>
   .eb-cpt.anim .eb-cpt-anneau .val{animation:eb-anneau 1.6s .4s cubic-bezier(.2,.8,.2,1) both}
   @keyframes eb-anneau{from{stroke-dashoffset:440px}}
   .eb-cpt-anneau div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}.eb-cpt-anneau b{font-size:36px}.eb-cpt-anneau span{font-size:18px;color:#94a3b8}
-  .eb-cpt-grille{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:min-content;gap:18px;align-content:start}
-  .eb-cc{background:#0d1526;border:1px solid #23324f;border-left:8px solid #f59e0b;border-radius:18px;padding:16px 18px}
+  .eb-cpt-grille{--k:1;flex:1;min-height:0;overflow:hidden;position:relative}
+  .eb-cpt-flux{column-count:4;column-gap:18px}
+  .eb-cpt.anim .eb-cpt-grille.defile .eb-cpt-flux{animation:eb-cpt-defil 14s 2.5s linear both}
+  @keyframes eb-cpt-defil{to{transform:translateY(var(--dh))}}
+  .eb-cc{display:inline-block;width:100%;box-sizing:border-box;break-inside:avoid;margin-bottom:calc(16px * var(--k));background:#0d1526;border:1px solid #23324f;border-left:8px solid #f59e0b;border-radius:16px;padding:calc(14px * var(--k)) 16px}
   .eb-cpt.anim .eb-cc{animation:eb-carte .7s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(.35s + var(--i) * 90ms)}
   @keyframes eb-carte{from{opacity:0;transform:translateY(30px) scale(.94)}to{opacity:1;transform:none}}
-  .eb-cc-t{display:flex;align-items:center;justify-content:space-between;gap:10px}.eb-cc-t b{font-size:28px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .eb-cc-t span{flex:none;min-width:46px;text-align:center;font-size:26px;font-weight:800;background:#f59e0b;color:#1a1205;border-radius:99px;padding:2px 12px}
-  .eb-cc-l{display:flex;flex-direction:column;gap:4px;margin-top:10px}.eb-cc-l em{font-style:normal;font-size:22px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.eb-cc-l em.plus{color:#94a3b8}
-  .eb-cc-l small{font-size:16px;color:#fca5a5;margin-left:6px}
+  .eb-cc-t{display:flex;align-items:center;justify-content:space-between;gap:10px}.eb-cc-t b{font-size:calc(28px * var(--k));font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .eb-cc-t span{flex:none;min-width:46px;text-align:center;font-size:calc(26px * var(--k));font-weight:800;background:#f59e0b;color:#1a1205;border-radius:99px;padding:2px 12px}
+  .eb-cc-l{display:flex;flex-direction:column;gap:calc(4px * var(--k));margin-top:calc(8px * var(--k))}.eb-cc-l em{font-style:normal;font-size:calc(22px * var(--k));color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.eb-cc-l em.plus{color:#94a3b8}
+  .eb-cc-l small{font-size:calc(16px * var(--k));color:#fca5a5;margin-left:6px}
   .eb-cpt-pied{font-size:24px;color:#93c5fd;text-align:center}
   .eb-ast-t{font-size:18px;font-weight:800;color:#94a3b8;letter-spacing:.12em;text-transform:uppercase;margin-bottom:4px}
   .eb-ast-l{display:flex;align-items:baseline;gap:14px;font-size:30px}.eb-ast-l span{font-size:18px;font-weight:800;background:#2563eb;border-radius:8px;padding:2px 10px}.eb-ast-l.n2 span{background:#475569}
