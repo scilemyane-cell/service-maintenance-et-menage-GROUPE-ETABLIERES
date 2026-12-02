@@ -15,7 +15,7 @@
 // (bleu) pour la période, gris pour N-1, vert = baisse, rouge = hausse.
 
 import { esc } from "./astreinte-logic.js";
-import { estEnRetard, motRetard, uniteValeur, clesIndex, fenetreReleve, modifierCompteur, debutMoisReleve, moisReleveCourant, JOUR_BASCULE } from "./compteurs-data.js";
+import { estEnRetard, motRetard, uniteValeur, clesIndex, fenetreReleve, debutComptageReleve, modifierCompteur, debutMoisReleve, moisReleveCourant, JOUR_BASCULE } from "./compteurs-data.js";
 import { reseauxHTML, ENERGIES as ENERGIES_SCHEMA, estDeduit, normaliserEauChaude } from "./compteurs-schema.js";
 import { trierGroupes } from "./associations-data.js";
 
@@ -174,7 +174,7 @@ export function renderPilotage(container, { compteurs: compteursBruts, sites, as
     return { ...e, v, vp, d: pct(v, vp), unite: uniteValeur({ type: e.id }), spark, moy: connus.length ? connus.reduce((a, b) => a + b, 0) / connus.length : null };
   });
   const enRetard = compteurs.filter(estEnRetard);
-  const fen = fenetreReleve(), faitsFen = compteurs.filter(c => (c.dernierReleve?.at || 0) >= fen.debut.getTime()).length;
+  const fen = fenetreReleve(), faitsFen = compteurs.filter(c => (c.dernierReleve?.at || 0) >= debutComptageReleve()).length;
   const tauxAJour = compteurs.length ? Math.round(((compteurs.length - enRetard.length) / compteurs.length) * 100) : null;
 
   // ---------- Graphique mensuel (12 derniers mois, énergie choisie) ----------
