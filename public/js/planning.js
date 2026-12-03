@@ -2072,6 +2072,77 @@ function moisDeLAnneeAstreinte() {
 // l'année d'astreinte, jours d'absence de chaque type ce mois-là — pour
 // voir en un coup d'œil qui est absent quand, sans dérouler tout le
 // tableau détaillé en dessous.
+// Planning des absences façon Eurécia : une ligne par personne, une colonne par jour (6 semaines),
+// pour comparer d'un coup d'œil avec Eurécia et repérer les erreurs de saisie.
+const TYPES_ABS_PLAN = {
+  conge: { l: "Congé", c: "#f4e27a", t: "#7a5d00", i: "☀️" },
+  rtt: { l: "RTT", c: "#99e2d6", t: "#0f5c52", i: "R" },
+  arret: { l: "Arrêt", c: "#f8a5a5", t: "#8a1c1c", i: "A" },
+  enfant: { l: "Enfant malade", c: "#cbb6fb", t: "#4c1d95", i: "E" },
+  mtt: { l: "Mi-temps thérap.", c: "#fdc58f", t: "#7c2d12", i: "½" },
+};
+function renderPlanningAbsences(allPeople, perms) {
+  const auj = new Date(); auj.setHours(12, 0, 0, 0);
+  if (!ui.absPlanMois) ui.absPlanMois = dateKey(new Date(auj.getFullYear(), auj.getMonth(), 1));
+  const debut = new Date(ui.absPlanMois + "T12:00");
+  const jours = Array.from({ length: 42 }, (_, k) => addDays(debut, k));
+  const k0 = dateKey(jours[0]), k1 = dateKey(jours[jours.length - 1]), kAuj = dateKey(auj);
+  const personnes = [...new Set([...allPeople, ...state.absences.filter(a => a.end >= k0 && a.start <= k1).map(a => a.person).filter(Boolean)])]
+    .sort((a, b) => a.localeCompare(b, "fr"));
+  const semIso = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() + 3 - ((d.getDay() + 6) % 7))); const j1 = new Date(Date.UTC(t.getUTCFullYear(), 0, 4)); return 1 + Math.round(((t - j1) / 864e5 - 3 + ((j1.getUTCDay() + 6) % 7)) / 7); };
+  const semaines = []; jours.forEach(d => { const s = semIso(d), g = semaines[semaines.length - 1]; if (g && g.s === s) g.n++; else semaines.push({ s, n: 1, d }); });
+  const LETTRES = ["D", "L", "M", "M", "J", "V", "S"];
+  const nomMois = debut.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+  const cellule = (p, d) => {
+    const k = dateKey(d), we = d.getDay() === 0 || d.getDay() === 6, ferie = HOLIDAYS.get?.(k);
+    const a = state.absences.find(x => x.person === p && x.start <= k && x.end >= k && compteCeJour(x, d));
+    const cls = ["pa-j", we ? "we" : "", ferie ? "ferie" : "", k === kAuj ? "auj" : ""].filter(Boolean).join(" ");
+    if (!a || we || ferie) return `<td class="${cls}" ${ferie ? `title="${esc(ferie)}"` : ""}></td>`;
+    const t = TYPES_ABS_PLAN[a.type] || TYPES_ABS_PLAN.arret;
+    const titre = `${p} — ${a.type === "rtt" ? libelleRtt(p) : t.l} du ${fmtShort(new Date(a.start))} au ${fmtShort(new Date(a.end))}${a.note ? " · " + a.note : ""}`;
+    return `<td class="${cls} abs" style="background:${t.c};color:${t.t}" title="${esc(titre)}" ${perms.canManageAbsences ? `data-edit-abs="${a.id}"` : ""}>${t.i}</td>`;
+  };
+  return `
+    <style>
+      .pa-carte{padding:0;overflow:hidden}
+      .pa-nav{display:flex;align-items:center;gap:14px;padding:12px 16px;flex-wrap:wrap}
+      .pa-nav b{font-size:15px;min-width:150px;text-transform:capitalize}
+      .pa-wrap{overflow-x:auto;border-top:1px solid var(--border)}
+      .pa-t{border-collapse:separate;border-spacing:0;font-size:12px;min-width:100%}
+      .pa-t th,.pa-t td{border-right:1px solid var(--border);border-bottom:1px solid var(--border);padding:0;text-align:center}
+      .pa-t .pa-nom{position:sticky;left:0;z-index:2;background:var(--panel);text-align:left;padding:6px 10px;white-space:nowrap;font-weight:600;min-width:150px;text-transform:uppercase;font-size:12px}
+      .pa-t thead .pa-nom{z-index:3}
+      .pa-t .pa-sem{font-size:11px;font-weight:700;padding:6px 0;color:var(--text-dim)}
+      .pa-t .pa-jt{width:30px;min-width:30px;padding:3px 0;font-size:11px;line-height:1.25}
+      .pa-t .pa-jt b{display:block;font-size:13px}
+      .pa-t .pa-jt.auj b{background:var(--gold);color:#1a1205;border-radius:6px;margin:0 3px}
+      .pa-t .pa-j{height:30px}
+      .pa-t .we,.pa-t .ferie{background:repeating-linear-gradient(0deg,var(--panel-alt),var(--panel-alt))!important;opacity:.85}
+      .pa-t .ferie{background:repeating-linear-gradient(45deg,var(--panel-alt) 0 4px,transparent 4px 8px)!important}
+      .pa-t .auj{box-shadow:inset 2px 0 0 var(--gold),inset -2px 0 0 var(--gold)}
+      .pa-t .abs{font-weight:800;font-size:12px;${perms.canManageAbsences ? "cursor:pointer;" : ""}}
+      .pa-leg{display:flex;flex-wrap:wrap;gap:8px 18px;padding:10px 16px;font-size:12px;color:var(--text-dim)}
+      .pa-leg i{display:inline-block;width:16px;height:16px;border-radius:4px;vertical-align:-3px;margin-right:6px;font-style:normal;text-align:center;font-size:10px;line-height:16px;font-weight:800}
+    </style>
+    <div class="form-card pa-carte">
+      <div class="pa-nav">
+        <button class="nav-btn" data-pa-mois="auj">Aujourd'hui</button>
+        <button class="nav-btn" data-pa-mois="-1">◀</button>
+        <b>📅 ${esc(nomMois)}</b>
+        <button class="nav-btn" data-pa-mois="1">▶</button>
+        <span class="hint" style="margin-left:auto">Planning des absences (6 semaines) — à comparer avec Eurécia${perms.canManageAbsences ? " · clic sur une absence pour la corriger" : ""}</span>
+      </div>
+      <div class="pa-wrap"><table class="pa-t">
+        <thead>
+          <tr><th class="pa-nom" rowspan="2"></th>${semaines.map(g => `<th class="pa-sem" colspan="${g.n}">${esc(g.d.toLocaleDateString("fr-FR", { month: "short" }))} - s ${g.s}</th>`).join("")}</tr>
+          <tr>${jours.map(d => `<th class="pa-jt ${d.getDay() === 0 || d.getDay() === 6 ? "we" : ""} ${dateKey(d) === kAuj ? "auj" : ""}">${LETTRES[d.getDay()]}<b>${d.getDate()}</b></th>`).join("")}</tr>
+        </thead>
+        <tbody>${personnes.map(p => `<tr><td class="pa-nom">${esc(p)}</td>${jours.map(d => cellule(p, d)).join("")}</tr>`).join("")}</tbody>
+      </table></div>
+      <div class="pa-leg">${Object.entries(TYPES_ABS_PLAN).map(([k, t]) => `<span><i style="background:${t.c};color:${t.t}">${t.i}</i>${k === "rtt" ? "RTT / repos" : t.l}</span>`).join("")}<span><i style="background:var(--panel-alt)"></i>Week-end / férié</span></div>
+    </div>`;
+}
+
 function renderVueEnsembleAbsences(allPeople) {
   const mois = moisDeLAnneeAstreinte();
   return `
@@ -2178,6 +2249,7 @@ function renderAbsences(container, perms) {
     <div class="stack">
       <p class="hint">Ajoute une plage de dates précise. Le planning se recalcule automatiquement.</p>
       <div class="stat-row">${allPeople.map(p => `<div class="stat-chip">${esc(p)} : <b>${totals[p]}</b> j${totalsRtt[p] > 0 ? ` (dont <b>${totalsRtt[p]}</b> ${libelleRtt(p)})` : ""}</div>`).join("")}</div>
+      ${renderPlanningAbsences(allPeople, perms)}
       ${renderVueEnsembleAbsences(allPeople)}
       ${perms.canManageAbsences ? renderImportPrtt(allPeople) : ""}
       ${perms.canManageAbsences ? `
@@ -2222,6 +2294,11 @@ function renderAbsences(container, perms) {
     </div>
   `;
 
+  container.querySelectorAll("[data-pa-mois]").forEach(b => b.addEventListener("click", () => {
+    const v = b.dataset.paMois, d = new Date((ui.absPlanMois || dateKey(new Date())) + "T12:00");
+    ui.absPlanMois = v === "auj" ? dateKey(new Date(new Date().getFullYear(), new Date().getMonth(), 1)) : dateKey(new Date(d.getFullYear(), d.getMonth() + Number(v), 1));
+    renderAll();
+  }));
   if (perms.canManageAbsences) {
     ["person", "type", "start", "end", "note"].forEach(f => {
       const el = document.getElementById("a-" + f);
