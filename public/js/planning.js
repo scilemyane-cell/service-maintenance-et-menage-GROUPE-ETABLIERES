@@ -3198,7 +3198,14 @@ function renderInterventions(container, perms) {
   })();
   const normQ = (x) => String(x || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   const q = normQ(fl.q.trim());
+  // Les tournées / passages programmés (récurrences du planning) ne sont pas des interventions d'astreinte :
+  // masqués par défaut (bouton « Tournées » pour les voir), et jamais les jours à venir (ce n'est pas réalisé).
+  const aujIv = dateKey(new Date());
+  const estTournee = (i) => !!i.recurrenceId;
+  const nbTournees = sorted.filter(i => estTournee(i) && (i.date || "") <= aujIv).length;
   const filtrees = sorted.filter(i =>
+    (i.date || "") <= aujIv &&
+    (fl.tournees || !estTournee(i)) &&
     (!fl.tech || (fl.tech === "__aucun" ? !i.technicien : i.technicien === fl.tech)) &&
     (!fl.type || (i.type || "") === fl.type) &&
     (!debutPeriode || (i.date || "") >= debutPeriode) &&
@@ -3426,6 +3433,7 @@ function renderInterventions(container, perms) {
         <select id="ivf-tech"><option value="">Tous les intervenants</option>${intervenants.map(t => `<option value="${esc(t)}" ${fl.tech === t ? "selected" : ""}>${esc(t)}</option>`).join("")}<option value="__aucun" ${fl.tech === "__aucun" ? "selected" : ""}>Sans technicien (téléphone)</option></select>
         <select id="ivf-type"><option value="">Tous les types</option>${typesDispo.map(t => `<option value="${esc(t)}" ${fl.type === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
         <div class="ivf-periodes">${[["mois", "Ce mois"], ["3mois", "3 mois"], ["scolaire", "Année scolaire"], ["tout", "Tout"]].map(([k, l]) => `<button class="ivf-p ${fl.periode === k ? "actif" : ""}" data-ivf-periode="${k}">${l}</button>`).join("")}</div>
+        ${nbTournees ? `<button class="ivf-p ${fl.tournees ? "actif" : ""}" data-ivf-tournees title="Tournées hebdomadaires du planning (pas des interventions d'astreinte)">🔁 Tournées ${fl.tournees ? "affichées" : "masquées"} (${nbTournees})</button>` : ""}
       </div>
       <div class="ivk">
         <div class="ivk-t"><b>${filtrees.length}</b><span>interventions</span></div>
@@ -3474,6 +3482,7 @@ function renderInterventions(container, perms) {
   document.getElementById("ivf-tech")?.addEventListener("change", (e) => { fl.tech = e.target.value; renderAll(); });
   document.getElementById("ivf-type")?.addEventListener("change", (e) => { fl.type = e.target.value; renderAll(); });
   container.querySelectorAll("[data-ivf-periode]").forEach(b => b.addEventListener("click", () => { fl.periode = b.dataset.ivfPeriode; renderAll(); }));
+  container.querySelector("[data-ivf-tournees]")?.addEventListener("click", () => { fl.tournees = !fl.tournees; renderAll(); });
 
   if (perms.canLogIntervention) {
     try { attacherPhotosInterventionListeners(); } catch (e) { console.error(e); }
