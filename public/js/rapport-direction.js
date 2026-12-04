@@ -36,6 +36,38 @@ function barresH(liste, total, unite = "", fmt = (x) => fmtNb(x)) {
 }
 const table = (entetes, lignes, pied = null) => `<table><thead><tr>${entetes.map((e) => `<th>${e}</th>`).join("")}</tr></thead><tbody>${lignes.map((l) => `<tr>${l.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody>${pied ? `<tfoot><tr>${pied.map((c) => `<td>${c}</td>`).join("")}</tr></tfoot>` : ""}</table>`;
 
+// ---- Charge de l'équipe : seuils proposés d'après l'historique (fichier de suivi, déc. 2026) ----
+// Demandes ouvertes : 164 au 1er sept. (pic après l'été), 102 au 1er oct., 65 au 1er nov., 59 début déc.
+// (hors « Arbitrage budgétaire », qui attend une décision de budget et non l'équipe).
+// Équipe de ~7 personnes qui traitent les demandes ; par personne présente : niveaux ÷ 6 (présence habituelle).
+const SEUILS_CHARGE = {
+  stock: { vert: 80, orange: 120, rouge: 180 },          // au-delà de 180 : critique
+  parPresent: { vert: 14, orange: 20, rouge: 30 },        // au-delà de 30 : critique
+};
+const NIVEAUX = [["vert", "Normal", "#1b9a4b"], ["orange", "Chargé", "#e08a00"], ["rouge", "Surcharge", "#c8102e"], ["critique", "Critique", "#6b0f1f"]];
+const niveau = (v, t) => v <= t.vert ? 0 : v <= t.orange ? 1 : v <= t.rouge ? 2 : 3;
+function chargeEquipe(s) {
+  const ouvertes = (s.enAttente || []).filter(d => !/arbitrage/i.test(d.statut || ""));
+  const e = s.effectif, dernier = e?.mois?.[e.mois.length - 1];
+  const presents = dernier?.moyen || e?.moyenPeriode || null;
+  const parPresent = presents ? ouvertes.length / presents : null;
+  return { ouvertes: ouvertes.length, presents, parPresent, nStock: niveau(ouvertes.length, SEUILS_CHARGE.stock), nPres: parPresent === null ? null : niveau(parPresent, SEUILS_CHARGE.parPresent) };
+}
+function jauge(titre, valeur, txtValeur, t, n, unite) {
+  const max = t.rouge * 1.5, pos = Math.min(100, (valeur / max) * 100), [, lib, coul] = NIVEAUX[n];
+  const zones = [[0, t.vert, "#1b9a4b"], [t.vert, t.orange, "#e08a00"], [t.orange, t.rouge, "#c8102e"], [t.rouge, max, "#6b0f1f"]];
+  return `<div class="jg"><div class="jg-t"><span>${titre}</span><b style="color:${coul}">${txtValeur} · ${lib}</b></div>
+    <div class="jg-b">${zones.map(([a, b, c]) => `<i style="width:${((b - a) / max) * 100}%;background:${c}"></i>`).join("")}<em style="left:${pos}%"></em></div>
+    <div class="jg-l"><span>vert ≤ ${t.vert}</span><span>orange ≤ ${t.orange}</span><span>rouge ≤ ${t.rouge}</span><span>critique > ${t.rouge}</span>${unite ? `<span>${unite}</span>` : ""}</div></div>`;
+}
+function chargeHTML(s) {
+  const c = chargeEquipe(s);
+  return `<h3>Charge de l'équipe</h3>
+    ${jauge("Demandes en cours", c.ouvertes, fmtNb(c.ouvertes), SEUILS_CHARGE.stock, c.nStock)}
+    ${c.parPresent === null ? `<p class="vide">Présence des techniciens non disponible.</p>` : jauge("Par technicien présent", c.parPresent, `${fmtNb(c.parPresent, 1)} / pers.`, SEUILS_CHARGE.parPresent, c.nPres, `${fmtNb(c.presents, 1)} présent(s) en moyenne`)}
+    <p class="note">Demandes ouvertes à ce jour, hors arbitrage budgétaire. Présence : techniciens réellement présents (congés, arrêts, fériés déduits) sur le dernier mois.</p>`;
+}
+
 function pointsAttention(s, ctx) {
   const L = [];
   const { v, variation } = ctx;
@@ -47,6 +79,8 @@ function pointsAttention(s, ctx) {
     if (vd !== null && Math.abs(vd) >= 15) L.push(["info", `Demandes reçues ${vd > 0 ? "en hausse" : "en baisse"} de <b>${Math.abs(vd)} %</b> ${ctx.comp}.`]);
     const crit = s.delaiParUrgence.find((x) => x.urgence === "Critique");
     if (crit && crit.moyen !== null) L.push([crit.moyen > 2 ? "alerte" : "ok", `Délai moyen de traitement des demandes <b>critiques</b> : ${fmtNb(crit.moyen, 1)} jour(s).`]);
+    { const c = chargeEquipe(s), [, lib] = NIVEAUX[Math.max(c.nStock, c.nPres ?? 0)];
+      L.push([Math.max(c.nStock, c.nPres ?? 0) >= 2 ? "alerte" : Math.max(c.nStock, c.nPres ?? 0) === 1 ? "info" : "ok", `Charge de l'équipe : <b>${lib.toLowerCase()}</b> — ${c.ouvertes} demande(s) en cours${c.parPresent !== null ? `, soit ${fmtNb(c.parPresent, 1)} par technicien présent` : ""}.`]); }
     if (s.parSiteDem[0]) L.push(["info", `Site le plus demandeur : <b>${esc(s.parSiteDem[0][0])}</b> (${s.parSiteDem[0][1]} demandes, ${pct(s.parSiteDem[0][1], s.dem.length)} %).`]);
   }
   if (v("astreinte")) {
@@ -112,6 +146,11 @@ tfoot td{font-weight:800;border-top:2px solid #1b2a41}
 tr{break-inside:avoid}
 .rouge{color:#c8102e}
 .vide,.note{color:#777;font-style:italic;font-size:10.5px}
+.jg{margin:6px 0 12px;break-inside:avoid}.jg-t{display:flex;justify-content:space-between;gap:8px;font-size:11px;margin-bottom:4px}.jg-t span{color:#444}
+.jg-b{position:relative;display:flex;height:12px;border-radius:6px;overflow:visible}.jg-b i{display:block;height:100%;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.jg-b i:first-child{border-radius:6px 0 0 6px}.jg-b i:nth-child(4){border-radius:0 6px 6px 0}
+.jg-b em{position:absolute;top:-4px;width:4px;height:20px;margin-left:-2px;background:#1a1a1a;border-radius:2px;box-shadow:0 0 0 2px #fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.jg-l{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:9px;color:#777;margin-top:3px}
 footer{margin-top:18px;padding-top:6px;border-top:1px solid #d5dbe5;font-size:9.5px;color:#777;display:flex;justify-content:space-between}
 @media print{body{background:#fff}.barre{display:none}.page{box-shadow:none;margin:0;padding:0;max-width:none}}
 @media (max-width:640px){.kpis,.synthese .kpis{grid-template-columns:1fr 1fr}.deux{grid-template-columns:1fr}.page{padding:14px}}
@@ -145,7 +184,7 @@ export function ouvrirRapportDirection(ctx) {
     </div>
     <div class="deux">
       <div><h3>Ancienneté des demandes en attente</h3>${barresH(Object.entries(s.tranchesAge), s.enAttente.length)}</div>
-      <div><h3>Activité par intervenant</h3>${s.intervenantsTries.length ? table(["Intervenant", "Traitées", "Délai moyen"], s.intervenantsTries.map(([n, o]) => [esc(n), o.nb, o.delais.length ? `${fmtNb(o.delais.reduce((a, b) => a + b, 0) / o.delais.length, 1)} j` : "—"])) : `<p class="vide">—</p>`}</div>
+      <div>${chargeHTML(s, ctx)}</div>
     </div>
     ${s.plusAnciennes.length ? `<h3>Demandes les plus anciennes encore ouvertes</h3>${table(["N°", "Site", "Urgence", "Ancienneté"], s.plusAnciennes.map((d) => [esc(d.numero || "—"), esc(d.site || "—"), esc(d.urgence || "—"), `<b${d._age > 30 ? ' class="rouge"' : ""}>${d._age} j</b>`]))}` : ""}
   </section>`;
@@ -166,8 +205,7 @@ export function ouvrirRapportDirection(ctx) {
     </div>
     <div class="deux">
       <div><h3>Jour de la semaine</h3>${barresH(["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"].map((j, i) => [j, s.parJourSemaine[i]]), s.interv.length)}</div>
-      <div><h3>Par technicien</h3>${s.techTries.length ? table(["Technicien", "Interv.", "Heures", "Nuit", "Primes"], s.techTries.map(([t, o]) => [esc(t), o.nb, `${fmtNb(o.heures, 1)} h`, `${fmtNb(o.nuit, 1)} h`, euros(o.primes)]),
-        ["Total", s.interv.length, `${fmtNb(s.heuresTot, 1)} h`, `${fmtNb(s.heuresNuit, 1)} h`, euros(s.primesDimanche)]) : `<p class="vide">Aucune intervention.</p>`}</div>
+      <div><h3>Total astreinte</h3>${table(["Interventions", "Heures", "Nuit", "Primes"], [[s.interv.length, `${fmtNb(s.heuresTot, 1)} h`, `${fmtNb(s.heuresNuit, 1)} h`, euros(s.primesDimanche)]])}<p class="note">Activité de l'équipe dans son ensemble (pas de détail par technicien).</p></div>
     </div>
     ${s.programmes.length ? `<p class="note">Hors astreinte : ${s.programmes.length} passage(s) de travaux programmés (${fmtNb(s.heuresProgrammes, 1)} h), non comptés ci-dessus.</p>` : ""}
   </section>`;
