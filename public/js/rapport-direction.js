@@ -40,8 +40,10 @@ const table = (entetes, lignes, pied = null) => `<table><thead><tr>${entetes.map
 // Seuils fixés par Valentin (déc. 2026), cohérents avec le fichier de suivi : ≈ 240 demandes reçues par
 // mois d'août à décembre 2026 (SG-0543 début août → SG-1508 le 03/12). Exprimés PAR MOIS puis ramenés à la
 // durée de la période du rapport (mois en cours, trimestre, année…), pour que la jauge reste juste.
-const SEUILS_RECUES_MOIS = { vert: 180, orange: 220, rouge: 300 };      // au-delà de 300 : critique
-const SEUILS_RECUES_PRESENT_MOIS = { vert: 30, orange: 37, rouge: 50 }; // par technicien présent (≈ 6 présents d'habitude)
+// Mis à jour le 04/12/2026 avec Valentin : seuils PAR TECHNICIEN PRÉSENT calés sur ce que l'équipe absorbe
+// (novembre : 345 traitées avec 5,7 présents ≈ 60 / pers.) ; le total = ces seuils × l'équipe habituelle.
+const SEUILS_RECUES_PRESENT_MOIS = { vert: 45, orange: 55, rouge: 65 };
+let SEUILS_RECUES_MOIS = { vert: 45 * 7, orange: 55 * 7, rouge: 65 * 7 };
 const SEUILS_TRAITEES_PCT = { vert: 90, orange: 70, rouge: 50 };       // % des reçues traitées : en dessous de 50 % → critique
 const NIVEAUX = [["vert", "Normal", "#1b9a4b"], ["orange", "Chargé", "#e08a00"], ["rouge", "Surcharge", "#c8102e"], ["critique", "Critique", "#6b0f1f"]];
 const NIVEAUX_TRAIT = [["vert", "Bon", "#1b9a4b"], ["orange", "À surveiller", "#e08a00"], ["rouge", "Retard", "#c8102e"], ["critique", "Critique", "#6b0f1f"]];
@@ -63,6 +65,8 @@ function chargeEquipe(s, ctx) {
   const recues = s.dem.length, traitees = s.demTraitees, pctT = recues ? Math.round((traitees / recues) * 100) : null;
   const e = s.effectif, presents = e?.moyenPeriode || e?.mois?.[e.mois.length - 1]?.moyen || null;
   const parPresent = presents ? recues / presents : null;
+  const habituels = e?.mois?.length ? Math.max(...e.mois.map(m => m.moyen || 0)) || 7 : 7;
+  SEUILS_RECUES_MOIS = { vert: 45 * habituels, orange: 55 * habituels, rouge: 65 * habituels };
   const tR = multSeuils(SEUILS_RECUES_MOIS, nbMois);
   const tP = { vert: +(SEUILS_RECUES_PRESENT_MOIS.vert * nbMois).toFixed(1), orange: +(SEUILS_RECUES_PRESENT_MOIS.orange * nbMois).toFixed(1), rouge: +(SEUILS_RECUES_PRESENT_MOIS.rouge * nbMois).toFixed(1) };
   return { recues, traitees, pctT, presents, parPresent, nbMois, tR, tP,
@@ -88,7 +92,7 @@ function chargeHTML(s, ctx) {
     ${jauge("Demandes reçues", c.recues, fmtNb(c.recues), c.tR, c.nR, `sur ${duree}`)}
     ${c.parPresent === null ? "" : jauge("Reçues par technicien présent", c.parPresent, `${fmtNb(c.parPresent, 1)} / pers.`, c.tP, c.nP, `${fmtNb(c.presents, 1)} présent(s) en moyenne`)}
     ${c.pctT === null ? "" : jauge("Demandes traitées", c.pctT, `${c.traitees} sur ${c.recues} · ${c.pctT} %`, SEUILS_TRAITEES_PCT, c.nT, "", true)}
-    <p class="note">Seuils par mois ramenés à la période : reçues vert ≤ ${SEUILS_RECUES_MOIS.vert}, orange ≤ ${SEUILS_RECUES_MOIS.orange}, rouge ≤ ${SEUILS_RECUES_MOIS.rouge} par mois. Traitées = réalisées ou annulées parmi les reçues de la période. Présence : techniciens réellement présents (congés, arrêts, fériés déduits).</p>`;
+    <p class="note">Seuils par technicien présent et par mois, ramenés à la période : vert ≤ ${SEUILS_RECUES_PRESENT_MOIS.vert}, orange ≤ ${SEUILS_RECUES_PRESENT_MOIS.orange}, rouge ≤ ${SEUILS_RECUES_PRESENT_MOIS.rouge}, critique au-delà. Traitées = réalisées ou annulées parmi les reçues de la période. Présence : techniciens réellement présents (congés, arrêts, fériés déduits).</p>`;
 }
 
 function pointsAttention(s, ctx) {
