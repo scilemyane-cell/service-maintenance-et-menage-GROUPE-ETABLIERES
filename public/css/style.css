@@ -4988,3 +4988,12 @@ body:not(.accueil-gmao) .poste-info { color: var(--text-muted, #6b7280); }
 .poste-code-boite b { font-size: 18px; }
 .poste-code-input { font-size: 32px; letter-spacing: 14px; text-align: center; padding: 8px; border-radius: 10px; border: 2px solid #cfd6e0; width: 170px; justify-self: center; }
 .poste-code-err { color: #c0392b; min-height: 16px; }
+
+/* Rapport d'activité : jauges « Charge de l'équipe » et choix du mois */
+.dst-jg-grille{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px 22px}
+.dst-jg{break-inside:avoid}.dst-jg-t{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:6px}.dst-jg-t span{color:var(--text-dim);font-weight:600}
+.dst-jg-b{position:relative;display:flex;height:14px;border-radius:7px}.dst-jg-b i{display:block;height:100%;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.dst-jg-b i:first-child{border-radius:7px 0 0 7px}.dst-jg-b i:last-of-type{border-radius:0 7px 7px 0}
+.dst-jg-b em{position:absolute;top:-5px;width:5px;height:24px;margin-left:-2px;background:var(--text);border-radius:3px;box-shadow:0 0 0 2px var(--dst-card,#fff);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.dst-jg-l{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:11px;color:var(--text-dim);margin-top:5px}
+.dst-mois-nav button[disabled].on{opacity:1;cursor:default;min-width:130px}
