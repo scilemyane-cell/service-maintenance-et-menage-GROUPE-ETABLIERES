@@ -29,7 +29,7 @@ const JOURS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 const ORDRE_URG = ["Critique", "Urgent", "Normal", "À planifier", "Non renseignée"];
 const ASSOS = ["Agropolis", "École", "Armonia"]; // ordre fixe = couleur fixe par association
 
-const st = { periode: "12m", association: "", moisSel: null, moisChoisi: null }; // moisChoisi : "AAAA-MM" pour la période « Mois »
+const st = { periode: "12m", association: "", moisSel: null, moisChoisi: null, plageDe: null, plageA: null }; // moisChoisi / plageDe / plageA : "AAAA-MM"
 
 const dateValide = (v) => {
   // Accepte "AAAA-MM-JJ", "JJ/MM/AAAA", un horodatage Firestore, un nombre ou une Date.
@@ -62,11 +62,26 @@ function moisChoisi() {
   if (!st.moisChoisi) st.moisChoisi = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}`;
   const [y, m] = st.moisChoisi.split("-").map(Number); return new Date(y, m - 1, 1);
 }
-// Fin de période : aujourd'hui, ou la fin du mois choisi s'il est terminé.
+// Période « De … à … » : du mois plageDe au mois plageA inclus (par défaut : septembre → mois en cours).
+const deCle = (c) => { const [y, m] = c.split("-").map(Number); return new Date(y, m - 1, 1); };
+function plage() {
+  const t = new Date(), cur = cleMois(t);
+  if (!st.plageA || st.plageA > cur) st.plageA = cur;
+  if (!st.plageDe || st.plageDe < CLE_FIABLE) st.plageDe = CLE_FIABLE;
+  if (st.plageDe > st.plageA) [st.plageDe, st.plageA] = [st.plageA, st.plageDe];
+  return { de: deCle(st.plageDe), a: deCle(st.plageA) };
+}
+// Liste des mois proposés (septembre 2026 → mois en cours).
+function moisDisponibles() {
+  const l = [], t = new Date();
+  for (let d = new Date(DEBUT_FIABLE); cleMois(d) <= cleMois(t); d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) l.push({ cle: cleMois(d), lib: `${MOIS_LONGS[d.getMonth()]} ${d.getFullYear()}` });
+  return l;
+}
+// Fin de période : aujourd'hui, ou la fin du dernier mois choisi s'il est terminé.
 function finPeriode() {
   const t = new Date(); t.setHours(0, 0, 0, 0);
-  if (st.periode !== "mois") return t;
-  const d = moisChoisi(), f = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+  if (st.periode !== "mois" && st.periode !== "plage") return t;
+  const d = st.periode === "mois" ? moisChoisi() : plage().a, f = new Date(d.getFullYear(), d.getMonth() + 1, 0);
   return f < t ? f : t;
 }
 function debutPeriode() {
@@ -76,6 +91,7 @@ function debutPeriode() {
 function debutPeriodeBrut() {
   const t = new Date(); t.setHours(0, 0, 0, 0);
   if (st.periode === "mois") return moisChoisi();
+  if (st.periode === "plage") return plage().de;
   if (st.periode === "3m") return new Date(t.getFullYear(), t.getMonth() - 2, 1);
   if (st.periode === "12m") return new Date(t.getFullYear(), t.getMonth() - 11, 1);
   if (st.periode === "scolaire") return new Date(t.getMonth() >= 8 ? t.getFullYear() : t.getFullYear() - 1, 8, 1);
@@ -280,7 +296,7 @@ function calculer(toutes) {
   };
   // Comparatif mensuel : ce mois (à date), mois dernier, moyenne des 3 mois précédents
   // Mois de référence : le mois choisi (période « Mois ») ou le mois en cours ; comparé aux mois d'avant.
-  const ref = st.periode === "mois" ? moisChoisi() : new Date(auj.getFullYear(), auj.getMonth(), 1);
+  const ref = st.periode === "mois" ? moisChoisi() : st.periode === "plage" ? plage().a : new Date(auj.getFullYear(), auj.getMonth(), 1);
   const refEnCours = cleMois(ref) === cleMois(auj);
   const moisK = (k) => { const d0 = new Date(ref.getFullYear(), ref.getMonth() - k, 1); return { ...fenetre(d0, !k && refEnCours ? auj : finMois(d0)), label: MOIS_LONGS[d0.getMonth()], annee: d0.getFullYear(), enCours: !k && refEnCours }; };
   const comparatif = [0, 1, 2, 3].map(moisK);
@@ -293,7 +309,8 @@ function calculer(toutes) {
     // Mois terminé → tout le mois précédent ; mois en cours → le mois précédent jusqu'au même jour.
     const moisFini = finP.getDate() === new Date(finP.getFullYear(), finP.getMonth() + 1, 0).getDate();
     const pb = st.periode === "mois" ? (moisFini ? new Date(debut.getFullYear(), debut.getMonth(), 0) : new Date(Math.min(new Date(debut.getFullYear(), debut.getMonth(), 0).getTime(), pa.getTime() + duree))) : new Date(debut.getTime() - 86400000);
-    prec = fenetre(pa, pb);
+    // Pas de comparaison avec une période qui commence avant septembre 2026 (données non fiables).
+    if (pa >= DEBUT_FIABLE) prec = fenetre(pa, pb);
     libPrec = `${pa.toLocaleDateString("fr-FR", { day: "numeric", month: "short" })} – ${pb.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })}`;
   }
   // Stock il y a 3 mois (tendance) : demandes arrivées avant cette date et pas encore traitées à cette date
@@ -395,6 +412,7 @@ export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, o
   const s = calculer(toutes);
   const moisEnCours = st.periode === "mois" && cleMois(moisChoisi()) === cleMois(new Date());
   const libPeriode = st.periode === "mois" ? (moisEnCours ? "ce mois-ci" : `en ${MOIS_LONGS[moisChoisi().getMonth()].toLowerCase()} ${moisChoisi().getFullYear()}`)
+    : st.periode === "plage" ? (st.plageDe === st.plageA ? `en ${MOIS_LONGS[plage().de.getMonth()].toLowerCase()} ${plage().de.getFullYear()}` : `${/^[aeiou]/i.test(MOIS_LONGS[plage().de.getMonth()]) ? "d'" : "de "}${MOIS_LONGS[plage().de.getMonth()].toLowerCase()} à ${MOIS_LONGS[plage().a.getMonth()].toLowerCase()} ${plage().a.getFullYear()}`)
     : { "3m": "sur 3 mois", "12m": "sur 12 mois", scolaire: "depuis la rentrée", tout: "depuis le début" }[st.periode];
   const delta = s.moisCourant.total - s.moisPrec.total;
   const med = mediane(s.delais), ageMed = mediane(s.ages);
@@ -435,7 +453,9 @@ export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, o
         <div><span class="dst-sur">Service Maintenance &amp; Ménage · Groupe Établières</span><h2>Rapport d'activité <em>maintenance</em></h2>
           <p>Période : <b>${libDates}</b>${st.association ? ` · association <b>${esc(st.association)}</b>` : ""}. ${source === "fichier" ? `Calculé sur le fichier Excel extrait le ${esc(extrait || "—")}.` : `Données en direct (${fmt(toutes.length)} demandes)${doublons ? `, ${fmt(doublons)} doublon${doublons > 1 ? "s" : ""} non compté${doublons > 1 ? "s" : ""}` : ""}.`}</p></div>
         <div class="dst-filtres">
-          <div class="dst-seg">${[["mois", "Mois"], ["3m", "3 mois"], ["12m", "12 mois"], ["scolaire", "Année scol."], ["tout", "Tout"]].map(([k, l]) => `<button data-dst-per="${k}" class="${st.periode === k ? "on" : ""}">${l}</button>`).join("")}</div>
+          <div class="dst-seg">${[["mois", "Mois"], ["plage", "De … à …"], ["3m", "3 mois"], ["12m", "12 mois"], ["scolaire", "Année scol."], ["tout", "Tout"]].map(([k, l]) => `<button data-dst-per="${k}" class="${st.periode === k ? "on" : ""}">${l}</button>`).join("")}</div>
+          ${st.periode === "plage" ? (() => { plage(); const opts = (sel) => moisDisponibles().map(m => `<option value="${m.cle}" ${m.cle === sel ? "selected" : ""}>${m.lib}</option>`).join("");
+            return `<div class="dst-plage"><label>Du <select data-dst-plage="de">${opts(st.plageDe)}</select></label><label>au <select data-dst-plage="a">${opts(st.plageA)}</select></label></div>`; })() : ""}
           ${st.periode === "mois" ? `<div class="dst-seg dst-mois-nav"><button data-dst-mc="-1" title="Mois précédent" ${cleMois(moisChoisi()) <= CLE_FIABLE ? "disabled" : ""}>◀</button><button class="on" disabled>${MOIS_LONGS[moisChoisi().getMonth()]} ${moisChoisi().getFullYear()}</button><button data-dst-mc="1" title="Mois suivant" ${moisEnCours ? "disabled" : ""}>▶</button></div>` : ""}
           <div class="dst-seg dst-seg-a">${[["", "Toutes"], ...ASSOS.map(a => [a, a])].map(([k, l]) => `<button data-dst-asso="${esc(k)}" class="${st.association === k ? "on" : ""}">${esc(l)}</button>`).join("")}</div>
           <button class="dst-imprimer" data-dst-imprimer>🖨 Imprimer / PDF</button>
@@ -451,7 +471,7 @@ export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, o
     </section>
 
     <section class="dst-carte dst-synthese">
-      <div class="dst-carte-tete"><div><h3>📝 Synthèse</h3><p>${P ? `Comparaison avec ${st.periode === "mois" ? "le mois précédent" : "la période précédente de même durée"} (${esc(D0.libPrec)})` : "Depuis le début du suivi"}</p></div></div>
+      <div class="dst-carte-tete"><div><h3>📝 Synthèse</h3><p>${P ? `Comparaison avec ${st.periode === "mois" ? "le mois précédent" : "la période précédente de même durée"} (${esc(D0.libPrec)})` : (debutPeriode() > DEBUT_FIABLE ? "Pas de comparaison : la période précédente commence avant septembre 2026 (données non fiables)" : "Depuis septembre 2026 (données fiables)")}</p></div></div>
       <ul>${phrases.map(p => `<li>${p}</li>`).join("")}</ul>
     </section>
 
@@ -585,6 +605,7 @@ export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, o
   chargerEffectif(() => { if (document.contains(container) && container.querySelector("#dst-rapport")) rerender(); });
   brancherEffectif(container, (liste, alias, arr, eur) => { if (effData) { if (eur) effData.eurecia = eur; if (arr) effData.arrivees = { ...(effData.arrivees || {}), ...arr }; if (liste) effData.techniciensChoisis = liste; if (alias) effData.aliasTechniciens = { ...(effData.aliasTechniciens || {}), ...alias }; } rerender(); });
   container.querySelectorAll("[data-dst-per]").forEach(b => b.addEventListener("click", () => { st.periode = b.dataset.dstPer; rerender(); }));
+  container.querySelectorAll("[data-dst-plage]").forEach(sel => sel.addEventListener("change", () => { if (sel.dataset.dstPlage === "de") st.plageDe = sel.value; else st.plageA = sel.value; rerender(); }));
   container.querySelectorAll("[data-dst-mc]").forEach(b => b.addEventListener("click", () => { const d = moisChoisi(), n = new Date(d.getFullYear(), d.getMonth() + Number(b.dataset.dstMc), 1); if (n > new Date() || cleMois(n) < CLE_FIABLE) return; st.moisChoisi = cleMois(n); rerender(); }));
   container.querySelectorAll("[data-dst-asso]").forEach(b => b.addEventListener("click", () => { st.association = b.dataset.dstAsso; rerender(); }));
   container.querySelectorAll("[data-dst-mois]").forEach(g => g.addEventListener("click", () => { st.moisSel = g.dataset.dstMois; rerender(); }));
