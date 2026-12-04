@@ -37,11 +37,11 @@ function barresH(liste, total, unite = "", fmt = (x) => fmtNb(x)) {
 const table = (entetes, lignes, pied = null) => `<table><thead><tr>${entetes.map((e) => `<th>${e}</th>`).join("")}</tr></thead><tbody>${lignes.map((l) => `<tr>${l.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody>${pied ? `<tfoot><tr>${pied.map((c) => `<td>${c}</td>`).join("")}</tr></tfoot>` : ""}</table>`;
 
 // ---- Charge de l'équipe : demandes REÇUES et TRAITÉES sur la période ----
-// Seuils proposés d'après le fichier de suivi (déc. 2026) : depuis la rentrée, 14 à 31 demandes reçues
-// par mois (≈ 23 en moyenne) et 32 à 62 traitées. Exprimés PAR MOIS puis ramenés à la durée de la
-// période du rapport (mois en cours, trimestre, année…), pour que la jauge reste juste quelle que soit la période.
-const SEUILS_RECUES_MOIS = { vert: 30, orange: 40, rouge: 60 };        // au-delà : critique (plus c'est haut, plus c'est chargé)
-const SEUILS_RECUES_PRESENT_MOIS = { vert: 5, orange: 7, rouge: 10 };  // par technicien présent (≈ 6 présents d'habitude)
+// Seuils fixés par Valentin (déc. 2026), cohérents avec le fichier de suivi : ≈ 240 demandes reçues par
+// mois d'août à décembre 2026 (SG-0543 début août → SG-1508 le 03/12). Exprimés PAR MOIS puis ramenés à la
+// durée de la période du rapport (mois en cours, trimestre, année…), pour que la jauge reste juste.
+const SEUILS_RECUES_MOIS = { vert: 180, orange: 220, rouge: 300 };      // au-delà de 300 : critique
+const SEUILS_RECUES_PRESENT_MOIS = { vert: 30, orange: 37, rouge: 50 }; // par technicien présent (≈ 6 présents d'habitude)
 const SEUILS_TRAITEES_PCT = { vert: 90, orange: 70, rouge: 50 };       // % des reçues traitées : en dessous de 50 % → critique
 const NIVEAUX = [["vert", "Normal", "#1b9a4b"], ["orange", "Chargé", "#e08a00"], ["rouge", "Surcharge", "#c8102e"], ["critique", "Critique", "#6b0f1f"]];
 const NIVEAUX_TRAIT = [["vert", "Bon", "#1b9a4b"], ["orange", "À surveiller", "#e08a00"], ["rouge", "Retard", "#c8102e"], ["critique", "Critique", "#6b0f1f"]];
