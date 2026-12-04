@@ -5018,3 +5018,17 @@ body:not(.accueil-gmao) .poste-info { color: var(--text-muted, #6b7280); }
 .dst-pdf .dst-carte{border:1px solid #d5dae3 !important;background:#fff !important}
 .dst-pdf .dst-hero-tete{grid-template-columns:1fr !important}
 .dst-pdf .dst-hero h2 em{background:none !important;-webkit-text-fill-color:#f7a55c;color:#f7a55c !important}
+/* Catégories : un seul anneau quand la période = le mois zoomé */
+.dst-cat-g.dst-cat-seul{grid-template-columns:minmax(0,1fr) !important;max-width:560px}
+/* PDF du rapport : tout tient dans la largeur (tableaux, calendrier de présence) */
+.dst-pdf .dst-grille .dst-tab{font-size:11.5px}
+.dst-pdf .dst-grille .dst-tab th,.dst-pdf .dst-grille .dst-tab td{padding-left:4px;padding-right:4px}
+.dst-pdf .eff-tab,.dst-pdf .eff-cal{overflow:visible !important}
+.dst-pdf .eff-tab table{font-size:11px}
+.dst-pdf .eff-tab th,.dst-pdf .eff-tab td{padding:5px 5px;white-space:normal}
+.dst-pdf .eff-cal table{width:100%;table-layout:fixed}
+.dst-pdf .eff-cal th,.dst-pdf .eff-cal td{min-width:0}
+.dst-pdf .eff-cal tbody th,.dst-pdf .eff-cal thead tr th:first-child{width:72px;position:static;padding:0 4px;font-size:10px}
+.dst-pdf .eff-cal thead th{font-size:8.5px}
+.dst-pdf .dst-kpis{grid-template-columns:1fr 1fr 1.55fr 1fr 1fr !important}
+.dst-pdf,.dst-pdf *{animation:none !important;transition:none !important}

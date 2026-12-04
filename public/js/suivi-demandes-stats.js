@@ -438,46 +438,72 @@ function couleursCompatiblesPdf(racine) {
   });
 }
 // Copie du rapport mise en page à largeur fixe (A4), sans les boutons ni les filtres, puis html2pdf.
+// Le rapport est capturé EN UNE FOIS (même mise en page qu'à l'écran), puis l'image est découpée
+// entre les blocs : un bloc n'est jamais coupé, sauf s'il est plus haut qu'une page (coupé alors
+// entre deux de ses sous-parties, jamais au milieu d'un tableau ou d'un graphique).
 async function telechargerPdfRapport(container, bouton, libPeriode) {
   const src = container.querySelector("#dst-rapport"); if (!src) return;
   const txt = bouton.textContent; bouton.disabled = true; bouton.textContent = "⏳ Création du PDF…";
   const LARGEUR = 1000;
   const hote = document.createElement("div"); hote.id = "dst-pdf-hote";
-  // Rendu hors écran mais « peint » par le navigateur (cf. notes techniques : pas de left:-9999px) ;
-  // l'opacité est remise à 1 dans la copie que fait html2canvas (sinon tout sort délavé).
+  // Rendu hors écran mais « peint » par le navigateur ; l'opacité est remise à 1 dans la copie de html2canvas.
   hote.style.cssText = `position:fixed;left:0;top:0;width:${LARGEUR}px;opacity:0.01;pointer-events:none;z-index:-1;background:#fff`;
   const copie = src.cloneNode(true);
   copie.removeAttribute("id"); copie.classList.add("dst-pdf");
-  copie.querySelectorAll(".demandes-vue-toggle,.dst-filtres,.dst-alertes,[data-dst-nav],.dst-boutons,.dst-imprimer,.eff-eur").forEach(n => n.remove());
+  // Tout ce qui sert à manipuler l'écran (boutons, filtres, réglages repliés, champs) n'a rien à faire dans un PDF.
+  copie.querySelectorAll(".demandes-vue-toggle,.dst-filtres,.dst-alertes,[data-dst-nav],.dst-mois-nav,.dst-boutons,.dst-imprimer,.eff-eur,.eff-choix,details:not([open]),input,select,textarea,button:not(.dst-sites-l):not(.dst-ms-l)").forEach(n => n.remove());
   copie.querySelectorAll(".dst-print-only").forEach(n => { n.style.display = "block"; });
-  // Texte en dégradé (background-clip:text) non géré par html2canvas : couleur pleine dans le PDF.
   copie.querySelectorAll(".dst-hero h2 em").forEach(n => n.setAttribute("style", "background:none;-webkit-text-fill-color:#f7a55c;color:#f7a55c"));
   copie.querySelectorAll(".dst-carte,.dst-hero").forEach(n => { n.style.boxShadow = "none"; });
+  // Les petites notes de fin vont en pied de dernière page (sinon une page presque vide).
+  const notes = [...copie.children].filter(el => el.matches("p.dst-note")).map(el => { const t = el.textContent.trim(); el.remove(); return t; });
   hote.appendChild(copie); document.body.appendChild(hote);
   try {
     const html2pdf = await window.chargerLib?.("html2pdf"); if (!html2pdf) throw new Error("Librairie PDF non chargée");
     await new Promise(r => setTimeout(r, 150));
     couleursCompatiblesPdf(copie);
-    const optCanvas = { scale: 2, useCORS: true, backgroundColor: "#ffffff", windowWidth: LARGEUR, scrollX: 0, scrollY: 0,
-      onclone: (doc) => { const h = doc.getElementById("dst-pdf-hote"); if (h) h.style.opacity = "1"; } };
-    // Un bloc = un enfant direct du rapport (en-tête, synthèse, chaque carte ou rangée de cartes) : jamais coupé.
-    const blocs = [...copie.children].filter(el => el.offsetHeight > 0);
+    // Points de découpe possibles (en px, depuis le haut du rapport) : entre deux blocs ; dans un bloc
+    // très haut, entre ses sous-parties (titres, graphique, tableaux, calendrier).
+    const haut0 = copie.getBoundingClientRect().top, H = copie.scrollHeight;
+    const blocs = [...copie.children].filter(el => el.offsetHeight > 0).map(el => {
+      const r = el.getBoundingClientRect();
+      const sous = [...el.querySelectorAll(".eff > *, .dst-carte > *")].filter(x => x.offsetHeight > 0).map(x => Math.round(x.getBoundingClientRect().top - haut0 - 6)).filter(y => y > r.top - haut0 + 40 && y < r.bottom - haut0 - 40);
+      return { y0: Math.max(0, Math.round(r.top - haut0 - 2)), y1: Math.min(H, Math.round(r.bottom - haut0 + 2)), sous };
+    });
+    // Échelle : nette (×2), mais sous la limite de taille d'image des navigateurs (iPad compris).
+    const echelle = Math.max(1, Math.min(2, Math.sqrt(16e6 / (LARGEUR * H)), 32000 / H));
+    const canvas = await html2pdf().set({ margin: 0, html2canvas: { scale: echelle, useCORS: true, backgroundColor: "#ffffff", width: LARGEUR, windowWidth: window.innerWidth, x: 0, scrollX: 0, scrollY: 0,
+      onclone: (doc) => { const h = doc.getElementById("dst-pdf-hote"); if (h) h.style.display = "none"; doc.querySelectorAll(".html2pdf__overlay,.html2pdf__container").forEach(n => { n.style.opacity = "1"; }); } }, jsPDF: { unit: "px", format: [LARGEUR * 2, 1400] } }).from(copie).toCanvas().get("canvas");
+    const k = canvas.width / LARGEUR; // pixels d'image par px de mise en page
     const pdf = await html2pdf().set({ jsPDF: { unit: "mm", format: "a4", orientation: "portrait" } }).from("<div></div>", "string").toPdf().get("pdf");
-    const PW = 210, PH = 297, M = 9, LU = PW - 2 * M, HU = PH - 2 * M - 6, ECART = 4;
-    let y = M, page = 1;
-    // Largeur figée sur chaque bloc : sinon, recopié seul par html2pdf, il s'étire et sort coupé.
-    blocs.forEach(bl => { bl.style.width = `${bl.offsetWidth}px`; bl.style.boxSizing = "border-box"; bl.style.margin = "0"; });
-    for (const bloc of blocs) {
-      // Format de capture à la largeur du rapport (sinon html2pdf l'enferme dans une largeur A4 et coupe les bords).
-      const canvas = await html2pdf().set({ margin: 0, html2canvas: { ...optCanvas, width: bloc.offsetWidth, x: 0 }, jsPDF: { unit: "px", format: [LARGEUR * 2, 1400] } }).from(bloc).toCanvas().get("canvas");
-      let w = LU, h = (canvas.height / canvas.width) * LU;
-      if (h > HU) { w = LU * (HU / h); h = HU; } // bloc plus haut qu'une page : réduit pour tenir entier
-      if (y + h > M + HU && y > M) { pdf.addPage(); page++; y = M; }
-      pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", M + (LU - w) / 2, y, w, h);
+    const PW = 210, PH = 297, M = 9, LU = PW - 2 * M, HU = PH - 2 * M - 8, ECART = 4, mmPx = LU / LARGEUR;
+    const morceau = (y0, y1) => { const c = document.createElement("canvas"); c.width = canvas.width; c.height = Math.max(1, Math.round((y1 - y0) * k));
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(canvas, 0, Math.round(y0 * k), canvas.width, c.height, 0, 0, c.width, c.height); return c; };
+    let y = M;
+    const poser = (y0, y1) => {
+      const h = (y1 - y0) * mmPx;
+      if (y + h > M + HU && y > M) { pdf.addPage(); y = M; }
+      pdf.addImage(morceau(y0, y1).toDataURL("image/jpeg", 0.92), "JPEG", M, y, LU, h);
       y += h + ECART;
+    };
+    for (const b of blocs) {
+      if ((b.y1 - b.y0) * mmPx <= HU) { poser(b.y0, b.y1); continue; }
+      // Bloc plus haut qu'une page : on remplit la page en cours jusqu'à la meilleure sous-partie, et ainsi de suite.
+      let d = b.y0;
+      while ((b.y1 - d) * mmPx > M + HU - y) {
+        const place = (M + HU - y) / mmPx;
+        const coupe = b.sous.filter(c => c > d + 40 && c - d <= place).pop();
+        if (coupe == null) { if (y > M) { pdf.addPage(); y = M; continue; } const c2 = d + Math.floor(HU / mmPx); poser(d, c2); d = c2; continue; }
+        poser(d, coupe); pdf.addPage(); y = M; d = coupe;
+      }
+      poser(d, b.y1);
     }
     const n = pdf.internal.getNumberOfPages();
-    for (let i = 1; i <= n; i++) { pdf.setPage(i); pdf.setFontSize(8); pdf.setTextColor(120); pdf.text(`Rapport d'activité maintenance — Groupe Établières · page ${i} / ${n}`, PW / 2, PH - 5, { align: "center" }); }
+    for (let i = 1; i <= n; i++) {
+      pdf.setPage(i); pdf.setFontSize(8); pdf.setTextColor(120);
+      if (i === n && notes.length) { pdf.setFontSize(7.5); pdf.text(notes.join("  ·  "), PW / 2, PH - 9, { align: "center", maxWidth: LU }); pdf.setFontSize(8); }
+      pdf.text(`Rapport d'activité maintenance — Groupe Établières · page ${i} / ${n}`, PW / 2, PH - 4.5, { align: "center" });
+    }
     const nom = `Rapport activite maintenance - ${libPeriode.replace(/[^\p{L}\p{N} -]/gu, "").trim()} - ${new Date().toLocaleDateString("fr-FR").replace(/\//g, "-")}.pdf`;
     pdf.save(nom);
   } catch (err) { console.error(err); window.toast?.("❌ PDF impossible : " + (err?.message || err)); }
@@ -664,14 +690,16 @@ export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, o
       return `<section class="dst-carte dst-cat">
       <div class="dst-carte-tete"><div><h3>🧩 Catégories de pannes</h3><p>Demandes arrivées · classées d'après le descriptif (corrigeable sur la demande par un superviseur)</p></div>
         <div class="dst-mois-nav"><button data-dst-nav="-1" ${D.ms === s.flux[0] ? "disabled" : ""} aria-label="Mois précédent">‹</button><b>${esc(D.ms.label)}</b><button data-dst-nav="1" ${D.ms === s.flux[s.flux.length - 1] ? "disabled" : ""} aria-label="Mois suivant">›</button></div></div>
-      <div class="dst-cat-g"><div><h4>${esc(D.ms.label)}</h4>${bloc(D.categoriesM, "demandes")}</div><div><h4>${esc(libPeriode.replace(/^./, c => c.toUpperCase()))}</h4>${bloc(D.categoriesP, "demandes")}</div></div>
+      ${JSON.stringify(D.categoriesM.map(c => [c.lib, c.v])) === JSON.stringify(D.categoriesP.map(c => [c.lib, c.v]))
+        ? `<div class="dst-cat-g dst-cat-seul"><div><h4>${esc(D.ms.label)}</h4>${bloc(D.categoriesM, "demandes")}</div></div>`
+        : `<div class="dst-cat-g"><div><h4>${esc(D.ms.label)}</h4>${bloc(D.categoriesM, "demandes")}</div><div><h4>${esc(libPeriode.replace(/^./, c => c.toUpperCase()))}</h4>${bloc(D.categoriesP, "demandes")}</div></div>`}
     </section>`; })()}
 
     ${(() => { if (!effData || !effData.absences) return `<section class="dst-carte"><p class="dst-note">⏳ Chargement de l'analyse « interventions clôturées / techniciens présents »…</p></section>`;
       const auj = new Date(), iso = (d) => d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : null;
       const dem = toutes.filter(l => !st.association || l.association === st.association).map(l => ({ ...l, _dateInterv: l.statut === "Réalisé" ? iso(dateTraitement(l)) : null }));
-      const deb = debutPeriode(), moisP = douzeMois(auj).filter(m => m.cle >= CLE_FIABLE && (!deb || m.cle >= cleMois(deb)));
-      const e = effectifEtClotures(effData, { mois: moisP, aujourdhui: iso(auj) }, dem);
+      const deb = debutPeriode(), finP = cleMois(finPeriode()), moisP = douzeMois(auj).filter(m => m.cle >= CLE_FIABLE && (!deb || m.cle >= cleMois(deb)) && m.cle <= finP);
+      const fP = finPeriode(), e = effectifEtClotures(effData, { mois: moisP, aujourdhui: iso(fP < auj ? fP : auj) }, dem);
       return e ? `<section class="dst-carte">${effectifHTML(e)}</section>` : `<section class="dst-carte"><p class="dst-note">Analyse par technicien indisponible : aucun technicien (N2) dans la liste de l'astreinte.</p></section>`; })()}
 
     ${s.sansDate ? `<p class="dst-note">${fmt(s.sansDate)} demande${s.sansDate > 1 ? "s" : ""} sans date valide ne ${s.sansDate > 1 ? "sont" : "est"} pas comptée${s.sansDate > 1 ? "s" : ""} dans les périodes.</p>` : ""}
