@@ -269,7 +269,10 @@ function calculer(toutes) {
       delai: mediane(del), nbDelai: del.length, rapides: del.filter(x => x <= 7).length, urgNb: urg.length, urg48: urg.filter(x => x <= 2).length, stock };
   };
   // Comparatif mensuel : ce mois (à date), mois dernier, moyenne des 3 mois précédents
-  const moisK = (k) => { const d0 = new Date(auj.getFullYear(), auj.getMonth() - k, 1); return { ...fenetre(d0, k ? finMois(d0) : auj), label: MOIS_LONGS[d0.getMonth()] }; };
+  // Mois de référence : le mois choisi (période « Mois ») ou le mois en cours ; comparé aux mois d'avant.
+  const ref = st.periode === "mois" ? moisChoisi() : new Date(auj.getFullYear(), auj.getMonth(), 1);
+  const refEnCours = cleMois(ref) === cleMois(auj);
+  const moisK = (k) => { const d0 = new Date(ref.getFullYear(), ref.getMonth() - k, 1); return { ...fenetre(d0, !k && refEnCours ? auj : finMois(d0)), label: MOIS_LONGS[d0.getMonth()], annee: d0.getFullYear(), enCours: !k && refEnCours }; };
   const comparatif = [0, 1, 2, 3].map(moisK);
   const cur = fenetre(debut, finP);
   let prec = null, libPrec = "";
@@ -460,11 +463,11 @@ export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, o
         const cl = sens === 0 ? "" : (d > 0) === (sens > 0) ? "bon" : "mauvais"; return `<span class="dst-ev ${cl}">${d > 0 ? "▲ +" : "▼ "}${fmt(d)}${u.trim() === "%" ? " pts" : u}</span>`; };
       return `
     <section class="dst-carte">
-      <div class="dst-carte-tete"><div><h3>📊 Ce mois-ci comparé aux mois précédents</h3><p>${esc(m0.label)} au ${new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long" })} · ${st.association ? esc(st.association) : "toutes associations"} · vert = amélioration, rouge = dégradation</p></div></div>
-      <table class="dst-tab dst-tab-l dst-comp"><thead><tr><th>Indicateur</th><th>${esc(m0.label)}<small>en cours</small></th><th>${esc(m1.label)}</th><th>Moyenne<small>${esc(m3.label.slice(0, 4))}. → ${esc(m1.label.slice(0, 4))}.</small></th><th>vs ${esc(m1.label.toLowerCase())}</th><th>vs moyenne 3 mois</th></tr></thead><tbody>
+      <div class="dst-carte-tete"><div><h3>📊 ${m0.enCours ? "Ce mois-ci" : esc(m0.label + " " + m0.annee)} comparé aux mois précédents</h3><p>${m0.enCours ? `${esc(m0.label)} au ${new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}` : `${esc(m0.label)} ${m0.annee} complet`} · ${st.association ? esc(st.association) : "toutes associations"} · vert = amélioration, rouge = dégradation</p></div></div>
+      <table class="dst-tab dst-tab-l dst-comp"><thead><tr><th>Indicateur</th><th>${esc(m0.label)}${m0.enCours ? "<small>en cours</small>" : ""}</th><th>${esc(m1.label)}</th><th>Moyenne<small>${esc(m3.label.slice(0, 4))}. → ${esc(m1.label.slice(0, 4))}.</small></th><th>vs ${esc(m1.label.toLowerCase())}</th><th>vs moyenne 3 mois</th></tr></thead><tbody>
         ${lignesC.map(([n, f, sens, u]) => { const a = f(m0), b = f(m1), c = moy(f); return `<tr><td><b>${n}</b></td><td class="dst-c0">${cel(a, u)}</td><td>${cel(b, u)}</td><td>${cel(c, u)}</td><td>${tend(a, b, sens, u)}</td><td>${tend(a, c, sens, u)}</td></tr>`; }).join("")}
       </tbody></table>
-      <p class="dst-note" style="margin-top:10px">Le mois en cours n'est pas terminé : les volumes (reçues, traitées) sont naturellement plus bas qu'un mois complet. Les délais et pourcentages sont, eux, directement comparables.</p>
+      ${m0.enCours ? "" : "<!--"}<p class="dst-note" style="margin-top:10px">Le mois en cours n'est pas terminé : les volumes (reçues, traitées) sont naturellement plus bas qu'un mois complet. Les délais et pourcentages sont, eux, directement comparables.</p>${m0.enCours ? "" : "-->"}
     </section>`; })()}
 
     ${s.urgentesOuvertes.length || s.vieilles.length ? `
