@@ -384,7 +384,8 @@ function ajouterBandeauAstreinte() {
   if (!mountedContainer || mountedContainer.querySelector(":scope > .sdw-hero")) return;
   const auj = dateKey(new Date());
   const debutMois = auj.slice(0, 7);
-  const iv = state.interventions.filter(i => !i.supprimeLe);
+  // Vraies interventions d'astreinte : sans les tournées du planning ni les jours à venir.
+  const iv = state.interventions.filter(i => !i.supprimeLe && !i.recurrenceId && (i.date || "") <= auj);
   const absEnCours = state.absences.filter(a => a.start <= auj && a.end >= auj);
   const absAvenir = state.absences.filter(a => a.start > auj && a.start <= dateKey(addDays(new Date(), 30)));
   const personnes = [...new Set([...(state.people.n1 || []), ...(state.people.n2 || [])])];
@@ -3494,7 +3495,7 @@ function renderInterventions(container, perms) {
   const onglets = `
       <div class="ivo-onglets" role="tablist">
         ${perms.canLogIntervention ? `<button class="ivo-onglet ${ui.ivOnglet === "mes" ? "actif" : ""}" data-iv-onglet="mes" role="tab"><span class="ivo-ico">➕</span> <span class="ivo-l">Nouvelle intervention</span><span class="ivo-c">Saisir</span>${mesACompleter.length ? `<i class="ivo-pastille" title="Horaires à compléter">${mesACompleter.length}</i>` : ""}</button>` : ""}
-        <button class="ivo-onglet ${ui.ivOnglet === "realisees" ? "actif" : ""}" data-iv-onglet="realisees" role="tab"><span class="ivo-ico">🗂️</span> <span class="ivo-l">Interventions réalisées</span><span class="ivo-c">Réalisées</span> <em>${sorted.length}</em></button>
+        <button class="ivo-onglet ${ui.ivOnglet === "realisees" ? "actif" : ""}" data-iv-onglet="realisees" role="tab"><span class="ivo-ico">🗂️</span> <span class="ivo-l">Interventions réalisées</span><span class="ivo-c">Réalisées</span> <em>${sorted.filter(i => !i.recurrenceId && (i.date || "") <= aujIv).length}</em></button>
       </div>`;
   const vueMes = `
       ${rappelHTML}
