@@ -36,36 +36,59 @@ function barresH(liste, total, unite = "", fmt = (x) => fmtNb(x)) {
 }
 const table = (entetes, lignes, pied = null) => `<table><thead><tr>${entetes.map((e) => `<th>${e}</th>`).join("")}</tr></thead><tbody>${lignes.map((l) => `<tr>${l.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody>${pied ? `<tfoot><tr>${pied.map((c) => `<td>${c}</td>`).join("")}</tr></tfoot>` : ""}</table>`;
 
-// ---- Charge de l'équipe : seuils proposés d'après l'historique (fichier de suivi, déc. 2026) ----
-// Demandes ouvertes : 164 au 1er sept. (pic après l'été), 102 au 1er oct., 65 au 1er nov., 59 début déc.
-// (hors « Arbitrage budgétaire », qui attend une décision de budget et non l'équipe).
-// Équipe de ~7 personnes qui traitent les demandes ; par personne présente : niveaux ÷ 6 (présence habituelle).
-const SEUILS_CHARGE = {
-  stock: { vert: 80, orange: 120, rouge: 180 },          // au-delà de 180 : critique
-  parPresent: { vert: 14, orange: 20, rouge: 30 },        // au-delà de 30 : critique
-};
+// ---- Charge de l'équipe : demandes REÇUES et TRAITÉES sur la période ----
+// Seuils proposés d'après le fichier de suivi (déc. 2026) : depuis la rentrée, 14 à 31 demandes reçues
+// par mois (≈ 23 en moyenne) et 32 à 62 traitées. Exprimés PAR MOIS puis ramenés à la durée de la
+// période du rapport (mois en cours, trimestre, année…), pour que la jauge reste juste quelle que soit la période.
+const SEUILS_RECUES_MOIS = { vert: 30, orange: 40, rouge: 60 };        // au-delà : critique (plus c'est haut, plus c'est chargé)
+const SEUILS_RECUES_PRESENT_MOIS = { vert: 5, orange: 7, rouge: 10 };  // par technicien présent (≈ 6 présents d'habitude)
+const SEUILS_TRAITEES_PCT = { vert: 90, orange: 70, rouge: 50 };       // % des reçues traitées : en dessous de 50 % → critique
 const NIVEAUX = [["vert", "Normal", "#1b9a4b"], ["orange", "Chargé", "#e08a00"], ["rouge", "Surcharge", "#c8102e"], ["critique", "Critique", "#6b0f1f"]];
-const niveau = (v, t) => v <= t.vert ? 0 : v <= t.orange ? 1 : v <= t.rouge ? 2 : 3;
-function chargeEquipe(s) {
-  const ouvertes = (s.enAttente || []).filter(d => !/arbitrage/i.test(d.statut || ""));
-  const e = s.effectif, dernier = e?.mois?.[e.mois.length - 1];
-  const presents = dernier?.moyen || e?.moyenPeriode || null;
-  const parPresent = presents ? ouvertes.length / presents : null;
-  return { ouvertes: ouvertes.length, presents, parPresent, nStock: niveau(ouvertes.length, SEUILS_CHARGE.stock), nPres: parPresent === null ? null : niveau(parPresent, SEUILS_CHARGE.parPresent) };
+const NIVEAUX_TRAIT = [["vert", "Bon", "#1b9a4b"], ["orange", "À surveiller", "#e08a00"], ["rouge", "Retard", "#c8102e"], ["critique", "Critique", "#6b0f1f"]];
+const niveauHaut = (v, t) => v <= t.vert ? 0 : v <= t.orange ? 1 : v <= t.rouge ? 2 : 3;
+const niveauBas = (v, t) => v >= t.vert ? 0 : v >= t.orange ? 1 : v >= t.rouge ? 2 : 3;
+const multSeuils = (t, k) => ({ vert: Math.round(t.vert * k), orange: Math.round(t.orange * k), rouge: Math.round(t.rouge * k) });
+function chargeEquipe(s, ctx) {
+  const p = ctx?.p || {};
+  // Durée couverte en mois : chaque mois terminé compte 1 ; le mois en cours au prorata des jours écoulés.
+  const nbMois = (() => {
+    const liste = p.mois || []; if (!liste.length) return 1;
+    const auj = p.aujourdhui || "9999";
+    return Math.max(0.1, liste.reduce((t, m) => {
+      const [y, mo] = m.cle.split("-").map(Number), nbJ = new Date(y, mo, 0).getDate();
+      if (`${m.cle}-${String(nbJ).padStart(2, "0")}` <= auj) return t + 1;
+      return t + (auj.startsWith(m.cle) ? Number(auj.slice(8, 10)) / nbJ : 0);
+    }, 0));
+  })();
+  const recues = s.dem.length, traitees = s.demTraitees, pctT = recues ? Math.round((traitees / recues) * 100) : null;
+  const e = s.effectif, presents = e?.moyenPeriode || e?.mois?.[e.mois.length - 1]?.moyen || null;
+  const parPresent = presents ? recues / presents : null;
+  const tR = multSeuils(SEUILS_RECUES_MOIS, nbMois);
+  const tP = { vert: +(SEUILS_RECUES_PRESENT_MOIS.vert * nbMois).toFixed(1), orange: +(SEUILS_RECUES_PRESENT_MOIS.orange * nbMois).toFixed(1), rouge: +(SEUILS_RECUES_PRESENT_MOIS.rouge * nbMois).toFixed(1) };
+  return { recues, traitees, pctT, presents, parPresent, nbMois, tR, tP,
+    nR: niveauHaut(recues, tR), nP: parPresent === null ? null : niveauHaut(parPresent, tP), nT: pctT === null ? null : niveauBas(pctT, SEUILS_TRAITEES_PCT) };
 }
-function jauge(titre, valeur, txtValeur, t, n, unite) {
-  const max = t.rouge * 1.5, pos = Math.min(100, (valeur / max) * 100), [, lib, coul] = NIVEAUX[n];
-  const zones = [[0, t.vert, "#1b9a4b"], [t.vert, t.orange, "#e08a00"], [t.orange, t.rouge, "#c8102e"], [t.rouge, max, "#6b0f1f"]];
+// Jauge 4 zones ; « inverse » : le vert est à droite (taux de traitement : plus c'est haut, mieux c'est).
+function jauge(titre, valeur, txtValeur, t, n, sous = "", inverse = false) {
+  const max = inverse ? 100 : t.rouge * 1.5, pos = Math.max(0, Math.min(100, (valeur / max) * 100));
+  const [, lib, coul] = (inverse ? NIVEAUX_TRAIT : NIVEAUX)[n];
+  const C = ["#1b9a4b", "#e08a00", "#c8102e", "#6b0f1f"];
+  const zones = inverse ? [[0, t.rouge, C[3]], [t.rouge, t.orange, C[2]], [t.orange, t.vert, C[1]], [t.vert, 100, C[0]]]
+    : [[0, t.vert, C[0]], [t.vert, t.orange, C[1]], [t.orange, t.rouge, C[2]], [t.rouge, max, C[3]]];
+  const leg = inverse ? [`vert ≥ ${t.vert} %`, `orange ≥ ${t.orange} %`, `rouge ≥ ${t.rouge} %`, `critique < ${t.rouge} %`]
+    : [`vert ≤ ${fmtNb(t.vert, 1)}`, `orange ≤ ${fmtNb(t.orange, 1)}`, `rouge ≤ ${fmtNb(t.rouge, 1)}`, `critique > ${fmtNb(t.rouge, 1)}`];
   return `<div class="jg"><div class="jg-t"><span>${titre}</span><b style="color:${coul}">${txtValeur} · ${lib}</b></div>
     <div class="jg-b">${zones.map(([a, b, c]) => `<i style="width:${((b - a) / max) * 100}%;background:${c}"></i>`).join("")}<em style="left:${pos}%"></em></div>
-    <div class="jg-l"><span>vert ≤ ${t.vert}</span><span>orange ≤ ${t.orange}</span><span>rouge ≤ ${t.rouge}</span><span>critique > ${t.rouge}</span>${unite ? `<span>${unite}</span>` : ""}</div></div>`;
+    <div class="jg-l">${leg.map(x => `<span>${x}</span>`).join("")}${sous ? `<span>${sous}</span>` : ""}</div></div>`;
 }
-function chargeHTML(s) {
-  const c = chargeEquipe(s);
+function chargeHTML(s, ctx) {
+  const c = chargeEquipe(s, ctx);
+  const duree = c.nbMois >= 0.95 ? `${fmtNb(c.nbMois, 1)} mois` : `${Math.round(c.nbMois * 30.4)} jours`;
   return `<h3>Charge de l'équipe</h3>
-    ${jauge("Demandes en cours", c.ouvertes, fmtNb(c.ouvertes), SEUILS_CHARGE.stock, c.nStock)}
-    ${c.parPresent === null ? `<p class="vide">Présence des techniciens non disponible.</p>` : jauge("Par technicien présent", c.parPresent, `${fmtNb(c.parPresent, 1)} / pers.`, SEUILS_CHARGE.parPresent, c.nPres, `${fmtNb(c.presents, 1)} présent(s) en moyenne`)}
-    <p class="note">Demandes ouvertes à ce jour, hors arbitrage budgétaire. Présence : techniciens réellement présents (congés, arrêts, fériés déduits) sur le dernier mois.</p>`;
+    ${jauge("Demandes reçues", c.recues, fmtNb(c.recues), c.tR, c.nR, `sur ${duree}`)}
+    ${c.parPresent === null ? "" : jauge("Reçues par technicien présent", c.parPresent, `${fmtNb(c.parPresent, 1)} / pers.`, c.tP, c.nP, `${fmtNb(c.presents, 1)} présent(s) en moyenne`)}
+    ${c.pctT === null ? "" : jauge("Demandes traitées", c.pctT, `${c.traitees} sur ${c.recues} · ${c.pctT} %`, SEUILS_TRAITEES_PCT, c.nT, "", true)}
+    <p class="note">Seuils par mois ramenés à la période : reçues vert ≤ ${SEUILS_RECUES_MOIS.vert}, orange ≤ ${SEUILS_RECUES_MOIS.orange}, rouge ≤ ${SEUILS_RECUES_MOIS.rouge} par mois. Traitées = réalisées ou annulées parmi les reçues de la période. Présence : techniciens réellement présents (congés, arrêts, fériés déduits).</p>`;
 }
 
 function pointsAttention(s, ctx) {
@@ -79,8 +102,8 @@ function pointsAttention(s, ctx) {
     if (vd !== null && Math.abs(vd) >= 15) L.push(["info", `Demandes reçues ${vd > 0 ? "en hausse" : "en baisse"} de <b>${Math.abs(vd)} %</b> ${ctx.comp}.`]);
     const crit = s.delaiParUrgence.find((x) => x.urgence === "Critique");
     if (crit && crit.moyen !== null) L.push([crit.moyen > 2 ? "alerte" : "ok", `Délai moyen de traitement des demandes <b>critiques</b> : ${fmtNb(crit.moyen, 1)} jour(s).`]);
-    { const c = chargeEquipe(s), [, lib] = NIVEAUX[Math.max(c.nStock, c.nPres ?? 0)];
-      L.push([Math.max(c.nStock, c.nPres ?? 0) >= 2 ? "alerte" : Math.max(c.nStock, c.nPres ?? 0) === 1 ? "info" : "ok", `Charge de l'équipe : <b>${lib.toLowerCase()}</b> — ${c.ouvertes} demande(s) en cours${c.parPresent !== null ? `, soit ${fmtNb(c.parPresent, 1)} par technicien présent` : ""}.`]); }
+    { const c = chargeEquipe(s, ctx), n = Math.max(c.nR, c.nP ?? 0), [, lib] = NIVEAUX[n];
+      L.push([n >= 2 ? "alerte" : n === 1 ? "info" : "ok", `Charge de l'équipe : <b>${lib.toLowerCase()}</b> — ${c.recues} demande(s) reçue(s)${c.parPresent !== null ? `, soit ${fmtNb(c.parPresent, 1)} par technicien présent` : ""}.`]); }
     if (s.parSiteDem[0]) L.push(["info", `Site le plus demandeur : <b>${esc(s.parSiteDem[0][0])}</b> (${s.parSiteDem[0][1]} demandes, ${pct(s.parSiteDem[0][1], s.dem.length)} %).`]);
   }
   if (v("astreinte")) {
