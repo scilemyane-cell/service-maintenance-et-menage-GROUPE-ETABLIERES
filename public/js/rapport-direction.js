@@ -65,7 +65,8 @@ function chargeEquipe(s, ctx) {
   const recues = s.dem.length, traitees = s.demTraitees, pctT = recues ? Math.round((traitees / recues) * 100) : null;
   const e = s.effectif, presents = e?.moyenPeriode || e?.mois?.[e.mois.length - 1]?.moyen || null;
   const parPresent = presents ? recues / presents : null;
-  const habituels = e?.mois?.length ? Math.max(...e.mois.map(m => m.moyen || 0)) || 7 : 7;
+  const moyM = (e?.mois || []).map(m => m.moyen || 0).filter(x => x > 0);
+  const habituels = moyM.length ? moyM.reduce((a, b) => a + b, 0) / moyM.length : 5.5; // présence moyenne réelle
   SEUILS_RECUES_MOIS = { vert: 45 * habituels, orange: 55 * habituels, rouge: 65 * habituels };
   const tR = multSeuils(SEUILS_RECUES_MOIS, nbMois);
   const tP = { vert: +(SEUILS_RECUES_PRESENT_MOIS.vert * nbMois).toFixed(1), orange: +(SEUILS_RECUES_PRESENT_MOIS.orange * nbMois).toFixed(1), rouge: +(SEUILS_RECUES_PRESENT_MOIS.rouge * nbMois).toFixed(1) };
