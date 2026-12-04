@@ -393,15 +393,15 @@ function chargeEquipeHTML(C, toutes) {
   const duree = nbMois >= 0.95 ? `${nbMois.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} mois` : `${Math.round(nbMois * 30.4)} jours`;
   const pctT = C.recues ? Math.round((C.traitees / C.recues) * 100) : null;
   return `<section class="dst-carte">
-    <div class="dst-carte-tete"><div><h3>🚦 Charge de l'équipe</h3><p>Demandes reçues et traitées sur la période (${duree}) · par technicien présent et par mois : vert ≤ ${SEUILS_PAR_TECH.vert}, orange ≤ ${SEUILS_PAR_TECH.orange}, rouge ≤ ${SEUILS_PAR_TECH.rouge}, critique au-delà (ramenés à la période)</p></div></div>
+    <div class="dst-carte-tete"><div><h3>🚦 Charge de l'équipe</h3><p>Demandes reçues et traitées sur la période (${duree}) · seuils selon le nombre de techniciens réellement présents</p></div></div>
     <div class="dst-jg-grille">
-      ${jaugeDst("Demandes reçues", C.recues, C.recues.toLocaleString("fr-FR"), k(habituels ? { vert: SEUILS_PAR_TECH.vert * habituels, orange: SEUILS_PAR_TECH.orange * habituels, rouge: SEUILS_PAR_TECH.rouge * habituels } : SEUILS_RECUES_DEFAUT), false, habituels ? `seuils × ${habituels.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} présents en moyenne sur 12 mois` : "")}
-      ${presents && habituels ? jaugeDst("Reçues par technicien présent", C.recues / presents, `${(C.recues / presents).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} / pers.`,
-          k1(SEUILS_PAR_TECH), false,
-          `${presents.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} présent(s) en moyenne sur ${techs.length} (habituellement ${habituels.toLocaleString("fr-FR", { maximumFractionDigits: 1 })})`) : `<p class="dst-note">${effData ? "Présence des techniciens indisponible sur cette période." : "⏳ Chargement de la présence des techniciens…"}</p>`}
+      ${(() => { const n = presents || habituels; // seuils = 45 / 55 / 65 demandes par mois × techniciens présents sur la période
+        return n ? jaugeDst("Demandes reçues", C.recues, C.recues.toLocaleString("fr-FR"), k({ vert: SEUILS_PAR_TECH.vert * n, orange: SEUILS_PAR_TECH.orange * n, rouge: SEUILS_PAR_TECH.rouge * n }), false,
+            `${n.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} technicien(s) présent(s) en moyenne${presents ? "" : " (moyenne 12 mois)"}`)
+          : jaugeDst("Demandes reçues", C.recues, C.recues.toLocaleString("fr-FR"), k(SEUILS_RECUES_DEFAUT), false, effData ? "présence indisponible : équipe de 7 supposée" : "⏳ chargement de la présence…"); })()}
       ${pctT === null ? "" : jaugeDst("Demandes traitées", pctT, `${C.traitees} pour ${C.recues} reçues · ${pctT} %`, SEUILS_TRAITEES, true)}
     </div>
-    ${techs.length ? `<p class="dst-note">Équipe comptée : ${techs.map(esc).join(", ")} (modifiable dans « Techniciens comptés » plus bas).</p>` : ""}
+    <p class="dst-note">Pas de calcul « par technicien » : les sites étant attribués, la charge n'est pas répartie également. La présence sert seulement à ajuster les seuils (moins de monde présent → la jauge passe plus vite au rouge).</p>
     <p class="dst-note">Traitées = réalisées ou annulées pendant la période, rapportées aux demandes reçues (au-dessus de 100 % : le stock en attente diminue).</p>
   </section>`;
 }

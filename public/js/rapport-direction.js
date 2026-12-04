@@ -67,7 +67,8 @@ function chargeEquipe(s, ctx) {
   const parPresent = presents ? recues / presents : null;
   const moyM = (e?.mois || []).map(m => m.moyen || 0).filter(x => x > 0);
   const habituels = moyM.length ? moyM.reduce((a, b) => a + b, 0) / moyM.length : 5.5; // présence moyenne réelle
-  SEUILS_RECUES_MOIS = { vert: 45 * habituels, orange: 55 * habituels, rouge: 65 * habituels };
+  const nRef = presents || habituels; // présence réelle de la période (sinon moyenne)
+  SEUILS_RECUES_MOIS = { vert: 45 * nRef, orange: 55 * nRef, rouge: 65 * nRef };
   const tR = multSeuils(SEUILS_RECUES_MOIS, nbMois);
   const tP = { vert: +(SEUILS_RECUES_PRESENT_MOIS.vert * nbMois).toFixed(1), orange: +(SEUILS_RECUES_PRESENT_MOIS.orange * nbMois).toFixed(1), rouge: +(SEUILS_RECUES_PRESENT_MOIS.rouge * nbMois).toFixed(1) };
   return { recues, traitees, pctT, presents, parPresent, nbMois, tR, tP,
@@ -90,8 +91,8 @@ function chargeHTML(s, ctx) {
   const c = chargeEquipe(s, ctx);
   const duree = c.nbMois >= 0.95 ? `${fmtNb(c.nbMois, 1)} mois` : `${Math.round(c.nbMois * 30.4)} jours`;
   return `<h3>Charge de l'équipe</h3>
-    ${jauge("Demandes reçues", c.recues, fmtNb(c.recues), c.tR, c.nR, `sur ${duree}`)}
-    ${c.parPresent === null ? "" : jauge("Reçues par technicien présent", c.parPresent, `${fmtNb(c.parPresent, 1)} / pers.`, c.tP, c.nP, `${fmtNb(c.presents, 1)} présent(s) en moyenne`)}
+    ${jauge("Demandes reçues", c.recues, fmtNb(c.recues), c.tR, c.nR, `sur ${duree}${c.presents ? ` · ${fmtNb(c.presents, 1)} technicien(s) présent(s) en moyenne` : ""}`)}
+
     ${c.pctT === null ? "" : jauge("Demandes traitées", c.pctT, `${c.traitees} sur ${c.recues} · ${c.pctT} %`, SEUILS_TRAITEES_PCT, c.nT, "", true)}
     <p class="note">Seuils par technicien présent et par mois, ramenés à la période : vert ≤ ${SEUILS_RECUES_PRESENT_MOIS.vert}, orange ≤ ${SEUILS_RECUES_PRESENT_MOIS.orange}, rouge ≤ ${SEUILS_RECUES_PRESENT_MOIS.rouge}, critique au-delà. Traitées = réalisées ou annulées parmi les reçues de la période. Présence : techniciens réellement présents (congés, arrêts, fériés déduits).</p>`;
 }
@@ -107,8 +108,8 @@ function pointsAttention(s, ctx) {
     if (vd !== null && Math.abs(vd) >= 15) L.push(["info", `Demandes reçues ${vd > 0 ? "en hausse" : "en baisse"} de <b>${Math.abs(vd)} %</b> ${ctx.comp}.`]);
     const crit = s.delaiParUrgence.find((x) => x.urgence === "Critique");
     if (crit && crit.moyen !== null) L.push([crit.moyen > 2 ? "alerte" : "ok", `Délai moyen de traitement des demandes <b>critiques</b> : ${fmtNb(crit.moyen, 1)} jour(s).`]);
-    { const c = chargeEquipe(s, ctx), n = Math.max(c.nR, c.nP ?? 0), [, lib] = NIVEAUX[n];
-      L.push([n >= 2 ? "alerte" : n === 1 ? "info" : "ok", `Charge de l'équipe : <b>${lib.toLowerCase()}</b> — ${c.recues} demande(s) reçue(s)${c.parPresent !== null ? `, soit ${fmtNb(c.parPresent, 1)} par technicien présent` : ""}.`]); }
+    { const c = chargeEquipe(s, ctx), n = c.nR, [, lib] = NIVEAUX[n];
+      L.push([n >= 2 ? "alerte" : n === 1 ? "info" : "ok", `Charge de l'équipe : <b>${lib.toLowerCase()}</b> — ${c.recues} demande(s) reçue(s)${c.presents ? ` avec ${fmtNb(c.presents, 1)} technicien(s) présent(s) en moyenne` : ""}.`]); }
     if (s.parSiteDem[0]) L.push(["info", `Site le plus demandeur : <b>${esc(s.parSiteDem[0][0])}</b> (${s.parSiteDem[0][1]} demandes, ${pct(s.parSiteDem[0][1], s.dem.length)} %).`]);
   }
   if (v("astreinte")) {
