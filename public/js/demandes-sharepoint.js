@@ -184,6 +184,11 @@ export function rapprocherLignes(fichier, demandesApp) {
   // du fichier — sinon le suivi (commentaire, action) se retrouve sous une
   // autre intervention.
   const travaillee = (a) => !!(a.dateMaj || a.actionPour || a.actionFil?.length || a.commentaireTechPar || a.declarePar);
+  // Ligne dont la demande existe DÉJÀ dans l'appli (même N°, même descriptif, ex. site écrit
+  // autrement dans l'Excel) : jamais recréée. Avant, elle passait pour « nouvelle » et la synchro
+  // se suspendait (« N° déjà pris par » la même demande — vu le 03/12 sur SG-1508 à SG-1511).
+  const dejaDansApp = (f) => !!empreinte(f) && (demandesApp || []).some(d => d.numero === f.numero && empreinte(d) && descriptifProche(d.descriptif, f.descriptif));
+  const ajouterNouvelle = (f) => { if (!dejaDansApp(f)) nouvelles.push(f); };
   const dejaPris = new Set();
   // Passe 1 : correspondances exactes (N° + début du descriptif) d'abord,
   // pour qu'une autre ligne au même N° ne « vole » pas la demande.
@@ -203,7 +208,7 @@ export function rapprocherLignes(fichier, demandesApp) {
       // Descriptif différent d'une demande déjà travaillée : c'est une AUTRE
       // demande (N° réutilisé / en double dans le fichier) → on la crée à part.
       if (cibles.length === 1 && travaillee(cibles[0]) && empreinte(cibles[0]) && empreinte(f) && empreinte(cibles[0]) !== empreinte(f)) {
-        if (!(demandesApp || []).some(d => d.numero === f.numero && empreinte(d) === empreinte(f))) nouvelles.push(f);
+        if (!(demandesApp || []).some(d => d.numero === f.numero && empreinte(d) === empreinte(f))) ajouterNouvelle(f);
         continue;
       }
       cibles.forEach(a => dejaPris.add(a.id));
@@ -211,7 +216,7 @@ export function rapprocherLignes(fichier, demandesApp) {
     if (!cibles.length) {
       // N° en double sans correspondance sûre : si une demande de l'appli a le même N° et la même date, on ne crée rien (prudence).
       if (ambigu && (demandesApp || []).some(d => d.numero === f.numero && (d.dateDemande || "") === (f.dateDemande || "") && empreinte(d) === empreinte(f))) continue;
-      nouvelles.push(f); continue;
+      ajouterNouvelle(f); continue;
     }
     for (const a of cibles) {
       const diff = {};
@@ -225,7 +230,7 @@ export function rapprocherLignes(fichier, demandesApp) {
       const autreSite = !a.siteCorrige && sa(f.site || "").replace(/[^a-z0-9]/g, "") && sa(a.site || "").replace(/[^a-z0-9]/g, "") && sa(f.site).replace(/[^a-z0-9]/g, "") !== sa(a.site).replace(/[^a-z0-9]/g, "");
       const videContrePlein = !empreinte(f) && !!empreinte(a);
       if (autreSite || videContrePlein) {
-        if (!(demandesApp || []).some(d => d.id !== a.id && d.numero === f.numero && sa(d.site || "") === sa(f.site || "") && empreinte(d) === empreinte(f))) nouvelles.push(f);
+        if (!(demandesApp || []).some(d => d.id !== a.id && d.numero === f.numero && sa(d.site || "") === sa(f.site || "") && empreinte(d) === empreinte(f))) ajouterNouvelle(f);
         continue;
       }
       const champs = a.dateMaj ? CHAMPS_DEMANDEUR : [...CHAMPS_DEMANDEUR, ...CHAMPS_TRAITEMENT];
@@ -306,7 +311,7 @@ export function descriptifProche(avant, apres) {
 }
 export function signesDecalage(nouvelles, majs, demandesApp) {
   const nums = new Set((demandesApp || []).map(d => d.numero));
-  const conflits = nouvelles.filter(n => nums.has(n.numero));
+  const conflits = nouvelles.filter(n => nums.has(n.numero) && !(demandesApp || []).some(d => d.numero === n.numero && String(d.descriptif || "").trim() && String(n.descriptif || "").trim() && descriptifProche(d.descriptif, n.descriptif)));
   const parId = new Map((demandesApp || []).map(d => [d.id, d]));
   // Un descriptif complété / précisé dans l'Excel (« plaque de cuisson… » →
   // « cuisine : plaque de cuisson… », ou descriptif vide qu'on remplit) n'est
