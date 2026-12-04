@@ -70,6 +70,10 @@ function finPeriode() {
   return f < t ? f : t;
 }
 function debutPeriode() {
+  const d = debutPeriodeBrut();
+  return !d || d < DEBUT_FIABLE ? DEBUT_FIABLE : d;
+}
+function debutPeriodeBrut() {
   const t = new Date(); t.setHours(0, 0, 0, 0);
   if (st.periode === "mois") return moisChoisi();
   if (st.periode === "3m") return new Date(t.getFullYear(), t.getMonth() - 2, 1);
@@ -150,10 +154,15 @@ const dateTraitement = (l) => l.statut === "Réalisé" ? (dateValide(l.dateInter
   : l.statut === "Annulé" ? (dateValide(l.dateStatut) || dateValide(l.dateValidation)) : null;
 const finMois = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 0);
 
+// Données fiables à partir de septembre 2026 (avant : reprise de l'historique, valeurs incertaines — Valentin, 04/12/2026).
+const DEBUT_FIABLE = new Date(2026, 8, 1);
+const CLE_FIABLE = "2026-09";
+
 function fluxMensuel(lignes, nb = 12, fin = new Date()) {
   const mois = [];
   for (let k = nb - 1; k >= 0; k--) {
     const d = new Date(fin.getFullYear(), fin.getMonth() - k, 1), f = finMois(d), cle = cleMois(d);
+    if (cle < CLE_FIABLE) continue;
     const arrivees = lignes.filter(l => l.d && cleMois(l.d) === cle);
     const traitees = lignes.filter(l => l.dt && cleMois(l.dt) === cle);
     const stock = lignes.filter(l => l.d && l.d <= f && !(l.dt && l.dt <= f) && !(l.traite && !l.dt)).length;
@@ -227,11 +236,12 @@ function calculer(toutes) {
   const mois = [];
   for (let k = 11; k >= 0; k--) {
     const d = new Date(auj.getFullYear(), auj.getMonth() - k, 1);
+    if (cleMois(d) < CLE_FIABLE && k > 1) continue;
     const cle = cleMois(d), l = lignes.filter(x => x.d && cleMois(x.d) === cle);
     mois.push({ cle, court: MOIS_COURTS[d.getMonth()], label: `${MOIS_LONGS[d.getMonth()]} ${d.getFullYear()}`, total: l.length,
       real: l.filter(x => x.statut === "Réalisé").length, ann: l.filter(x => x.statut === "Annulé").length, ouv: l.filter(estOuverte).length });
   }
-  const moisCourant = mois[11], moisPrec = mois[10];
+  const moisCourant = mois[mois.length - 1], moisPrec = mois[mois.length - 2];
 
   const compte = (arr, cle) => { const o = {}; arr.forEach(l => { const k = l[cle] || "Non renseigné"; o[k] = (o[k] || 0) + 1; }); return Object.entries(o).sort((a, b) => b[1] - a[1]); };
 
@@ -357,7 +367,7 @@ function chargeEquipeHTML(C, toutes) {
       const demIv = toutes.map(l => ({ ...l, _dateInterv: l.statut === "Réalisé" ? iso(dateTraitement(l) || new Date(0)) : null }));
       const e = effectifEtClotures(effData, { mois: moisP, aujourdhui: iso(fin) }, demIv);
       presents = e?.moyenPeriode || null; techs = e?.techs || [];
-      const e12 = effectifEtClotures(effData, { mois: douzeMois(new Date()), aujourdhui: iso(new Date()) }, demIv);
+      const e12 = effectifEtClotures(effData, { mois: douzeMois(new Date()).filter(m => m.cle >= CLE_FIABLE), aujourdhui: iso(new Date()) }, demIv);
       // Présence MOYENNE réelle sur 12 mois (congés, arrêts compris) : c'est l'effectif sur lequel on peut compter.
       const moy = (e12?.mois || []).map(m => m.moyen).filter(x => x > 0);
       habituels = moy.length ? Math.round((moy.reduce((a, b) => a + b, 0) / moy.length) * 10) / 10 : null;
@@ -426,7 +436,7 @@ export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, o
           <p>Période : <b>${libDates}</b>${st.association ? ` · association <b>${esc(st.association)}</b>` : ""}. ${source === "fichier" ? `Calculé sur le fichier Excel extrait le ${esc(extrait || "—")}.` : `Données en direct (${fmt(toutes.length)} demandes)${doublons ? `, ${fmt(doublons)} doublon${doublons > 1 ? "s" : ""} non compté${doublons > 1 ? "s" : ""}` : ""}.`}</p></div>
         <div class="dst-filtres">
           <div class="dst-seg">${[["mois", "Mois"], ["3m", "3 mois"], ["12m", "12 mois"], ["scolaire", "Année scol."], ["tout", "Tout"]].map(([k, l]) => `<button data-dst-per="${k}" class="${st.periode === k ? "on" : ""}">${l}</button>`).join("")}</div>
-          ${st.periode === "mois" ? `<div class="dst-seg dst-mois-nav"><button data-dst-mc="-1" title="Mois précédent">◀</button><button class="on" disabled>${MOIS_LONGS[moisChoisi().getMonth()]} ${moisChoisi().getFullYear()}</button><button data-dst-mc="1" title="Mois suivant" ${moisEnCours ? "disabled" : ""}>▶</button></div>` : ""}
+          ${st.periode === "mois" ? `<div class="dst-seg dst-mois-nav"><button data-dst-mc="-1" title="Mois précédent" ${cleMois(moisChoisi()) <= CLE_FIABLE ? "disabled" : ""}>◀</button><button class="on" disabled>${MOIS_LONGS[moisChoisi().getMonth()]} ${moisChoisi().getFullYear()}</button><button data-dst-mc="1" title="Mois suivant" ${moisEnCours ? "disabled" : ""}>▶</button></div>` : ""}
           <div class="dst-seg dst-seg-a">${[["", "Toutes"], ...ASSOS.map(a => [a, a])].map(([k, l]) => `<button data-dst-asso="${esc(k)}" class="${st.association === k ? "on" : ""}">${esc(l)}</button>`).join("")}</div>
           <button class="dst-imprimer" data-dst-imprimer>🖨 Imprimer / PDF</button>
         </div>
@@ -447,7 +457,7 @@ export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, o
 
     ${chargeEquipeHTML(C, toutes)}
 
-    ${(() => { const [m0, m1, m2, m3] = D0.comparatif, prev = [m1, m2, m3];
+    ${(() => { const [m0, m1, m2, m3] = D0.comparatif, prev = [m1, m2, m3].filter(m => `${m.annee}-${String(MOIS_LONGS.indexOf(m.label) + 1).padStart(2, "0")}` >= CLE_FIABLE);
       const moy = (f) => { const v = prev.map(f).filter(x => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
       const lignesC = [
         ["Demandes reçues", (m) => m.recues, 0, ""],
@@ -464,7 +474,7 @@ export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, o
       return `
     <section class="dst-carte">
       <div class="dst-carte-tete"><div><h3>📊 ${m0.enCours ? "Ce mois-ci" : esc(m0.label + " " + m0.annee)} comparé aux mois précédents</h3><p>${m0.enCours ? `${esc(m0.label)} au ${new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}` : `${esc(m0.label)} ${m0.annee} complet`} · ${st.association ? esc(st.association) : "toutes associations"} · vert = amélioration, rouge = dégradation</p></div></div>
-      <table class="dst-tab dst-tab-l dst-comp"><thead><tr><th>Indicateur</th><th>${esc(m0.label)}${m0.enCours ? "<small>en cours</small>" : ""}</th><th>${esc(m1.label)}</th><th>Moyenne<small>${esc(m3.label.slice(0, 4))}. → ${esc(m1.label.slice(0, 4))}.</small></th><th>vs ${esc(m1.label.toLowerCase())}</th><th>vs moyenne 3 mois</th></tr></thead><tbody>
+      <table class="dst-tab dst-tab-l dst-comp"><thead><tr><th>Indicateur</th><th>${esc(m0.label)}${m0.enCours ? "<small>en cours</small>" : ""}</th><th>${esc(m1.label)}</th><th>Moyenne<small>${prev.length ? `${esc(prev[prev.length - 1].label.slice(0, 4))}. → ${esc(prev[0].label.slice(0, 4))}.` : "—"}</small></th><th>vs ${esc(m1.label.toLowerCase())}</th><th>vs moyenne ${prev.length} mois</th></tr></thead><tbody>
         ${lignesC.map(([n, f, sens, u]) => { const a = f(m0), b = f(m1), c = moy(f); return `<tr><td><b>${n}</b></td><td class="dst-c0">${cel(a, u)}</td><td>${cel(b, u)}</td><td>${cel(c, u)}</td><td>${tend(a, b, sens, u)}</td><td>${tend(a, c, sens, u)}</td></tr>`; }).join("")}
       </tbody></table>
       ${m0.enCours ? "" : "<!--"}<p class="dst-note" style="margin-top:10px">Le mois en cours n'est pas terminé : les volumes (reçues, traitées) sont naturellement plus bas qu'un mois complet. Les délais et pourcentages sont, eux, directement comparables.</p>${m0.enCours ? "" : "-->"}
@@ -477,7 +487,7 @@ export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, o
     </div>` : ""}
 
     <section class="dst-carte">
-      <div class="dst-carte-tete"><div><h3>Activité mensuelle</h3><p>12 derniers mois · une demande est « traitée » le mois de son intervention (ou de son annulation) · clique un mois pour le détail</p></div>
+      <div class="dst-carte-tete"><div><h3>Activité mensuelle</h3><p>Depuis septembre 2026 (données fiables) · une demande est « traitée » le mois de son intervention (ou de son annulation) · clique un mois pour le détail</p></div>
         <ul class="dst-leg dst-leg-h"><li><i style="background:var(--dst-s1)"></i><span>Reçues</span></li><li><i style="background:var(--dst-s3)"></i><span>Traitées</span></li></ul></div>
       ${histoFlux(s.flux, st.moisSel)}
     </section>
@@ -562,7 +572,7 @@ export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, o
     ${(() => { if (!effData || !effData.absences) return `<section class="dst-carte"><p class="dst-note">⏳ Chargement de l'analyse « interventions clôturées / techniciens présents »…</p></section>`;
       const auj = new Date(), iso = (d) => d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : null;
       const dem = toutes.filter(l => !st.association || l.association === st.association).map(l => ({ ...l, _dateInterv: l.statut === "Réalisé" ? iso(dateTraitement(l)) : null }));
-      const deb = debutPeriode(), moisP = douzeMois(auj).filter(m => !deb || m.cle >= cleMois(deb));
+      const deb = debutPeriode(), moisP = douzeMois(auj).filter(m => m.cle >= CLE_FIABLE && (!deb || m.cle >= cleMois(deb)));
       const e = effectifEtClotures(effData, { mois: moisP, aujourdhui: iso(auj) }, dem);
       return e ? `<section class="dst-carte">${effectifHTML(e)}</section>` : `<section class="dst-carte"><p class="dst-note">Analyse par technicien indisponible : aucun technicien (N2) dans la liste de l'astreinte.</p></section>`; })()}
 
@@ -575,7 +585,7 @@ export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, o
   chargerEffectif(() => { if (document.contains(container) && container.querySelector("#dst-rapport")) rerender(); });
   brancherEffectif(container, (liste, alias, arr, eur) => { if (effData) { if (eur) effData.eurecia = eur; if (arr) effData.arrivees = { ...(effData.arrivees || {}), ...arr }; if (liste) effData.techniciensChoisis = liste; if (alias) effData.aliasTechniciens = { ...(effData.aliasTechniciens || {}), ...alias }; } rerender(); });
   container.querySelectorAll("[data-dst-per]").forEach(b => b.addEventListener("click", () => { st.periode = b.dataset.dstPer; rerender(); }));
-  container.querySelectorAll("[data-dst-mc]").forEach(b => b.addEventListener("click", () => { const d = moisChoisi(), n = new Date(d.getFullYear(), d.getMonth() + Number(b.dataset.dstMc), 1); if (n > new Date()) return; st.moisChoisi = cleMois(n); rerender(); }));
+  container.querySelectorAll("[data-dst-mc]").forEach(b => b.addEventListener("click", () => { const d = moisChoisi(), n = new Date(d.getFullYear(), d.getMonth() + Number(b.dataset.dstMc), 1); if (n > new Date() || cleMois(n) < CLE_FIABLE) return; st.moisChoisi = cleMois(n); rerender(); }));
   container.querySelectorAll("[data-dst-asso]").forEach(b => b.addEventListener("click", () => { st.association = b.dataset.dstAsso; rerender(); }));
   container.querySelectorAll("[data-dst-mois]").forEach(g => g.addEventListener("click", () => { st.moisSel = g.dataset.dstMois; rerender(); }));
   container.querySelectorAll("[data-dst-nav]").forEach(b => b.addEventListener("click", () => { const i = s.flux.findIndex(m => m.cle === st.moisSel) + Number(b.dataset.dstNav); if (s.flux[i]) { st.moisSel = s.flux[i].cle; rerender(); } }));
