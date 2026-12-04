@@ -270,6 +270,10 @@ function calculer(toutes) {
 
   // Flux sur 12 mois + détail du mois choisi
   const flux = fluxMensuel(lignes, 12);
+  // Le zoom suit le mois choisi en haut (période « Mois » ou fin de « De … à … ») dès qu'il change.
+  const cleRef = st.periode === "mois" ? cleMois(moisChoisi()) : st.periode === "plage" ? cleMois(plage().a) : null;
+  if (cleRef && cleRef !== st._moisSync) { st.moisSel = cleRef; st._moisSync = cleRef; }
+  if (!cleRef) st._moisSync = null;
   if (!st.moisSel || !flux.some(m => m.cle === st.moisSel)) st.moisSel = flux[flux.length - 1].cle;
   const ms = flux.find(m => m.cle === st.moisSel), iMs = flux.indexOf(ms), msPrec = flux[iMs - 1] || null;
   const arrM = lignes.filter(l => l.d && cleMois(l.d) === ms.cle), traitM = lignes.filter(l => l.dt && cleMois(l.dt) === ms.cle && l.traite);
@@ -406,6 +410,80 @@ function chargeEquipeHTML(C, toutes) {
   </section>`;
 }
 
+// ---------- PDF direct (sans passer par l'impression ni Adobe) ----------
+// html2canvas ne connaît pas les couleurs modernes (oklab, oklch, color-mix…) : il plante et aucun PDF
+// ne sort. On remplace chaque couleur calculée par son équivalent rgba avant la capture.
+function versRgba(couleur) {
+  const c = document.createElement("canvas"); c.width = c.height = 1;
+  const g = c.getContext("2d", { willReadFrequently: true }); g.clearRect(0, 0, 1, 1); g.fillStyle = "#000"; g.fillStyle = couleur; g.fillRect(0, 0, 1, 1);
+  const [r, v, b, a] = g.getImageData(0, 0, 1, 1).data; return `rgba(${r}, ${v}, ${b}, ${Math.round((a / 255) * 1000) / 1000})`;
+}
+const RE_COUL_MODERNE = /(oklab|oklch|lab|lch|color)\([^()]*\)/g;
+function couleursCompatiblesPdf(racine) {
+  const props = ["color", "background-color", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "outline-color", "text-decoration-color", "fill", "stroke", "stop-color", "background-image", "box-shadow", "caret-color", "column-rule-color"];
+  [racine, ...racine.querySelectorAll("*")].forEach(el => {
+    const cs = getComputedStyle(el);
+    // SVG : les couleurs écrites en var(--…) dans les attributs ne sont pas résolues quand html2canvas
+    // redessine le SVG en image (barres noires, anneaux absents) → on fige la couleur calculée.
+    // SVG à taille relative (width="100%") : html2canvas le redessine tronqué → taille réelle en pixels.
+    if (el.tagName === "svg") { const r = el.getBoundingClientRect(); if (r.width && r.height) { el.setAttribute("width", Math.round(r.width)); el.setAttribute("height", Math.round(r.height)); el.style.width = `${Math.round(r.width)}px`; el.style.height = `${Math.round(r.height)}px`; } }
+    if (el instanceof SVGElement && el.tagName !== "svg") {
+      ["fill", "stroke"].forEach(pr => {
+        const brut = el.getAttribute(pr) || "", v = cs.getPropertyValue(pr);
+        if (!v || /^url\(/.test(v)) return;
+        if (brut.includes("var(") || brut.includes("color-mix") || /(oklab|oklch|lab\(|lch\(|color\()/.test(v)) el.setAttribute(pr, v === "none" ? "none" : versRgba(v));
+      });
+    }
+    props.forEach(pr => { const v = cs.getPropertyValue(pr); if (v && /(oklab|oklch|lab\(|lch\(|color\(|color-mix)/.test(v)) el.style.setProperty(pr, v.replace(RE_COUL_MODERNE, (m) => versRgba(m)), "important"); });
+  });
+}
+// Copie du rapport mise en page à largeur fixe (A4), sans les boutons ni les filtres, puis html2pdf.
+async function telechargerPdfRapport(container, bouton, libPeriode) {
+  const src = container.querySelector("#dst-rapport"); if (!src) return;
+  const txt = bouton.textContent; bouton.disabled = true; bouton.textContent = "⏳ Création du PDF…";
+  const LARGEUR = 1000;
+  const hote = document.createElement("div"); hote.id = "dst-pdf-hote";
+  // Rendu hors écran mais « peint » par le navigateur (cf. notes techniques : pas de left:-9999px) ;
+  // l'opacité est remise à 1 dans la copie que fait html2canvas (sinon tout sort délavé).
+  hote.style.cssText = `position:fixed;left:0;top:0;width:${LARGEUR}px;opacity:0.01;pointer-events:none;z-index:-1;background:#fff`;
+  const copie = src.cloneNode(true);
+  copie.removeAttribute("id"); copie.classList.add("dst-pdf");
+  copie.querySelectorAll(".demandes-vue-toggle,.dst-filtres,.dst-alertes,[data-dst-nav],.dst-boutons,.dst-imprimer,.eff-eur").forEach(n => n.remove());
+  copie.querySelectorAll(".dst-print-only").forEach(n => { n.style.display = "block"; });
+  // Texte en dégradé (background-clip:text) non géré par html2canvas : couleur pleine dans le PDF.
+  copie.querySelectorAll(".dst-hero h2 em").forEach(n => n.setAttribute("style", "background:none;-webkit-text-fill-color:#f7a55c;color:#f7a55c"));
+  copie.querySelectorAll(".dst-carte,.dst-hero").forEach(n => { n.style.boxShadow = "none"; });
+  hote.appendChild(copie); document.body.appendChild(hote);
+  try {
+    const html2pdf = await window.chargerLib?.("html2pdf"); if (!html2pdf) throw new Error("Librairie PDF non chargée");
+    await new Promise(r => setTimeout(r, 150));
+    couleursCompatiblesPdf(copie);
+    const optCanvas = { scale: 2, useCORS: true, backgroundColor: "#ffffff", windowWidth: LARGEUR, scrollX: 0, scrollY: 0,
+      onclone: (doc) => { const h = doc.getElementById("dst-pdf-hote"); if (h) h.style.opacity = "1"; } };
+    // Un bloc = un enfant direct du rapport (en-tête, synthèse, chaque carte ou rangée de cartes) : jamais coupé.
+    const blocs = [...copie.children].filter(el => el.offsetHeight > 0);
+    const pdf = await html2pdf().set({ jsPDF: { unit: "mm", format: "a4", orientation: "portrait" } }).from("<div></div>", "string").toPdf().get("pdf");
+    const PW = 210, PH = 297, M = 9, LU = PW - 2 * M, HU = PH - 2 * M - 6, ECART = 4;
+    let y = M, page = 1;
+    // Largeur figée sur chaque bloc : sinon, recopié seul par html2pdf, il s'étire et sort coupé.
+    blocs.forEach(bl => { bl.style.width = `${bl.offsetWidth}px`; bl.style.boxSizing = "border-box"; bl.style.margin = "0"; });
+    for (const bloc of blocs) {
+      // Format de capture à la largeur du rapport (sinon html2pdf l'enferme dans une largeur A4 et coupe les bords).
+      const canvas = await html2pdf().set({ margin: 0, html2canvas: { ...optCanvas, width: bloc.offsetWidth, x: 0 }, jsPDF: { unit: "px", format: [LARGEUR * 2, 1400] } }).from(bloc).toCanvas().get("canvas");
+      let w = LU, h = (canvas.height / canvas.width) * LU;
+      if (h > HU) { w = LU * (HU / h); h = HU; } // bloc plus haut qu'une page : réduit pour tenir entier
+      if (y + h > M + HU && y > M) { pdf.addPage(); page++; y = M; }
+      pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", M + (LU - w) / 2, y, w, h);
+      y += h + ECART;
+    }
+    const n = pdf.internal.getNumberOfPages();
+    for (let i = 1; i <= n; i++) { pdf.setPage(i); pdf.setFontSize(8); pdf.setTextColor(120); pdf.text(`Rapport d'activité maintenance — Groupe Établières · page ${i} / ${n}`, PW / 2, PH - 5, { align: "center" }); }
+    const nom = `Rapport activite maintenance - ${libPeriode.replace(/[^\p{L}\p{N} -]/gu, "").trim()} - ${new Date().toLocaleDateString("fr-FR").replace(/\//g, "-")}.pdf`;
+    pdf.save(nom);
+  } catch (err) { console.error(err); window.toast?.("❌ PDF impossible : " + (err?.message || err)); }
+  finally { hote.remove(); bouton.disabled = false; bouton.textContent = txt; }
+}
+
 // ---------- rendu ----------
 export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, ouvrirTableau, source = "direct", extrait = "", doublons = 0 }) {
   if (!toutes) { container.innerHTML = `<div class="stack">${toggleHTML}<div class="hint">Chargement des demandes…</div></div>`; onToggle(); return; }
@@ -456,9 +534,9 @@ export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, o
           <div class="dst-seg">${[["mois", "Mois"], ["plage", "De … à …"], ["3m", "3 mois"], ["12m", "12 mois"], ["scolaire", "Année scol."], ["tout", "Tout"]].map(([k, l]) => `<button data-dst-per="${k}" class="${st.periode === k ? "on" : ""}">${l}</button>`).join("")}</div>
           ${st.periode === "plage" ? (() => { plage(); const opts = (sel) => moisDisponibles().map(m => `<option value="${m.cle}" ${m.cle === sel ? "selected" : ""}>${m.lib}</option>`).join("");
             return `<div class="dst-plage"><label>Du <select data-dst-plage="de">${opts(st.plageDe)}</select></label><label>au <select data-dst-plage="a">${opts(st.plageA)}</select></label></div>`; })() : ""}
-          ${st.periode === "mois" ? `<div class="dst-seg dst-mois-nav"><button data-dst-mc="-1" title="Mois précédent" ${cleMois(moisChoisi()) <= CLE_FIABLE ? "disabled" : ""}>◀</button><button class="on" disabled>${MOIS_LONGS[moisChoisi().getMonth()]} ${moisChoisi().getFullYear()}</button><button data-dst-mc="1" title="Mois suivant" ${moisEnCours ? "disabled" : ""}>▶</button></div>` : ""}
+          ${st.periode === "mois" ? `<div class="dst-mc"><button data-dst-mc="-1" title="Mois précédent" ${cleMois(moisChoisi()) <= CLE_FIABLE ? "disabled" : ""}>‹</button><b>${MOIS_LONGS[moisChoisi().getMonth()]} ${moisChoisi().getFullYear()}</b><button data-dst-mc="1" title="Mois suivant" ${moisEnCours ? "disabled" : ""}>›</button></div>` : ""}
           <div class="dst-seg dst-seg-a">${[["", "Toutes"], ...ASSOS.map(a => [a, a])].map(([k, l]) => `<button data-dst-asso="${esc(k)}" class="${st.association === k ? "on" : ""}">${esc(l)}</button>`).join("")}</div>
-          <button class="dst-imprimer" data-dst-imprimer>🖨 Imprimer / PDF</button>
+          <div class="dst-boutons"><button class="dst-imprimer dst-pdf-btn" data-dst-pdf>📄 Télécharger le PDF</button><button class="dst-imprimer" data-dst-imprimer>🖨 Imprimer</button></div>
         </div>
       </div>
       <div class="dst-kpis">
@@ -514,7 +592,7 @@ export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, o
 
     <div class="dst-grille">
       <section class="dst-carte"><div class="dst-carte-tete"><div><h3>Réactivité selon l'urgence</h3><p>Demandes réalisées ${libPeriode} · délai entre la demande et l'intervention</p></div></div>
-        ${D0.reactivite.length ? `<table class="dst-tab"><thead><tr><th>Urgence</th><th>Réalisées</th><th>Délai médian</th><th>≤ 48 h</th><th>≤ 7 j</th><th>En attente</th></tr></thead><tbody>
+        ${D0.reactivite.length ? `<table class="dst-tab"><thead><tr><th>Urgence</th><th>Réalisées</th><th>Délai médian</th><th>≤&nbsp;48&nbsp;h</th><th>≤&nbsp;7&nbsp;j</th><th>En attente</th></tr></thead><tbody>
           ${D0.reactivite.map(r => `<tr><td><i class="dst-pt" style="background:${r.n === "Critique" ? "var(--dst-crit)" : r.n === "Urgent" ? "var(--dst-s2)" : r.n === "Normal" ? "var(--dst-s1)" : "var(--dst-autre)"}"></i>${esc(r.n)}</td><td>${fmt(r.nb)}</td><td><b>${r.med != null ? `${r.med} j` : "—"}</b></td><td>${r.nb ? `${pct(r.j2, r.nb)} %` : "—"}</td><td>${r.nb ? `${pct(r.j7, r.nb)} %` : "—"}</td><td class="${r.att ? "dst-att" : "dst-muet"}">${fmt(r.att)}${r.attVieilles ? ` <small class="mauvais">(${r.attVieilles} &gt; 30 j)</small>` : ""}</td></tr>`).join("")}
         </tbody></table>` : `<div class="dst-vide">Aucune demande réalisée datée sur la période</div>`}</section>
       <section class="dst-carte"><div class="dst-carte-tete"><div><h3>Qui réalise les interventions</h3><p>${fmt(D0.nbReal)} demandes réalisées ${libPeriode}</p></div></div>
@@ -611,6 +689,7 @@ export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, o
   container.querySelectorAll("[data-dst-mois]").forEach(g => g.addEventListener("click", () => { st.moisSel = g.dataset.dstMois; rerender(); }));
   container.querySelectorAll("[data-dst-nav]").forEach(b => b.addEventListener("click", () => { const i = s.flux.findIndex(m => m.cle === st.moisSel) + Number(b.dataset.dstNav); if (s.flux[i]) { st.moisSel = s.flux[i].cle; rerender(); } }));
   container.querySelectorAll("[data-dst-site]").forEach(b => b.addEventListener("click", () => ouvrirTableau({ site: b.dataset.dstSite, association: st.association })));
+  container.querySelector("[data-dst-pdf]")?.addEventListener("click", (e) => telechargerPdfRapport(container, e.currentTarget, libPeriode));
   container.querySelector("[data-dst-imprimer]")?.addEventListener("click", () => {
     const r = container.querySelector("#dst-rapport"); if (!r) return;
     r.classList.add("print-fiche", "dst-impression");
