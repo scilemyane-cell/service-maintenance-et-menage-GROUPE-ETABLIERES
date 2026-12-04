@@ -277,7 +277,9 @@ function calculer(toutes) {
     // Mois choisi : comparé au mois précédent (même nombre de jours s'il est en cours) ; sinon période de même durée juste avant.
     const duree = finP - debut;
     const pa = st.periode === "mois" ? new Date(debut.getFullYear(), debut.getMonth() - 1, 1) : new Date(debut.getTime() - duree - 86400000);
-    const pb = st.periode === "mois" ? new Date(Math.min(new Date(debut.getFullYear(), debut.getMonth(), 0).getTime(), pa.getTime() + duree)) : new Date(debut.getTime() - 86400000);
+    // Mois terminé → tout le mois précédent ; mois en cours → le mois précédent jusqu'au même jour.
+    const moisFini = finP.getDate() === new Date(finP.getFullYear(), finP.getMonth() + 1, 0).getDate();
+    const pb = st.periode === "mois" ? (moisFini ? new Date(debut.getFullYear(), debut.getMonth(), 0) : new Date(Math.min(new Date(debut.getFullYear(), debut.getMonth(), 0).getTime(), pa.getTime() + duree))) : new Date(debut.getTime() - 86400000);
     prec = fenetre(pa, pb);
     libPrec = `${pa.toLocaleDateString("fr-FR", { day: "numeric", month: "short" })} – ${pb.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })}`;
   }
@@ -431,7 +433,7 @@ export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, o
     </section>
 
     <section class="dst-carte dst-synthese">
-      <div class="dst-carte-tete"><div><h3>📝 Synthèse</h3><p>${P ? `Comparaison avec la période précédente de même durée (${esc(D0.libPrec)})` : "Depuis le début du suivi"}</p></div></div>
+      <div class="dst-carte-tete"><div><h3>📝 Synthèse</h3><p>${P ? `Comparaison avec ${st.periode === "mois" ? "le mois précédent" : "la période précédente de même durée"} (${esc(D0.libPrec)})` : "Depuis le début du suivi"}</p></div></div>
       <ul>${phrases.map(p => `<li>${p}</li>`).join("")}</ul>
     </section>
 
