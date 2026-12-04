@@ -312,7 +312,9 @@ function calculer(toutes) {
 // ---------- Charge de l'équipe : demandes reçues / traitées, seuils fixés par Valentin (déc. 2026) ----------
 // Par MOIS, ramenés à la durée de la période (le mois en cours au prorata des jours écoulés).
 const SEUILS_RECUES = { vert: 180, orange: 220, rouge: 300 };     // au-delà de 300 : critique
-const SEUILS_PAR_PRESENT = { vert: 30, orange: 37, rouge: 50 };   // par technicien présent
+// Par technicien présent : mêmes seuils divisés par la présence HABITUELLE de l'équipe (meilleur mois des
+// 12 derniers). Équipe au complet → les deux jauges disent la même chose ; avec des absents, la charge
+// par personne monte.
 const SEUILS_TRAITEES = { vert: 90, orange: 70, rouge: 50 };      // traitées / reçues, en %
 const COUL_NIV = ["#1b9a4b", "#e08a00", "#c8102e", "#6b0f1f"];
 function jaugeDst(titre, valeur, txt, t, inverse = false, sous = "") {
@@ -339,14 +341,16 @@ function chargeEquipeHTML(C, toutes) {
   const k = (t) => ({ vert: Math.round(t.vert * nbMois), orange: Math.round(t.orange * nbMois), rouge: Math.round(t.rouge * nbMois) });
   const k1 = (t) => ({ vert: +(t.vert * nbMois).toFixed(1), orange: +(t.orange * nbMois).toFixed(1), rouge: +(t.rouge * nbMois).toFixed(1) });
   // Techniciens présents en moyenne sur la période (congés, arrêts, fériés déduits).
-  let presents = null;
+  let presents = null, habituels = null, techs = [];
   if (effData && effData.absences) {
     try {
       const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       const moisP = douzeMois(new Date()).filter(m => m.cle >= cleMois(premier) && m.cle <= cleMois(fin));
-      const e = effectifEtClotures(effData, { mois: moisP, aujourdhui: iso(fin) }, []);
-      presents = e?.moyenPeriode || null;
-      if (!presents) { const e2 = effectifEtClotures(effData, { mois: moisP, aujourdhui: iso(fin) }, toutes.map(l => ({ ...l, _dateInterv: l.statut === "Réalisé" ? iso(dateTraitement(l) || new Date(0)) : null }))); presents = e2?.moyenPeriode || null; }
+      const demIv = toutes.map(l => ({ ...l, _dateInterv: l.statut === "Réalisé" ? iso(dateTraitement(l) || new Date(0)) : null }));
+      const e = effectifEtClotures(effData, { mois: moisP, aujourdhui: iso(fin) }, demIv);
+      presents = e?.moyenPeriode || null; techs = e?.techs || [];
+      const e12 = effectifEtClotures(effData, { mois: douzeMois(new Date()), aujourdhui: iso(new Date()) }, demIv);
+      habituels = e12 ? Math.max(0, ...e12.mois.map(m => m.moyen)) || null : null;
     } catch (err) { console.warn("Présence des techniciens indisponible :", err); }
   }
   const duree = nbMois >= 0.95 ? `${nbMois.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} mois` : `${Math.round(nbMois * 30.4)} jours`;
@@ -355,9 +359,12 @@ function chargeEquipeHTML(C, toutes) {
     <div class="dst-carte-tete"><div><h3>🚦 Charge de l'équipe</h3><p>Demandes reçues et traitées sur la période (${duree}) · seuils par mois ramenés à la période</p></div></div>
     <div class="dst-jg-grille">
       ${jaugeDst("Demandes reçues", C.recues, C.recues.toLocaleString("fr-FR"), k(SEUILS_RECUES))}
-      ${presents ? jaugeDst("Reçues par technicien présent", C.recues / presents, `${(C.recues / presents).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} / pers.`, k1(SEUILS_PAR_PRESENT), false, `${presents.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} présent(s) en moyenne`) : `<p class="dst-note">${effData ? "Présence des techniciens indisponible sur cette période." : "⏳ Chargement de la présence des techniciens…"}</p>`}
+      ${presents && habituels ? jaugeDst("Reçues par technicien présent", C.recues / presents, `${(C.recues / presents).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} / pers.`,
+          k1({ vert: SEUILS_RECUES.vert / habituels, orange: SEUILS_RECUES.orange / habituels, rouge: SEUILS_RECUES.rouge / habituels }), false,
+          `${presents.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} présent(s) en moyenne sur ${techs.length} (habituellement ${habituels.toLocaleString("fr-FR", { maximumFractionDigits: 1 })})`) : `<p class="dst-note">${effData ? "Présence des techniciens indisponible sur cette période." : "⏳ Chargement de la présence des techniciens…"}</p>`}
       ${pctT === null ? "" : jaugeDst("Demandes traitées", pctT, `${C.traitees} pour ${C.recues} reçues · ${pctT} %`, SEUILS_TRAITEES, true)}
     </div>
+    ${techs.length ? `<p class="dst-note">Équipe comptée : ${techs.map(esc).join(", ")} (modifiable dans « Techniciens comptés » plus bas).</p>` : ""}
     <p class="dst-note">Traitées = réalisées ou annulées pendant la période, rapportées aux demandes reçues (au-dessus de 100 % : le stock en attente diminue).</p>
   </section>`;
 }
