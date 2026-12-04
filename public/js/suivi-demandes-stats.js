@@ -29,7 +29,7 @@ const JOURS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 const ORDRE_URG = ["Critique", "Urgent", "Normal", "À planifier", "Non renseignée"];
 const ASSOS = ["Agropolis", "École", "Armonia"]; // ordre fixe = couleur fixe par association
 
-const st = { periode: "12m", association: "", moisSel: null };
+const st = { periode: "12m", association: "", moisSel: null, moisChoisi: null }; // moisChoisi : "AAAA-MM" pour la période « Mois »
 
 const dateValide = (v) => {
   // Accepte "AAAA-MM-JJ", "JJ/MM/AAAA", un horodatage Firestore, un nombre ou une Date.
@@ -56,9 +56,22 @@ const estOuverte = (l) => l.statut !== "Réalisé" && l.statut !== "Annulé";
 const sa2 = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 const mediane = (arr) => { if (!arr.length) return null; const s = [...arr].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
 
+// Mois choisi pour la période « Mois » (par défaut : le mois en cours).
+function moisChoisi() {
+  const t = new Date();
+  if (!st.moisChoisi) st.moisChoisi = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}`;
+  const [y, m] = st.moisChoisi.split("-").map(Number); return new Date(y, m - 1, 1);
+}
+// Fin de période : aujourd'hui, ou la fin du mois choisi s'il est terminé.
+function finPeriode() {
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  if (st.periode !== "mois") return t;
+  const d = moisChoisi(), f = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+  return f < t ? f : t;
+}
 function debutPeriode() {
   const t = new Date(); t.setHours(0, 0, 0, 0);
-  if (st.periode === "mois") return new Date(t.getFullYear(), t.getMonth(), 1);
+  if (st.periode === "mois") return moisChoisi();
   if (st.periode === "3m") return new Date(t.getFullYear(), t.getMonth() - 2, 1);
   if (st.periode === "12m") return new Date(t.getFullYear(), t.getMonth() - 11, 1);
   if (st.periode === "scolaire") return new Date(t.getMonth() >= 8 ? t.getFullYear() : t.getFullYear() - 1, 8, 1);
@@ -195,11 +208,11 @@ function courbeStock(mois, sel) {
 
 // ---------- calculs ----------
 function calculer(toutes) {
-  const debut = debutPeriode();
+  const debut = debutPeriode(), finP = finPeriode();
   const auj = new Date(); auj.setHours(0, 0, 0, 0);
   const avecAssoc = toutes.filter(l => !st.association || l.association === st.association);
   const lignes = avecAssoc.map(l => { const d = dateValide(l.date), traite = l.statut === "Réalisé" || l.statut === "Annulé"; let dt = dateTraitement(l); if (traite && !dt) dt = d; return { ...l, d, dt, traite, di: dateValide(l.dateIntervention) || (l.statut === "Réalisé" ? dateValide(l.dateStatut) : null) }; });
-  const periode = lignes.filter(l => !debut || (l.d && l.d >= debut));
+  const periode = lignes.filter(l => !debut || (l.d && l.d >= debut && l.d <= finP));
   const total = periode.length;
   const real = periode.filter(l => l.statut === "Réalisé").length;
   const ann = periode.filter(l => l.statut === "Annulé").length;
@@ -258,10 +271,13 @@ function calculer(toutes) {
   // Comparatif mensuel : ce mois (à date), mois dernier, moyenne des 3 mois précédents
   const moisK = (k) => { const d0 = new Date(auj.getFullYear(), auj.getMonth() - k, 1); return { ...fenetre(d0, k ? finMois(d0) : auj), label: MOIS_LONGS[d0.getMonth()] }; };
   const comparatif = [0, 1, 2, 3].map(moisK);
-  const cur = fenetre(debut, auj);
+  const cur = fenetre(debut, finP);
   let prec = null, libPrec = "";
   if (debut) {
-    const duree = auj - debut, pa = new Date(debut.getTime() - duree - 86400000), pb = new Date(debut.getTime() - 86400000);
+    // Mois choisi : comparé au mois précédent (même nombre de jours s'il est en cours) ; sinon période de même durée juste avant.
+    const duree = finP - debut;
+    const pa = st.periode === "mois" ? new Date(debut.getFullYear(), debut.getMonth() - 1, 1) : new Date(debut.getTime() - duree - 86400000);
+    const pb = st.periode === "mois" ? new Date(Math.min(new Date(debut.getFullYear(), debut.getMonth(), 0).getTime(), pa.getTime() + duree)) : new Date(debut.getTime() - 86400000);
     prec = fenetre(pa, pb);
     libPrec = `${pa.toLocaleDateString("fr-FR", { day: "numeric", month: "short" })} – ${pb.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })}`;
   }
@@ -270,7 +286,7 @@ function calculer(toutes) {
   const stock3m = lignes.filter(l => l.d && l.d <= il3m && !(l.dt && l.dt <= il3m) && !(l.traite && !l.dt)).length;
   // Réactivité par niveau d'urgence (demandes traitées sur la période)
   const reactivite = ORDRE_URG.map(u => {
-    const tr = lignes.filter(l => l.statut === "Réalisé" && l.dt && (!debut || l.dt >= debut) && l.d && l.dt >= l.d && (l.urgence || "Non renseignée") === u).map(l => jours(l.d, l.dt));
+    const tr = lignes.filter(l => l.statut === "Réalisé" && l.dt && (!debut || l.dt >= debut) && l.dt <= finP && l.d && l.dt >= l.d && (l.urgence || "Non renseignée") === u).map(l => jours(l.d, l.dt));
     const att = ouvertes.filter(l => (l.urgence || "Non renseignée") === u);
     return { n: u, nb: tr.length, med: mediane(tr), j2: tr.filter(x => x <= 2).length, j7: tr.filter(x => x <= 7).length, att: att.length, attVieilles: att.filter(l => l.d && jours(l.d, auj) > 30).length };
   }).filter(r => r.nb || r.att);
@@ -293,11 +309,66 @@ function calculer(toutes) {
     sites: Object.values(sites).sort((a, b) => b.v - a.v), urg, tranches, jourSem, sansDate: avecAssoc.filter(l => !dateValide(l.date)).length };
 }
 
+// ---------- Charge de l'équipe : demandes reçues / traitées, seuils fixés par Valentin (déc. 2026) ----------
+// Par MOIS, ramenés à la durée de la période (le mois en cours au prorata des jours écoulés).
+const SEUILS_RECUES = { vert: 180, orange: 220, rouge: 300 };     // au-delà de 300 : critique
+const SEUILS_PAR_PRESENT = { vert: 30, orange: 37, rouge: 50 };   // par technicien présent
+const SEUILS_TRAITEES = { vert: 90, orange: 70, rouge: 50 };      // traitées / reçues, en %
+const COUL_NIV = ["#1b9a4b", "#e08a00", "#c8102e", "#6b0f1f"];
+function jaugeDst(titre, valeur, txt, t, inverse = false, sous = "") {
+  const n = inverse ? (valeur >= t.vert ? 0 : valeur >= t.orange ? 1 : valeur >= t.rouge ? 2 : 3) : (valeur <= t.vert ? 0 : valeur <= t.orange ? 1 : valeur <= t.rouge ? 2 : 3);
+  const lib = (inverse ? ["Bon", "À surveiller", "Retard", "Critique"] : ["Normal", "Chargé", "Surcharge", "Critique"])[n];
+  const max = inverse ? 130 : t.rouge * 1.4, pos = Math.max(0, Math.min(100, (valeur / max) * 100));
+  const zones = inverse ? [[0, t.rouge, 3], [t.rouge, t.orange, 2], [t.orange, t.vert, 1], [t.vert, max, 0]] : [[0, t.vert, 0], [t.vert, t.orange, 1], [t.orange, t.rouge, 2], [t.rouge, max, 3]];
+  const f1 = (x) => Number.isInteger(x) ? x : x.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+  const leg = inverse ? [`vert ≥ ${t.vert} %`, `orange ≥ ${t.orange} %`, `rouge ≥ ${t.rouge} %`, `critique < ${t.rouge} %`] : [`vert ≤ ${f1(t.vert)}`, `orange ≤ ${f1(t.orange)}`, `rouge ≤ ${f1(t.rouge)}`, `critique > ${f1(t.rouge)}`];
+  return `<div class="dst-jg"><div class="dst-jg-t"><span>${titre}</span><b style="color:${COUL_NIV[n]}">${txt} · ${lib}</b></div>
+    <div class="dst-jg-b">${zones.map(([a, b, c]) => `<i style="width:${((b - a) / max) * 100}%;background:${COUL_NIV[c]}"></i>`).join("")}<em style="left:${pos}%"></em></div>
+    <div class="dst-jg-l">${leg.map(x => `<span>${x}</span>`).join("")}${sous ? `<span>${sous}</span>` : ""}</div></div>`;
+}
+function chargeEquipeHTML(C, toutes) {
+  const debut = debutPeriode(), fin = finPeriode();
+  const premier = debut || toutes.map(l => dateValide(l.date)).filter(Boolean).sort((a, b) => a - b)[0] || fin;
+  // Durée en mois : mois terminés = 1, mois en cours au prorata.
+  let nbMois = 0;
+  for (let d = new Date(premier.getFullYear(), premier.getMonth(), 1); d <= fin; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+    const nbJ = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), finM = new Date(d.getFullYear(), d.getMonth(), nbJ);
+    nbMois += finM <= fin ? 1 : fin.getDate() / nbJ;
+  }
+  nbMois = Math.max(0.1, nbMois);
+  const k = (t) => ({ vert: Math.round(t.vert * nbMois), orange: Math.round(t.orange * nbMois), rouge: Math.round(t.rouge * nbMois) });
+  const k1 = (t) => ({ vert: +(t.vert * nbMois).toFixed(1), orange: +(t.orange * nbMois).toFixed(1), rouge: +(t.rouge * nbMois).toFixed(1) });
+  // Techniciens présents en moyenne sur la période (congés, arrêts, fériés déduits).
+  let presents = null;
+  if (effData && effData.absences) {
+    try {
+      const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const moisP = douzeMois(new Date()).filter(m => m.cle >= cleMois(premier) && m.cle <= cleMois(fin));
+      const e = effectifEtClotures(effData, { mois: moisP, aujourdhui: iso(fin) }, []);
+      presents = e?.moyenPeriode || null;
+      if (!presents) { const e2 = effectifEtClotures(effData, { mois: moisP, aujourdhui: iso(fin) }, toutes.map(l => ({ ...l, _dateInterv: l.statut === "Réalisé" ? iso(dateTraitement(l) || new Date(0)) : null }))); presents = e2?.moyenPeriode || null; }
+    } catch (err) { console.warn("Présence des techniciens indisponible :", err); }
+  }
+  const duree = nbMois >= 0.95 ? `${nbMois.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} mois` : `${Math.round(nbMois * 30.4)} jours`;
+  const pctT = C.recues ? Math.round((C.traitees / C.recues) * 100) : null;
+  return `<section class="dst-carte">
+    <div class="dst-carte-tete"><div><h3>🚦 Charge de l'équipe</h3><p>Demandes reçues et traitées sur la période (${duree}) · seuils par mois ramenés à la période</p></div></div>
+    <div class="dst-jg-grille">
+      ${jaugeDst("Demandes reçues", C.recues, C.recues.toLocaleString("fr-FR"), k(SEUILS_RECUES))}
+      ${presents ? jaugeDst("Reçues par technicien présent", C.recues / presents, `${(C.recues / presents).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} / pers.`, k1(SEUILS_PAR_PRESENT), false, `${presents.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} présent(s) en moyenne`) : `<p class="dst-note">${effData ? "Présence des techniciens indisponible sur cette période." : "⏳ Chargement de la présence des techniciens…"}</p>`}
+      ${pctT === null ? "" : jaugeDst("Demandes traitées", pctT, `${C.traitees} pour ${C.recues} reçues · ${pctT} %`, SEUILS_TRAITEES, true)}
+    </div>
+    <p class="dst-note">Traitées = réalisées ou annulées pendant la période, rapportées aux demandes reçues (au-dessus de 100 % : le stock en attente diminue).</p>
+  </section>`;
+}
+
 // ---------- rendu ----------
 export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, ouvrirTableau, source = "direct", extrait = "", doublons = 0 }) {
   if (!toutes) { container.innerHTML = `<div class="stack">${toggleHTML}<div class="hint">Chargement des demandes…</div></div>`; onToggle(); return; }
   const s = calculer(toutes);
-  const libPeriode = { mois: "ce mois-ci", "3m": "sur 3 mois", "12m": "sur 12 mois", scolaire: "depuis la rentrée", tout: "depuis le début" }[st.periode];
+  const moisEnCours = st.periode === "mois" && cleMois(moisChoisi()) === cleMois(new Date());
+  const libPeriode = st.periode === "mois" ? (moisEnCours ? "ce mois-ci" : `en ${MOIS_LONGS[moisChoisi().getMonth()].toLowerCase()} ${moisChoisi().getFullYear()}`)
+    : { "3m": "sur 3 mois", "12m": "sur 12 mois", scolaire: "depuis la rentrée", tout: "depuis le début" }[st.periode];
   const delta = s.moisCourant.total - s.moisPrec.total;
   const med = mediane(s.delais), ageMed = mediane(s.ages);
   const couleurAssoc = (n) => { const i = ASSOS.indexOf(n); return i >= 0 ? `var(--dst-s${i + 1})` : "var(--dst-autre)"; };
@@ -306,7 +377,7 @@ export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, o
   const maxJour = Math.max(1, ...s.jourSem);
 
   const D0 = s.direction, C = D0.cur, P = D0.prec;
-  const debutP = debutPeriode(), aujP = new Date();
+  const debutP = debutPeriode(), aujP = finPeriode();
   const libDates = debutP ? `du ${debutP.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })} au ${aujP.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}` : "depuis le début du suivi";
   // Évolution vs période précédente. sens : 1 = hausse souhaitable, -1 = baisse souhaitable, 0 = neutre
   const evol = (a, b, sens = 0, unite = "%") => {
@@ -338,6 +409,7 @@ export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, o
           <p>Période : <b>${libDates}</b>${st.association ? ` · association <b>${esc(st.association)}</b>` : ""}. ${source === "fichier" ? `Calculé sur le fichier Excel extrait le ${esc(extrait || "—")}.` : `Données en direct (${fmt(toutes.length)} demandes)${doublons ? `, ${fmt(doublons)} doublon${doublons > 1 ? "s" : ""} non compté${doublons > 1 ? "s" : ""}` : ""}.`}</p></div>
         <div class="dst-filtres">
           <div class="dst-seg">${[["mois", "Mois"], ["3m", "3 mois"], ["12m", "12 mois"], ["scolaire", "Année scol."], ["tout", "Tout"]].map(([k, l]) => `<button data-dst-per="${k}" class="${st.periode === k ? "on" : ""}">${l}</button>`).join("")}</div>
+          ${st.periode === "mois" ? `<div class="dst-seg dst-mois-nav"><button data-dst-mc="-1" title="Mois précédent">◀</button><button class="on" disabled>${MOIS_LONGS[moisChoisi().getMonth()]} ${moisChoisi().getFullYear()}</button><button data-dst-mc="1" title="Mois suivant" ${moisEnCours ? "disabled" : ""}>▶</button></div>` : ""}
           <div class="dst-seg dst-seg-a">${[["", "Toutes"], ...ASSOS.map(a => [a, a])].map(([k, l]) => `<button data-dst-asso="${esc(k)}" class="${st.association === k ? "on" : ""}">${esc(l)}</button>`).join("")}</div>
           <button class="dst-imprimer" data-dst-imprimer>🖨 Imprimer / PDF</button>
         </div>
@@ -355,6 +427,8 @@ export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, o
       <div class="dst-carte-tete"><div><h3>📝 Synthèse</h3><p>${P ? `Comparaison avec la période précédente de même durée (${esc(D0.libPrec)})` : "Depuis le début du suivi"}</p></div></div>
       <ul>${phrases.map(p => `<li>${p}</li>`).join("")}</ul>
     </section>
+
+    ${chargeEquipeHTML(C, toutes)}
 
     ${(() => { const [m0, m1, m2, m3] = D0.comparatif, prev = [m1, m2, m3];
       const moy = (f) => { const v = prev.map(f).filter(x => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
@@ -484,6 +558,7 @@ export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, o
   chargerEffectif(() => { if (document.contains(container) && container.querySelector("#dst-rapport")) rerender(); });
   brancherEffectif(container, (liste, alias, arr, eur) => { if (effData) { if (eur) effData.eurecia = eur; if (arr) effData.arrivees = { ...(effData.arrivees || {}), ...arr }; if (liste) effData.techniciensChoisis = liste; if (alias) effData.aliasTechniciens = { ...(effData.aliasTechniciens || {}), ...alias }; } rerender(); });
   container.querySelectorAll("[data-dst-per]").forEach(b => b.addEventListener("click", () => { st.periode = b.dataset.dstPer; rerender(); }));
+  container.querySelectorAll("[data-dst-mc]").forEach(b => b.addEventListener("click", () => { const d = moisChoisi(), n = new Date(d.getFullYear(), d.getMonth() + Number(b.dataset.dstMc), 1); if (n > new Date()) return; st.moisChoisi = cleMois(n); rerender(); }));
   container.querySelectorAll("[data-dst-asso]").forEach(b => b.addEventListener("click", () => { st.association = b.dataset.dstAsso; rerender(); }));
   container.querySelectorAll("[data-dst-mois]").forEach(g => g.addEventListener("click", () => { st.moisSel = g.dataset.dstMois; rerender(); }));
   container.querySelectorAll("[data-dst-nav]").forEach(b => b.addEventListener("click", () => { const i = s.flux.findIndex(m => m.cle === st.moisSel) + Number(b.dataset.dstNav); if (s.flux[i]) { st.moisSel = s.flux[i].cle; rerender(); } }));
