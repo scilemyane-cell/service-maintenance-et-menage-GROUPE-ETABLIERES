@@ -462,23 +462,32 @@ async function telechargerPdfRapport(container, bouton, libPeriode) {
     const html2pdf = await window.chargerLib?.("html2pdf"); if (!html2pdf) throw new Error("Librairie PDF non chargée");
     await new Promise(r => setTimeout(r, 150));
     couleursCompatiblesPdf(copie);
-    // Points de découpe possibles (en px, depuis le haut du rapport) : entre deux blocs ; dans un bloc
-    // très haut, entre ses sous-parties (titres, graphique, tableaux, calendrier).
-    const haut0 = copie.getBoundingClientRect().top, H = copie.scrollHeight;
-    const blocs = [...copie.children].filter(el => el.offsetHeight > 0).map(el => {
-      const r = el.getBoundingClientRect();
-      const sous = [...el.querySelectorAll(".eff > *, .dst-carte > *")].filter(x => x.offsetHeight > 0).map(x => Math.round(x.getBoundingClientRect().top - haut0 - 6)).filter(y => y > r.top - haut0 + 40 && y < r.bottom - haut0 - 40);
-      return { y0: Math.max(0, Math.round(r.top - haut0 - 2)), y1: Math.min(H, Math.round(r.bottom - haut0 + 2)), sous };
-    });
-    // Échelle : nette (×2), mais sous la limite de taille d'image des navigateurs (iPad compris).
-    const echelle = Math.max(1, Math.min(2, Math.sqrt(16e6 / (LARGEUR * H)), 32000 / H));
-    const canvas = await html2pdf().set({ margin: 0, html2canvas: { scale: echelle, useCORS: true, backgroundColor: "#ffffff", width: LARGEUR, windowWidth: window.innerWidth, x: 0, scrollX: 0, scrollY: 0,
-      onclone: (doc) => { const h = doc.getElementById("dst-pdf-hote"); if (h) h.style.display = "none"; doc.querySelectorAll(".html2pdf__overlay,.html2pdf__container").forEach(n => { n.style.opacity = "1"; }); } }, jsPDF: { unit: "px", format: [LARGEUR * 2, 1400] } }).from(copie).toCanvas().get("canvas");
-    const k = canvas.width / LARGEUR; // pixels d'image par px de mise en page
+    // Mise en page « bureau » fixe (fenêtre virtuelle de 1280 px), quel que soit l'écran (téléphone, tablette, PC) :
+    // les positions des blocs sont mesurées DANS la copie capturée, donc toujours exactes.
+    const FENETRE = 1280, H = copie.scrollHeight;
+    let mes = null;
+    const mesurer = (doc) => {
+      const cont = doc.querySelector(".html2pdf__container"), rap = cont?.querySelector(".dst-pdf"); if (!cont || !rap) return;
+      const rc = cont.getBoundingClientRect(), rr = rap.getBoundingClientRect();
+      const blocs = [...rap.children].filter(el => el.offsetHeight > 0).map(el => {
+        const r = el.getBoundingClientRect();
+        const sous = [...el.querySelectorAll(".eff > *, .dst-carte > *")].filter(x => x.offsetHeight > 0).map(x => Math.round(x.getBoundingClientRect().top - rr.top - 6)).filter(y => y > r.top - rr.top + 40 && y < r.bottom - rr.top - 40);
+        return { y0: Math.max(0, Math.round(r.top - rr.top - 2)), y1: Math.round(r.bottom - rr.top + 2), sous };
+      });
+      mes = { contL: rc.left, contT: rc.top, contW: rc.width, x: rr.left - rc.left, y: rr.top - rc.top, w: rr.width, h: rr.height, blocs };
+    };
+    // Échelle : nette (×2), mais sous la limite de taille d'image des navigateurs (iPad, téléphone compris).
+    const echelle = Math.max(1, Math.min(2, Math.sqrt(16e6 / (2 * LARGEUR * Math.max(H, 3000))), 32000 / Math.max(H, 3000)));
+    const canvas = await html2pdf().set({ margin: 0, html2canvas: { scale: echelle, useCORS: true, backgroundColor: "#ffffff", windowWidth: FENETRE, scrollX: 0, scrollY: 0,
+      onclone: (doc) => { const h = doc.getElementById("dst-pdf-hote"); if (h) h.style.display = "none"; doc.querySelectorAll(".html2pdf__overlay,.html2pdf__container").forEach(n => { n.style.opacity = "1"; }); mesurer(doc); } },
+      jsPDF: { unit: "px", format: [LARGEUR * 2, 1400] } }).from(copie).toCanvas().get("canvas");
+    if (!mes) throw new Error("mise en page introuvable");
+    const k = canvas.width / mes.contW; // pixels d'image par px de mise en page
+    const LARG = mes.w, blocs = mes.blocs;
     const pdf = await html2pdf().set({ jsPDF: { unit: "mm", format: "a4", orientation: "portrait" } }).from("<div></div>", "string").toPdf().get("pdf");
-    const PW = 210, PH = 297, M = 9, LU = PW - 2 * M, HU = PH - 2 * M - 8, ECART = 4, mmPx = LU / LARGEUR;
-    const morceau = (y0, y1) => { const c = document.createElement("canvas"); c.width = canvas.width; c.height = Math.max(1, Math.round((y1 - y0) * k));
-      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(canvas, 0, Math.round(y0 * k), canvas.width, c.height, 0, 0, c.width, c.height); return c; };
+    const PW = 210, PH = 297, M = 9, LU = PW - 2 * M, HU = PH - 2 * M - 8, ECART = 4, mmPx = LU / LARG;
+    const morceau = (y0, y1) => { const c = document.createElement("canvas"); c.width = Math.round(LARG * k); c.height = Math.max(1, Math.round((y1 - y0) * k));
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(canvas, Math.round(mes.x * k), Math.round((mes.y + y0) * k), c.width, c.height, 0, 0, c.width, c.height); return c; };
     let y = M;
     const poser = (y0, y1) => {
       const h = (y1 - y0) * mmPx;
