@@ -139,6 +139,17 @@ export async function reformulerDecision(f) {
   try { return await reformulerDecisionIA(f); }
   catch (e) { console.warn("IA indisponible, repli sur le correcteur orthographique :", e); if (!String(f.decisionN1 || "").trim()) throw e; return corrigerOrthographe(f.decisionN1); }
 }
+// Demande de l'appelant, notée par le cadre N1 pendant l'appel : mise au propre, sans rien inventer.
+export async function reformulerDemandeAppelant(f) {
+  try { return await reformulerDemandeIA(f); }
+  catch (e) { console.warn("IA indisponible, repli sur le correcteur orthographique :", e); if (!String(f.motifAppelN1 || "").trim()) throw e; return corrigerOrthographe(f.motifAppelN1); }
+}
+async function reformulerDemandeIA(f) {
+  return nettoyerReponseIA(await genererTexte(`Corrige et mets au propre la demande de la personne qui a appelé l'astreinte, notée rapidement par le cadre d'astreinte (N1).
+Renvoie UNIQUEMENT le texte corrigé : une seule phrase claire, pas de proposition, pas d'alternative, pas d'introduction, pas de guillemets, pas de Markdown.
+Garde ses mots et le sens exact, corrige l'orthographe et la tournure, n'ajoute aucun fait.
+${f.site ? `Contexte (à ne pas recopier) : site ${f.site}\n` : ""}Texte à corriger : ${f.motifAppelN1}`));
+}
 async function reformulerDecisionIA(f) {
   return nettoyerReponseIA(await genererTexte(`Corrige et mets au propre la décision ou consigne notée par le cadre d'astreinte (N1).
 Renvoie UNIQUEMENT le texte corrigé : une seule version, pas de proposition, pas d'alternative, pas d'introduction, pas de guillemets, pas de Markdown.

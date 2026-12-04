@@ -22,7 +22,7 @@ import { transfertBannerHTML, attachTransfertListeners } from "./transfert-ui.js
 import { getAccessToken, uploadToDrive, getImageDisplayUrl, deleteDriveItem, DOSSIERS_ROOT_FOLDER } from "./sharepoint-storage.js";
 import { listerFeuillesCandidates, analyserPlanningPrtt } from "./prtt-import.js";
 import { imprimerFicheIsolee } from "./print-fiche.js";
-import { redigerCompteRendu, reformulerDecision } from "./ia.js";
+import { redigerCompteRendu, reformulerDecision, reformulerDemandeAppelant } from "./ia.js";
 import { nomPropre } from "./sites-visuel.js";
 import { genererOccurrencesRecurrence, sansAbsences, couleursSites, siteCourt, abregeSite } from "./recurrence-utils.js";
 import { listeVive } from "./listes-config.js";
@@ -2563,7 +2563,10 @@ function appelN1HTML(lieuHTML = "") {
         ${champHeureHTML("f-heure-appel", "Heure de l'appel", ui.form.heureAppel || "")}
         <label>Durée de l'appel (min)<input type="number" min="0" step="1" id="f-duree-appel" value="${esc(ui.form.dureeAppelMin || "")}" placeholder="ex. 10"></label>
       </div>
-      <label class="iv-n1-large">Demande de l'appelant<input id="f-motif-n1" value="${esc(ui.form.motifAppelN1)}" placeholder="ex. fuite d'eau signalée au 2e étage"></label>
+      <label class="iv-n1-large">Demande de l'appelant
+        <span class="iv-n1-ia"><input id="f-motif-n1" value="${esc(ui.form.motifAppelN1)}" placeholder="ex. fuite d'eau signalée au 2e étage"><button type="button" class="iv-ia petit" id="f-ia-motif" title="Reformuler proprement avec l'IA">✨</button></span>
+        <span id="f-ia-motif-statut" class="iv-ia-statut"></span>
+      </label>
       <label class="iv-n1-plein">Décision / consigne donnée
         <span class="iv-n1-ia"><input id="f-decision-n1" value="${esc(ui.form.decisionN1)}" placeholder="ex. accord donné, intervention d'une entreprise externe demandée…"><button type="button" class="iv-ia petit" id="f-ia-decision" title="Reformuler proprement avec l'IA">✨</button></span>
         <span id="f-ia-decision-statut" class="iv-ia-statut"></span>
@@ -2578,6 +2581,19 @@ function attacherEcouteursAppelN1() {
   document.getElementById("f-decision-n1")?.addEventListener("input", (e) => { ui.form.decisionN1 = e.target.value; });
   ["input", "change"].forEach(ev => document.getElementById("f-heure-appel")?.addEventListener(ev, (e) => { ui.form.heureAppel = e.target.value; }));
   document.getElementById("f-duree-appel")?.addEventListener("input", (e) => { ui.form.dureeAppelMin = e.target.value; });
+  document.getElementById("f-ia-motif")?.addEventListener("click", async (e) => {
+    e.preventDefault();
+    const btn = e.currentTarget, statut = document.getElementById("f-ia-motif-statut");
+    if (!(ui.form.motifAppelN1 || "").trim()) { statut.innerHTML = `<span style="color:var(--red)">Tape d'abord la demande en quelques mots.</span>`; return; }
+    btn.disabled = true; btn.textContent = "⏳"; statut.textContent = "";
+    window.__iaEnCours = true;
+    try {
+      ui.form.motifAppelN1 = (await reformulerDemandeAppelant(ui.form)).replace(/\*\*/g, "");
+      document.getElementById("f-motif-n1").value = ui.form.motifAppelN1;
+      statut.innerHTML = `<span style="color:var(--teal)">✓ Reformulé — modifiable.</span>`;
+    } catch (err) { statut.innerHTML = `<span style="color:var(--red)">❌ ${esc(err.message || String(err))}</span>`; }
+    finally { window.__iaEnCours = false; if (renderEnAttente) setTimeout(renderSiLibre, 80); const b2 = document.getElementById("f-ia-motif"); if (b2) { b2.disabled = false; b2.textContent = "✨"; } }
+  });
   document.getElementById("f-ia-decision")?.addEventListener("click", async (e) => {
     e.preventDefault();
     const btn = e.currentTarget, statut = document.getElementById("f-ia-decision-statut");
