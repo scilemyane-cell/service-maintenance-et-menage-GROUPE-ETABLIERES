@@ -9,7 +9,8 @@ import { analyserTout, totalReleve, multiElec } from "./compteurs-coherence.js";
 const TYPES = {
   enedis: { ic: "🔀", lib: "Index Enedis au lieu des index fournisseur", txt: "Le total des index est bon, mais la répartition ne suit pas les autres relevés : les index du distributeur (Enedis) ont été relevés à la place de ceux du fournisseur. Correction : même total, réparti comme les relevés fournisseur d'avant et d'après." },
   incoherent: { ic: "↘️", lib: "Index qui recule ou dépasse la suite", txt: "Ce relevé ne colle pas avec les autres (index plus bas qu'avant ou plus haut que les relevés suivants) : faute de frappe probable. Correction : valeur attendue entre le relevé fiable d'avant et celui d'après." },
-  pic: { ic: "📈", lib: "Consommation anormale", txt: "Consommation beaucoup plus forte que d'habitude, puis presque rien ensuite : chiffre trop haut probable. Si c'est une vraie fuite ou un vrai pic, accepte le relevé." },
+  pic: { ic: "📈", lib: "Valeur trop haute", txt: "Valeur bien plus haute que la tendance entre le relevé d'avant et celui d'après (le relevé de ce mois fait référence) : chiffre trop haut probable. Si c'est un vrai pic de consommation, accepte le relevé." },
+  creux: { ic: "📉", lib: "Valeur trop basse", txt: "Valeur bien plus basse que la tendance entre le relevé d'avant et celui d'après (le relevé de ce mois fait référence) : index oublié ou chiffre manquant probable." },
   signale: { ic: "⚠️", lib: "Validé malgré l'avertissement", txt: "Le technicien a confirmé ce relevé malgré l'alerte. Le calcul ne trouve plus d'incohérence : confirme-le ou corrige-le." },
 };
 const ICONES = { elec: "⚡", eau: "💧", gaz: "🔥", chauffage: "♨️", geothermie: "🌍" };
@@ -37,7 +38,7 @@ export function renderValidation(container, opts) {
     return `<div class="rv-releve" data-rv="${esc(c.id)}|${esc(r.id)}">
       <div class="rv-releve-tete">
         <div><b>${new Date(r.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}</b> · ${esc(r.releveParNom || "?")}${r.saisiHorsDate ? " · 🕓 antidaté" : ""}</div>
-        <span class="rv-type rv-${o.type}" title="${esc(T.txt)}">${T.ic} ${T.lib}${o.facteur ? ` (×${o.facteur})` : ""}</span>
+        <span class="rv-type rv-${o.type}" title="${esc(T.txt)}">${T.ic} ${T.lib}</span>
       </div>
       <p class="rv-txt">${esc(T.txt)}</p>
       <div class="rv-corps">
@@ -61,7 +62,7 @@ export function renderValidation(container, opts) {
     <section class="card rv-intro">
       <h2>🔎 Relevés à valider</h2>
       <p>${total ? `<b>${total}</b> relevé${total > 1 ? "s" : ""} douteux sur <b>${liste.length}</b> compteur${liste.length > 1 ? "s" : ""}.` : "Aucun relevé douteux : tout est cohérent. 👍"}
-      Pour chacun, l'<b>index correcteur</b> est calculé à partir des relevés fiables d'avant et d'après. Tu peux le modifier avant de corriger.
+      Les relevés de ce mois font référence : pour chaque relevé plus ancien qui ne colle pas, l'<b>index correcteur</b> est calculé à partir des relevés fiables d'avant et d'après. Tu peux le modifier avant de corriger.
       L'ancienne valeur reste notée dans l'historique (mention « ✏️ corrigé »).</p>
       ${total ? `<div class="rv-compte">${Object.entries(parType).map(([t, n]) => `<span class="rv-type rv-${t}">${TYPES[t].ic} ${n} · ${TYPES[t].lib}</span>`).join("")}</div>` : ""}
     </section>
