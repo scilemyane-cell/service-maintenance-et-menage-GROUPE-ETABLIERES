@@ -74,8 +74,8 @@ export function analyserCompteur(c, rel) {
   const pts = avecRemplacements(l.map(r => ({ t: r.createdAt, v: lire(r), r })).filter(p => p.v !== null));
   const out = [];
   if (pts.length < 2) return out;
-  const decimales = pts.every(p => cles.every(k => { const v = valeurIndex(p.r, k); return v === null || Number.isInteger(v); })) ? 0 : 2;
-  const arr = (x) => decimales ? Math.round(x * 100) / 100 : Math.round(x);
+  // Index correcteur toujours en nombre entier (jamais de virgule), comme sur l'afficheur du compteur.
+  const arr = (x) => Math.round(x);
   const garde = plusLongueSuite(pts.map(p => p.v), ancre(pts));
   let bons = pts.filter((_, i) => garde.has(i));
   const taux = [];
