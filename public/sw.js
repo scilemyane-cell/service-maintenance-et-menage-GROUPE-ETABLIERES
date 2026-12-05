@@ -30,7 +30,10 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil((async () => {
     const noms = await caches.keys();
-    await Promise.all(noms.filter(n => n.startsWith("smm-hors-ligne-") && n !== CACHE).map(n => caches.delete(n)));
+    // Seulement les anciennes copies du MÊME canal : la version validée (/) et la version de test (/beta/)
+    // partagent le même domaine, l'une ne doit pas effacer la copie hors ligne de l'autre.
+    const canal = VERSION.split("-").pop();
+    await Promise.all(noms.filter(n => n.startsWith("smm-hors-ligne-") && n !== CACHE && n.endsWith(`-${canal}`)).map(n => caches.delete(n)));
     await self.clients.claim();
   })());
 });
@@ -49,15 +52,20 @@ self.addEventListener("fetch", (e) => {
 
   if (memeSite && estPage(req, url)) {
     // Réseau d'abord (4 s max), sinon la page gardée (sans tenir compte de ?ecran=… &…).
+    // Réseau lent : la réponse qui arrive APRÈS les 4 s remplace quand même la copie gardée
+    // (avant, elle était perdue : sur une connexion lente l'appareil restait sur l'ancienne version).
+    // Aucune copie gardée : on attend le réseau au lieu d'afficher une erreur.
+    const nom = url.pathname.split("/").pop() || "index.html";
+    const reseau = caches.open(CACHE).then(cache => fetch(req).then(r => { if (r.ok) cache.put(nom, r.clone()); return r; }));
+    e.waitUntil(reseau.catch(() => {}));
     e.respondWith((async () => {
-      const cache = await caches.open(CACHE);
       try {
-        const r = await Promise.race([fetch(req), new Promise((_, ko) => setTimeout(() => ko(new Error("lent")), 4000))]);
-        if (r.ok) cache.put(url.pathname.split("/").pop() || "index.html", r.clone());
-        return r;
+        return await Promise.race([reseau, new Promise((_, ko) => setTimeout(() => ko(new Error("lent")), 4000))]);
       } catch {
-        const nom = url.pathname.split("/").pop() || "index.html";
-        return (await cache.match(nom)) || (await cache.match(req, { ignoreSearch: true })) || (await cache.match("app.html")) || Response.error();
+        const cache = await caches.open(CACHE);
+        const garde = (await cache.match(nom)) || (await cache.match(req, { ignoreSearch: true })) || (await cache.match("app.html"));
+        if (garde) return garde;
+        try { return await reseau; } catch { return Response.error(); }
       }
     })());
     return;
