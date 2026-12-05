@@ -5098,3 +5098,26 @@ body:not(.accueil-gmao) .poste-info { color: var(--text-muted, #6b7280); }
 .dst-pdf .cr-kpi-e b.petit{font-size:17px !important;overflow:visible}
 /* Téléphone : « Imprimer » reste caché, mais « Télécharger le PDF » reste visible (rapports demandes et énergie). */
 @media (max-width:760px){.dst-imprimer.dst-pdf-btn{display:inline-block;width:100%;padding:11px 14px;font-size:13px}}
+/* Rapport énergie : fiches par site (une demi-page dans le PDF) */
+.cr-titre-fiches{padding:8px 4px 0}.cr-titre-fiches h3{font:800 18px "Montserrat",system-ui,sans-serif;margin:0;color:var(--text)}.cr-titre-fiches p{margin:4px 0 0;font-size:12.5px;color:var(--text-dim);font-weight:600}
+.cr-fiche{border-left:6px solid var(--cr-c)}
+.cr-fiche-tete{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start;margin-bottom:12px}
+.cr-fiche-tete h3{font:800 19px "Montserrat",system-ui,sans-serif;margin:6px 0 0;color:var(--text)}
+.cr-fiche-tete p{margin:3px 0 0;font-size:12px;color:var(--text-dim);font-weight:600}
+.cr-fiche-as{display:inline-block;color:#fff;font:800 10.5px "Montserrat",system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:3px 9px;border-radius:99px}
+.cr-fiche-tot{text-align:right;display:flex;flex-direction:column;gap:2px}
+.cr-fiche-tot b{font:800 26px "Montserrat",system-ui,sans-serif;color:var(--text);white-space:nowrap}
+.cr-fiche-tot small{font-size:11.5px;color:var(--text-dim);font-weight:700}
+.cr-fiche-tot div{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px}
+.cr-cmp{font-size:11.5px;font-weight:800;padding:3px 8px;border-radius:99px;background:var(--panel-alt);white-space:nowrap}
+.cr-fiche-e{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:8px}
+.cr-fiche-e>div{background:var(--panel-alt);border-radius:14px;padding:10px 12px;border-top:4px solid var(--c);display:flex;flex-direction:column;gap:3px;min-width:0}
+.cr-fiche-e span:first-child{font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--text-dim);font-weight:800}
+.cr-fiche-e b{font:800 18px "Montserrat",system-ui,sans-serif;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cr-fiche-e small{font-size:11px;color:var(--text-dim);font-weight:700}
+.cr-fiche-e .cr-cmp{align-self:flex-start;font-size:10.5px;padding:2px 7px;background:var(--dst-card)}
+.cr-fiche-g{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;align-items:start}
+.cr-tab-c td{padding:6px 6px;font-size:12px}.cr-tab-c td:first-child{white-space:normal}
+@media (max-width:760px){.cr-fiche-e{grid-template-columns:1fr 1fr}.cr-fiche-g{grid-template-columns:1fr}.cr-fiche-tot{text-align:left}.cr-fiche-tot div{justify-content:flex-start}}
+.dst-pdf .cr-fiche-e{grid-template-columns:repeat(var(--n),minmax(0,1fr)) !important}
+.dst-pdf .cr-fiche-g{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) !important}
