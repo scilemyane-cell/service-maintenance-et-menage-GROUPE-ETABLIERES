@@ -123,6 +123,7 @@ export function analyserCompteur(c, rel) {
   // (Un relevé validé malgré l'avertissement mais cohérent avec les autres n'est pas listé : rien à corriger.)
 
   // Index correcteur, index par index.
+  const estimeDepuisSuivant = new Set();
   const repartir = (t, T, sans, garderJustes = false) => {
     if (T === null || T === undefined) return null;
     if (!mElec) return { [cles[0]]: String(arr(T)) };
@@ -130,22 +131,29 @@ export function analyserCompteur(c, rel) {
     const A = [...ref].reverse().find(p => p.t < t), B = ref.find(p => p.t > t);
     const parts = (x, y) => (y.v > x.v ? cles.map(k => (iv(y.r, k) - iv(x.r, k)) / (y.v - x.v)) : null);
     const partsDe = (x) => cles.map(k => (x.v ? iv(x.r, k) / x.v : 1 / cles.length));
-    let base, p = null;
+    let base, p = null, vals;
     if (A && B) { base = A; p = parts(A, B); }
     if (!p && A) { base = A; const A0 = [...ref].reverse().find(q => q.t < A.t); p = A0 ? parts(A0, A) : null; p ||= partsDe(A); }
-    if (!p && B) { base = B; const B1 = ref.find(q => q.t > B.t); p = B1 ? parts(B, B1) : null; p ||= partsDe(B); }
-    if (!p) return null;
-    const d = T - base.v;
-    const vals = cles.map((k, j) => Math.max(iv(base.r, k), arr(iv(base.r, k) + d * p[j])));
-    const ecart = arr(T) - vals.reduce((a, b) => a + b, 0); // le total reste exactement celui voulu
-    if (ecart) { let jm = 0; vals.forEach((v, j) => { if (p[j] > p[jm]) jm = j; }); vals[jm] = arr(vals[jm] + ecart); }
+    if (p) vals = cles.map((k, j) => iv(base.r, k) + (T - base.v) * p[j]);
+    else if (B && B.v > 0) {
+      // Premier relevé du compteur (rien de fiable avant) : on remonte depuis le relevé suivant en
+      // gardant la proportion de chaque index — jamais négatif, jamais au-dessus du relevé suivant.
+      base = B; p = partsDe(B); vals = cles.map(k => iv(B.r, k) * T / B.v); estimeDepuisSuivant.add(sans);
+    } else return null;
+    // Bornes : chaque index entre le relevé fiable d'avant et celui d'après (et jamais négatif).
+    const lo = cles.map(k => (A ? iv(A.r, k) : 0)), hi = cles.map(k => (B ? iv(B.r, k) : Infinity));
+    vals = vals.map((v, j) => arr(Math.min(hi[j], Math.max(lo[j], v))));
+    // Le total reste exactement celui voulu : l'écart d'arrondi va aux index qui ont de la marge.
+    let ecart = arr(T - vals.reduce((a, b) => a + b, 0));
+    const ordre = cles.map((_, j) => j).sort((a, b) => p[b] - p[a]);
+    for (const j of ordre) { if (!ecart) break; const marge = ecart > 0 ? hi[j] - vals[j] : vals[j] - lo[j]; const m = Math.sign(ecart) * Math.min(Math.abs(ecart), marge); vals[j] = arr(vals[j] + m); ecart = arr(ecart - m); }
     // Index déjà justes (entre le relevé fiable d'avant et celui d'après) : gardés tels quels.
     if (garderJustes && A && B) cles.forEach((k, j) => { const e = valeurIndex(sans, k); if (e !== null && e >= iv(A.r, k) && e <= iv(B.r, k) && (e > 0 || !iv(B.r, k))) vals[j] = e; });
     const res = {};
     cles.forEach((k, j) => { res[k] = (valeurIndex(base.r, k) === null && !p[j] && !vals[j]) ? "" : String(vals[j]); });
     return res;
   };
-  out.forEach(o => { o.propose = repartir(o.r.createdAt, o.totalPropose, o.r, o.type !== "enedis"); });
+  out.forEach(o => { o.propose = repartir(o.r.createdAt, o.totalPropose, o.r, o.type !== "enedis"); if (estimeDepuisSuivant.has(o.r)) o.premier = true; });
   return out.sort((a, b) => a.r.createdAt - b.r.createdAt);
 }
 

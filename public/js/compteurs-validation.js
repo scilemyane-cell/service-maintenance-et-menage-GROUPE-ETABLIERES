@@ -40,7 +40,7 @@ export function renderValidation(container, opts) {
         <div><b>${new Date(r.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}</b> · ${esc(r.releveParNom || "?")}${r.saisiHorsDate ? " · 🕓 antidaté" : ""}</div>
         <span class="rv-type rv-${o.type}" title="${esc(T.txt)}">${T.ic} ${T.lib}</span>
       </div>
-      <p class="rv-txt">${esc(T.txt)}</p>
+      <p class="rv-txt">${esc(T.txt)}${o.premier ? ` <b>Premier relevé du compteur : rien de fiable avant lui, la répartition est estimée d'après le relevé suivant — vérifie avec la photo, ou refuse-le s'il ne sert que de point de départ.</b>` : ""}</p>
       <div class="rv-corps">
         <table class="rv-tab"><thead><tr><th>Index</th><th>Saisi</th><th>Index correcteur</th></tr></thead><tbody>
           ${cles.map(k => `<tr><td>${esc(cles.length > 1 ? libelleIndex(c, k) : "Index")}</td><td class="${o.propose && String(o.propose[k] ?? "") !== String(r.valeurs?.[k] ?? "") ? "rv-saisi" : ""}">${r.illisibles?.[k] ? "🌫️ illisible" : esc(r.valeurs?.[k] || "—")}</td>
