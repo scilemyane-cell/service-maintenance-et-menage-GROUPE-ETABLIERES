@@ -562,11 +562,30 @@ export function consoIndexPeriode(pts, t0, t1) {
   return a === null || b === null || b < a ? null : b - a; // index en baisse = erreur de saisie : rien plutôt qu'un faux 0
 }
 // Consommation du mois calendaire auquel un relevé est rattaché, index par index (+ total).
+// Consommation d'un mois = relevé du mois − relevé du mois d'avant (deux index identiques = 0, sans calcul sur les
+// dates). Si le mois d'avant n'a pas été relevé, on revient au calcul sur les dates réelles (mois calendaire).
+const indexOuNull = (r, k) => (r?.illisibles?.[k] ? null : nombre(r?.valeurs?.[k]));
+const cleMoisMs = (ms) => { const m = moisDuReleve(ms); return m.getFullYear() * 12 + m.getMonth(); };
+function releveDuMois(releves, cle) { // dernier relevé rattaché à ce mois
+  let best = null;
+  for (const r of releves) if (r.createdAt && cleMoisMs(r.createdAt) === cle && (!best || r.createdAt > best.createdAt)) best = r;
+  return best;
+}
+function consoParDifference(cles, releves, cleM) {
+  const r = releveDuMois(releves, cleM), p = releveDuMois(releves, cleM - 1);
+  if (!r || !p) return null;
+  const parCle = {}; let total = 0, ok = false;
+  cles.forEach(k => { const a = indexOuNull(p, k), b = indexOuNull(r, k); const c = a === null || b === null || b < a ? null : b - a; parCle[k] = c; if (c !== null) { total += c; ok = true; } });
+  return ok ? { parCle, total } : null;
+}
 export function consoMoisDuReleve(compteur, releves, releve) {
   const m = moisDuReleve(releve.createdAt), t0 = new Date(m.getFullYear(), m.getMonth(), 1).getTime(), t1 = new Date(m.getFullYear(), m.getMonth() + 1, 1).getTime();
+  const jours = Math.round((t1 - t0) / JOUR_MS), cleM = m.getFullYear() * 12 + m.getMonth();
+  // Le relevé affiché est bien celui du mois (le dernier rattaché à ce mois) : simple différence.
+  if (releveDuMois(releves, cleM) === releve) { const d = consoParDifference(clesIndex(compteur), releves, cleM); if (d) return { mois: m, ...d, jours, difference: true }; }
   const parCle = {}; let total = 0, ok = false;
   clesIndex(compteur).forEach(k => { const c = consoIndexPeriode(pointsIndex(releves, k), t0, t1); parCle[k] = c; if (c !== null) { total += c; ok = true; } });
-  return { mois: m, parCle, total: ok ? total : null, jours: Math.round((t1 - t0) / JOUR_MS) };
+  return { mois: m, parCle, total: ok ? total : null, jours };
 }
 // Mois de relevé « en cours » (1er jour du mois) : jusqu'au 15 novembre, on est encore sur octobre.
 export const moisReleveCourant = (d = new Date()) => d.getDate() < JOUR_BASCULE ? new Date(d.getFullYear(), d.getMonth() - 1, 1) : new Date(d.getFullYear(), d.getMonth(), 1);
@@ -578,7 +597,8 @@ export function consommationMensuelle(releves, cle, nbMois = 12) {
   for (let i = nbMois - 1; i >= 0; i--) {
     const debut = debutMoisReleve(maintenant.getFullYear(), maintenant.getMonth() - i);
     const fin = debutMoisReleve(maintenant.getFullYear(), maintenant.getMonth() - i + 1);
-    const conso = consoIndexPeriode(pts, debut.getTime(), fin.getTime());
+    const d = consoParDifference([cle], releves, debut.getFullYear() * 12 + debut.getMonth());
+    const conso = d && d.parCle[cle] !== undefined ? d.parCle[cle] : consoIndexPeriode(pts, debut.getTime(), fin.getTime());
     mois.push({ label: debut.toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }), valeur: conso === null ? null : Math.round(conso) });
   }
   return mois;
