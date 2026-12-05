@@ -73,7 +73,7 @@ const premiereValeur = (watch) => new Promise((ok) => { let u = null, fini = fal
 const LOCAUX = {
   demandes: () => premiereValeur(watchDemandes).then(l => l.filter(d => !estEnPause(d) && !d.supprimeeLe)), // hors « Arbitrage budgétaire »
   interventions: () => premiereValeur(watchInterventions),
-  relevesCompteurs: () => premiereValeur(watchRelevesCompteurs),
+  relevesCompteurs: () => premiereValeur(watchRelevesCompteurs).then(l => (l || []).filter(r => r.decision?.statut !== "refuse")),
 };
 let lectureLe = 0;
 async function collecterDonnees() {

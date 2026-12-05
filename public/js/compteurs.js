@@ -25,7 +25,7 @@ import {
   estEnRetard, fenetreReleve, motRetard, prochaineEcheanceLabel, MOIS_LABELS, calculerEcarts, detecterAnomalies,
   trouverSectionPourType, consommationMensuelle, uniteValeur, supprimerReleve, modifierReleve,
   creerSectionDossierPourCompteur, libelleIndex, anomaliesReleve, consoMoisDuReleve, reparerDernierReleve,
-  listerTousLesReleves, consommationMensuelleAgregee, consommationRecente,
+  listerTousLesReleves, consommationMensuelleAgregee, consommationRecente, deciderReleve,
 } from "./compteurs-data.js";
 import { getAccessToken, uploadToDrive, getImageDisplayUrl, DOSSIERS_ROOT_FOLDER, getFolderWebUrl } from "./sharepoint-storage.js";
 import { getDossierUnique, activerCompteursSurTousLesDossiers } from "./site-dossier-data.js";
@@ -222,6 +222,7 @@ function render() {
   if (ui.rapportSiteId) return renderRapportSite();
   if (ui.screen === "stats") return renderStats();
   if (ui.screen === "rapport-energie") return renderRapportEnergieEcran();
+  if (ui.screen === "validation") return renderValidationEcran();
   if (ui.screen === "schema") return renderSchemaCompteurs();
   renderListe();
 }
@@ -532,6 +533,7 @@ function renderListe() {
           <div class="${nbRetardTotal ? "sdw-kpi-alerte" : ""}"><b>${nbRetardTotal}</b><small>${motRetard()}</small></div>
           <div class="sdw-actions">
             <button class="add-btn" id="cpt-voir-stats">📊 Tableau de bord</button>
+            ${mountedUser?.role === "super_admin" ? `<button class="add-btn" id="cpt-voir-validation" title="Relevés douteux de tous les sites, avec un index correcteur proposé">🔎 Relevés à valider<span id="cpt-nb-validation"></span></button>` : ""}
             <button class="add-btn" id="cpt-voir-rapport-energie" title="Rapport par période : consommations et coût estimé par structure">📑 Rapport énergie</button>
             <button class="nav-btn" id="cpt-voir-schema" title="Relier les compteurs généraux et leurs sous-compteurs">🔗 Schéma</button>
             ${peutAntidater(mountedUser) ? `
@@ -643,6 +645,14 @@ function renderListe() {
   });
   document.getElementById("cpt-voir-stats")?.addEventListener("click", () => { ui.screen = "stats"; render(); });
   document.getElementById("cpt-voir-rapport-energie")?.addEventListener("click", () => { ui.screen = "rapport-energie"; render(); });
+  const btnValid = document.getElementById("cpt-voir-validation");
+  if (btnValid) {
+    btnValid.addEventListener("click", () => { ui.screen = "validation"; render(); });
+    Promise.all([import("./compteurs-validation.js"), listerTousLesReleves()]).then(([m, rel]) => {
+      const n = m.compterRelevesAValider(state.compteurs, rel), el = document.getElementById("cpt-nb-validation");
+      if (el) el.innerHTML = n ? ` <b class="rv-badge">${n}</b>` : " ✓";
+    }).catch(() => {});
+  }
   document.getElementById("cpt-voir-schema")?.addEventListener("click", () => { ui.screen = "schema"; render(); });
   mountedContainer.querySelectorAll("[data-toggle-site]").forEach(btn => btn.addEventListener("click", () => {
     const id = btn.dataset.toggleSite;
@@ -832,20 +842,24 @@ function renderHistoriqueHTML(historique, compteur) {
       <table>
         <thead><tr><th>Mois</th><th>Valeur(s)</th><th>Consommation du mois</th><th>Relevé par</th><th>Photo(s)</th>${estSuperAdmin ? "<th></th>" : ""}</tr></thead>
         <tbody>
-          ${historique.map((r, i) => {
+          ${historique.map((r0, i0) => {
+            // Relevé refusé par le responsable : affiché barré, sans consommation.
+            if (r0.decision?.statut === "refuse") return `<tr class="rv-refuse-ligne"><td><s>${esc(new Date(r0.createdAt).toLocaleDateString("fr-FR"))}</s> <span style="color:var(--red);font-size:11px;font-weight:700" title="Refusé le ${esc(new Date(r0.decision.le).toLocaleString("fr-FR"))} par ${esc(r0.decision.par || "")}">🚫 refusé</span></td><td><s>${esc(Object.values(r0.valeurs || {}).filter(v => v !== "").join(" · "))}</s></td><td class="hint">non compté</td><td>${esc(r0.releveParNom || "")}</td><td>—</td>${estSuperAdmin ? "<td></td>" : ""}</tr>`;
+            const hCalc = historique.filter(x => x.decision?.statut !== "refuse"), r = r0, i = hCalc.indexOf(r0);
+            return ((historique) => {
             // Ancien format (avant la photo par index) : un seul
             // photoItemId à la racine — conservé pour l'historique déjà
             // enregistré avant cette évolution.
             const photos = r.photos || (r.photoItemId ? { valeur: { itemId: r.photoItemId } } : {});
             const cm = consoMoisDuReleve(compteur, historique, r);
-            const anomalies = r.corrige ? [] : anomaliesReleve(compteur, r, historique.slice(i + 1, i + 8));
+            const anomalies = r.corrige || r.decision ? [] : anomaliesReleve(compteur, r, historique.slice(i + 1, i + 8));
             cm.enBaisse = anomalies.some(a => a.includes("inférieure"));
             const nomMois = cm.mois.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
             const prec = historique[i + 1];
             const titreConso = prec ? `Relevés du ${new Date(prec.createdAt).toLocaleDateString("fr-FR")} et du ${new Date(r.createdAt).toLocaleDateString("fr-FR")} (${Math.round((r.createdAt - prec.createdAt) / 864e5)} jours) — consommation ramenée aux ${cm.jours} jours de ${cm.mois.toLocaleDateString("fr-FR", { month: "long" })}` : "Premier relevé : point de départ";
             return `
             <tr>
-              <td title="Relevé fait le ${esc(formatDate(r.createdAt))}"><b>${esc(nomMois.charAt(0).toUpperCase() + nomMois.slice(1))}</b>${r.corrige ? ` <span title="Corrigé le ${esc(new Date(r.corrige.le).toLocaleString("fr-FR"))} par ${esc(r.corrige.par || "")} — avant : ${esc(Object.values(r.corrige.avant?.valeurs || {}).join(" · "))}" style="color:#1a73e8;font-size:11px">✏️ corrigé</span>` : ""}${r.saisiHorsDate ? ` <span title="Saisi rétroactivement, à une date antérieure" style="color:var(--gold);font-size:11px">🕓 antidaté</span>` : ""}${anomalies.length ? ` <span title="${esc(anomalies.join(" "))}" style="color:var(--red);font-size:11px;font-weight:700">⚠️ à vérifier</span>` : ""}</td>
+              <td title="Relevé fait le ${esc(formatDate(r.createdAt))}"><b>${esc(nomMois.charAt(0).toUpperCase() + nomMois.slice(1))}</b>${r.corrige ? ` <span title="Corrigé le ${esc(new Date(r.corrige.le).toLocaleString("fr-FR"))} par ${esc(r.corrige.par || "")} — avant : ${esc(Object.values(r.corrige.avant?.valeurs || {}).join(" · "))}" style="color:#1a73e8;font-size:11px">✏️ corrigé</span>` : ""}${r.decision?.statut === "accepte" ? ` <span title="Accepté le ${esc(new Date(r.decision.le).toLocaleString("fr-FR"))} par ${esc(r.decision.par || "")}" style="color:var(--green,#2e9e5b);font-size:11px;font-weight:700">✅ validé</span>` : ""}${r.saisiHorsDate ? ` <span title="Saisi rétroactivement, à une date antérieure" style="color:var(--gold);font-size:11px">🕓 antidaté</span>` : ""}${anomalies.length ? ` <span title="${esc(anomalies.join(" "))}" style="color:var(--red);font-size:11px;font-weight:700">⚠️ à vérifier</span>` : ""}</td>
               <td>${clesIndex(compteur).length > 1 ? clesIndex(compteur).map(k => `${k}\u00A0${r.illisibles?.[k] ? "🌫️ illisible" : (r.valeurs?.[k] ?? "?")}`).join(" · ") : (r.illisibles?.valeur ? "🌫️ illisible" : `${r.valeurs?.valeur ?? "?"} ${uniteValeur(compteur)}`)}</td>
               <td title="${esc(titreConso)}">${formatConsoMois(compteur, cm)}</td>
               <td>${esc(r.releveParNom || "")}</td>
@@ -857,7 +871,7 @@ function renderHistoriqueHTML(historique, compteur) {
               </td>
               ${estSuperAdmin ? `<td style="white-space:nowrap"><button class="nav-btn" data-edit-releve="${r.id}" style="padding:3px 8px;font-size:11px" title="Corriger ce relevé (erreur de saisie)">✏️</button> <button class="del-btn" data-del-releve="${r.id}" data-compteur-id="${compteur.id}" style="padding:3px 8px;font-size:11px" title="Supprimer ce relevé (ex. essai/test) — Super Admin uniquement">🗑️</button></td>` : ""}
             </tr>
-          `;}).join("")}
+          `;})(hCalc);}).join("")}
         </tbody>
       </table>
     </div>
@@ -1565,7 +1579,7 @@ function detruireGraphiquesStats() {
 async function renderSchemaCompteurs() {
   mountedContainer.innerHTML = `<div class="stack"><p class="hint">⏳ Chargement des compteurs…</p></div>`;
   if (!statsReleves) {
-    try { statsReleves = await listerTousLesReleves(); }
+    try { statsReleves = (await listerTousLesReleves()).filter(r => r.decision?.statut !== "refuse"); }
     catch (e) { mountedContainer.innerHTML = `<div class="stack"><p class="hint" style="color:var(--red)">❌ ${esc(e.message || String(e))}</p></div>`; return; }
   }
   if (ui.screen !== "schema") return;
@@ -1583,7 +1597,7 @@ async function renderStats() {
   document.getElementById("cpt-stats-retour").addEventListener("click", () => { ui.screen = "liste"; render(); });
 
   if (!statsReleves) {
-    try { statsReleves = await listerTousLesReleves(); }
+    try { statsReleves = (await listerTousLesReleves()).filter(r => r.decision?.statut !== "refuse"); }
     catch (e) { mountedContainer.innerHTML = `<div class="stack"><p class="hint" style="color:var(--red)">❌ ${esc(e.message || String(e))}</p></div>`; return; }
   }
   if (ui.screen !== "stats") return; // l'utilisateur a changé d'écran pendant le chargement
@@ -1597,13 +1611,30 @@ async function renderStats() {
   });
 }
 
+// Relevés à valider (Super Admin) : relevés douteux + index correcteur (compteurs-validation.js).
+async function renderValidationEcran() {
+  mountedContainer.innerHTML = `<div class="stack"><button class="nav-btn" id="cpt-rv-retour">← Retour</button><p class="hint">⏳ Analyse des relevés…</p></div>`;
+  document.getElementById("cpt-rv-retour").addEventListener("click", () => { ui.screen = "liste"; render(); });
+  let mod, rel;
+  try { [mod, rel] = await Promise.all([import("./compteurs-validation.js"), listerTousLesReleves()]); }
+  catch (e) { mountedContainer.innerHTML = `<div class="stack"><p class="hint" style="color:var(--red)">❌ ${esc(e.message || String(e))}</p></div>`; return; }
+  if (ui.screen !== "validation") return;
+  rel = rel.map(r => ({ ...r }));
+  mod.renderValidation(mountedContainer, {
+    compteurs: state.compteurs, sites: state.sites, releves: rel, resolvePhotos,
+    onRetour: () => { ui.screen = "liste"; statsReleves = null; render(); },
+    onCorriger: (c, r, valeurs) => modifierReleve(c.id, r, valeurs, r.createdAt, mountedUser, r.illisibles || {}, { decision: { statut: "corrige", le: Date.now(), par: mountedUser?.nom || mountedUser?.email || "" } }),
+    onDecider: (c, r, statut) => deciderReleve(c.id, r, statut, mountedUser),
+  });
+}
+
 // Rapport énergie & fluides (voir compteurs-rapport.js, chargé à la demande).
 async function renderRapportEnergieEcran() {
   mountedContainer.innerHTML = `<div class="stack"><button class="nav-btn" id="cpt-re-retour">← Retour</button><p class="hint">⏳ Chargement des relevés…</p></div>`;
   document.getElementById("cpt-re-retour").addEventListener("click", () => { ui.screen = "liste"; render(); });
   let mod;
   try {
-    [mod] = await Promise.all([import("./compteurs-rapport.js"), statsReleves ? null : listerTousLesReleves().then(r => { statsReleves = r; })]);
+    [mod] = await Promise.all([import("./compteurs-rapport.js"), statsReleves ? null : listerTousLesReleves().then(r => { statsReleves = r.filter(x => x.decision?.statut !== "refuse"); })]);
   } catch (e) { mountedContainer.innerHTML = `<div class="stack"><p class="hint" style="color:var(--red)">❌ ${esc(e.message || String(e))}</p></div>`; return; }
   if (ui.screen !== "rapport-energie") return;
   mod.renderRapportEnergie(mountedContainer, {

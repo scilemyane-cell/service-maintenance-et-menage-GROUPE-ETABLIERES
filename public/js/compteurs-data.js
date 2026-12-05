@@ -407,19 +407,34 @@ export async function supprimerReleve(compteurId, releveId) {
 // Corrige UN relevé (valeur(s) et/ou date) après une erreur de saisie —
 // Super Admin uniquement (règles Firestore). Garde une trace : anciennes
 // valeurs/date, qui a corrigé et quand. Remet à jour « dernierReleve ».
-export async function modifierReleve(compteurId, releve, valeurs, at, user, illisibles = releve.illisibles || {}) {
+export async function modifierReleve(compteurId, releve, valeurs, at, user, illisibles = releve.illisibles || {}, extra = {}) {
   const maj = {
-    valeurs, illisibles, createdAt: at, majLeMs: Date.now(),
+    ...extra, valeurs, illisibles, createdAt: at, majLeMs: Date.now(),
     corrige: { le: Date.now(), par: user?.nom || user?.email || "Inconnu", avant: { valeurs: releve.valeurs || {}, illisibles: releve.illisibles || {}, createdAt: releve.createdAt || null } },
   };
   if (at !== releve.createdAt) maj.saisiHorsDate = true;
   await updateDoc(doc(db, RELEVES, releve.id), maj);
   majLocale(RELEVES_CACHE, releve.id, maj);
-  const restant = await listerHistoriqueCompteur(compteurId);
+  await majDernierReleve(compteurId);
+}
+
+// « Dernier relevé » du compteur = le plus récent qui n'est pas refusé.
+async function majDernierReleve(compteurId) {
+  const restant = (await listerHistoriqueCompteur(compteurId)).filter(r => r.decision?.statut !== "refuse");
   const dernier = restant[0];
   const dr = dernier ? { at: dernier.createdAt, valeurs: dernier.valeurs, photos: dernier.photos || null, illisibles: dernier.illisibles || {}, releveParNom: dernier.releveParNom } : null;
   majLocale("compteurs", compteurId, { dernierReleve: dr ? { ...dr, majLe: Timestamp.now() } : null });
   await updateDoc(doc(db, COMPTEURS, compteurId), { dernierReleve: dr ? { ...dr, majLe: serverTimestamp() } : null, majLe: serverTimestamp() });
+}
+
+// Décision du responsable sur un relevé douteux (Super Admin, règles Firestore) :
+// « accepte » = le relevé est juste (compté, même s'il recule : compteur remplacé) ;
+// « refuse » = erreur, ignoré dans tous les calculs (gardé barré dans l'historique).
+export async function deciderReleve(compteurId, releve, statut, user) {
+  const maj = { decision: { statut, le: Date.now(), par: user?.nom || user?.email || "Inconnu" }, majLeMs: Date.now() };
+  await updateDoc(doc(db, RELEVES, releve.id), maj);
+  majLocale(RELEVES_CACHE, releve.id, maj);
+  await majDernierReleve(compteurId);
 }
 
 // Écart entre deux relevés, index par index (utilisé pour "+142 m³

@@ -14,10 +14,11 @@
 import { esc } from "./astreinte-logic.js";
 import { db } from "./firebase-init.js";
 import { doc, getDoc, setDoc } from "./firestore-compte.js";
-import { clesIndex, uniteValeur } from "./compteurs-data.js";
+import { uniteValeur } from "./compteurs-data.js";
 import { ENERGIES, estDeduit, normaliserEauChaude } from "./compteurs-schema.js";
 import { rangAssociation } from "./associations-data.js";
 import { telechargerPdfRapport, attacherInfobulles } from "./rapport-pdf.js";
+import { seriesCoherentes } from "./compteurs-coherence.js";
 
 const JOUR = 86400000;
 const MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
@@ -67,26 +68,10 @@ export function moteur(compteurs, releves) {
   const cacheS = new Map(), cacheM = new Map();
   const series = (c) => {
     if (cacheS.has(c.id)) return cacheS.get(c.id);
-    const l = parC.get(c.id) || [];
-    let ecartes = 0;
-    const s = clesIndex(c).map(k => {
-      const brut = l.map(r => [r.createdAt, r.illisibles?.[k] ? NaN : parseFloat(String(r.valeurs?.[k] ?? "").replace(",", "."))]).filter(([, v]) => Number.isFinite(v));
-      const ok = coherents(brut); ecartes += brut.length - ok.length; return ok;
-    }).filter(p => p.length >= 2);
+    const { series: s, ecartes } = seriesCoherentes(c, parC.get(c.id) || []);
     s.ecartes = ecartes;
     cacheS.set(c.id, s); return s;
   };
-  // Un index ne recule jamais. Un relevé qui casse la suite (faute de frappe, index HP/HC inversés,
-  // chiffre en trop) gonflait un mois — la hausse était comptée, la baisse qui suit ignorée.
-  // On garde la plus longue suite de relevés qui ne recule pas ; les autres sont écartés (et signalés).
-  function coherents(pts) {
-    const n = pts.length; if (n < 2) return pts;
-    const L = new Array(n).fill(1), prec = new Array(n).fill(-1);
-    for (let i = 1; i < n; i++) for (let j = 0; j < i; j++) if (pts[j][1] <= pts[i][1] && L[j] + 1 > L[i]) { L[i] = L[j] + 1; prec[i] = j; }
-    let fin = 0; for (let i = 1; i < n; i++) if (L[i] >= L[fin]) fin = i;
-    const garde = []; for (let i = fin; i >= 0; i = prec[i]) garde.push(pts[i]);
-    return garde.reverse();
-  }
   const interp = (pts, ms) => { for (let i = 1; i < pts.length; i++) if (ms <= pts[i][0]) { const [ta, va] = pts[i - 1], [tb, vb] = pts[i]; return tb === ta ? vb : va + (vb - va) * (ms - ta) / (tb - ta); } return pts[pts.length - 1][1]; };
   // Rythme récent (par ms) : du dernier relevé à celui d'au moins 28 jours avant.
   const rythme = (pts) => { const n = pts.length - 1, tn = pts[n][0]; let j = n - 1; while (j > 0 && tn - pts[j][0] < 28 * JOUR) j--; const dt = tn - pts[j][0], dv = pts[n][1] - pts[j][1]; return dt > 0 && dv >= 0 ? dv / dt : null; };
