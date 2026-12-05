@@ -8,6 +8,7 @@ import {
   ecouterMission, ecouterPhotosMission, majMission, ajouterPhotoMission, supprimerPhotoMission,
   passageOuvert, minutesPassees, fmtMin, nbFaits, pieceFaite, tachesFaites, heureFr, jourFr, dateFr,
 } from "./menage-ponctuel-data.js";
+import { srcSur } from "./src-securise.js";
 
 // Aperçu responsable (…&apercu=1) : la fiche telle que l'entreprise la voit, sans rien enregistrer.
 const APERCU = new URLSearchParams(location.search).get("apercu") === "1";
@@ -77,12 +78,12 @@ const phDe = (piece, moment) => photos.filter(p => p.piece === piece && (moment 
 function colonnesAA(i, av, ap, verrou) {
   const col = (moment, liste) => `<div class="gp-aa-col ${moment}">
     <b class="fc-ph-moment ${moment}">${moment === "avant" ? "📷 Avant" : "📷 Après"}</b>
-    ${liste.map(p => `<figure><img src="${p.data}" data-voir="${p.id}" alt="">${!verrou && p.agentUid === user.uid ? `<button data-del-ph="${p.id}" title="Retirer">✕</button>` : ""}<figcaption>${heureFr(p.le)}</figcaption></figure>`).join("")}
+    ${liste.map(p => `<figure><img src="${srcSur(p.data)}" data-voir="${p.id}" alt="">${!verrou && p.agentUid === user.uid ? `<button data-del-ph="${p.id}" title="Retirer">✕</button>` : ""}<figcaption>${heureFr(p.le)}</figcaption></figure>`).join("")}
     ${verrou ? (liste.length ? "" : `<span class="gp-aa-vide">—</span>`) : `<label class="gp-aa-add ${moment}">${liste.length ? "＋ Ajouter" : `Prendre la photo ${moment === "avant" ? "avant" : "après"}`}<input type="file" accept="image/*" capture="environment" multiple data-ph="${i}" data-moment="${moment}" hidden></label>`}
   </div>`;
   return `<div class="gp-aa">${col("avant", av)}${col("apres", ap)}</div>`;
 }
-const vignettes = (liste, modifiable) => liste.length ? `<div class="gp-mini">${liste.map(p => `<figure><img src="${p.data}" data-voir="${p.id}" alt="">${modifiable && p.agentUid === user.uid ? `<button data-del-ph="${p.id}" title="Retirer">✕</button>` : ""}<figcaption>${p.moment === "avant" ? "Avant" : p.moment === "apres" ? "Après" : ""} ${heureFr(p.le)}</figcaption></figure>`).join("")}</div>` : "";
+const vignettes = (liste, modifiable) => liste.length ? `<div class="gp-mini">${liste.map(p => `<figure><img src="${srcSur(p.data)}" data-voir="${p.id}" alt="">${modifiable && p.agentUid === user.uid ? `<button data-del-ph="${p.id}" title="Retirer">✕</button>` : ""}<figcaption>${p.moment === "avant" ? "Avant" : p.moment === "apres" ? "Après" : ""} ${heureFr(p.le)}</figcaption></figure>`).join("")}</div>` : "";
 
 function render() {
   if (!cont) return;

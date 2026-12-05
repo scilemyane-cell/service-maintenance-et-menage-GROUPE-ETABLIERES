@@ -1,3 +1,4 @@
+import { srcSur } from "./src-securise.js";
 // cles-attestation.js — Attestation de remise de clé (document RH).
 // Utilisé par la page de signature (cle-signature.html, accusé de réception)
 // et par l'onglet Clés (consultation / impression PDF / transmission RH).
@@ -58,7 +59,7 @@ export function attestationHTML(p, { base = "" } = {}) {
     <ol class="att-eng">${eng.map(x => `<li>${esc(x)}</li>`).join("")}</ol>
     <p class="att-mini">Texte d'engagement ${esc(p.engagementVersion || VERSION_ENGAGEMENT)}</p>
     <h2>5. Signature</h2>
-    ${p.signature ? `<div class="att-sig"><div><span>Lu et approuvé, signé électroniquement par</span><b>${esc(p.signeNom || p.personneNom)}</b><span>le ${dateHeure(p.signeLe)}</span>${pr.accepte ? `<span>☑ A coché « J'ai lu et j'accepte les conditions ci-dessus »</span>` : ""}</div><img src="${p.signature}" alt="signature"></div>`
+    ${p.signature ? `<div class="att-sig"><div><span>Lu et approuvé, signé électroniquement par</span><b>${esc(p.signeNom || p.personneNom)}</b><span>le ${dateHeure(p.signeLe)}</span>${pr.accepte ? `<span>☑ A coché « J'ai lu et j'accepte les conditions ci-dessus »</span>` : ""}</div><img src="${srcSur(p.signature)}" alt="signature"></div>`
       : `<p class="att-attente">Pas encore signée. Lien envoyé à ${esc(p.personneEmail)}.</p>`}
     ${p.statut === "rendue" ? `<h2>6. Restitution</h2><table class="att-t">${ligne("Restituée le", dateHeure(p.retourLe))}${ligne("Retour enregistré par", esc(p.retourPar))}${ligne("Durée de détention", `${Math.max(0, Math.round((p.retourLe - p.sortieLe) / 86400000))} jours`)}</table>` : ""}
     ${p.signature ? `<h2>${p.statut === "rendue" ? "7" : "6"}. Preuve de signature électronique</h2>

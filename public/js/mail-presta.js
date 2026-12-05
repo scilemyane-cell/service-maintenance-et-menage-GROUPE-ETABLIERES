@@ -1,3 +1,4 @@
+import { srcSur } from "./src-securise.js";
 // mail-presta.js — Mail « pro » pour les prestataires (ménage ponctuel, lien
 // de demande d'intervention) : logo Groupe Établières, encadré récapitulatif
 // et un vrai bouton à cliquer, sans adresse https:// visible.
@@ -39,7 +40,7 @@ export function htmlMail(o, { sansSignature = false } = {}) {
 <body style="margin:0;padding:0;background:#eef1f5">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef1f5"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="540" cellpadding="0" cellspacing="0" style="max-width:540px;width:100%;background:#ffffff;border:1px solid #dfe3e9;border-radius:16px">
-  <tr><td align="center" style="padding:30px 30px 4px"><img src="${LOGO}" alt="Groupe Établières" height="64" style="display:block;height:64px;border:0"></td></tr>
+  <tr><td align="center" style="padding:30px 30px 4px"><img src="${srcSur(LOGO)}" alt="Groupe Établières" height="64" style="display:block;height:64px;border:0"></td></tr>
   <tr><td align="center" style="padding:10px 30px 0">
     ${T(`font-size:12px;letter-spacing:2px;color:${OR};font-weight:700`, esc(o.etiquette || "ACCÈS PRESTATAIRE"))}<br>
     ${T(`font-size:23px;line-height:1.5;color:${BLEU};font-weight:700`, esc(o.titre))}<br>

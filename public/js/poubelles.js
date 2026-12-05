@@ -8,6 +8,7 @@ import { doc, setDoc, onSnapshot, collection, addDoc, deleteDoc, query, where } 
 import { esc, dateKey, addDays, HOLIDAYS } from "./astreinte-logic.js";
 import { compresserImage, voirPhotos } from "./demandes-photos.js";
 import { listeVive } from "./listes-config.js";
+import { srcSur } from "./src-securise.js";
 
 const TYPES = { sortie: ["⬆️", "Sortie des bacs"], rentree: ["⬇️", "Rentrée des bacs"], picking: ["🧤", "Ramassage des déchets (picking)"] };
 // Photos obligatoires selon l'action : bacs + zone, ou avant / après pour le ramassage.
@@ -48,7 +49,7 @@ function carte(x, auj) {
   return `<div class="pb-c ${ok ? "ok" : retard ? "retard" : x.d === auj ? "auj" : ""}">
     <div class="pb-c-t"><span class="pb-ic">${ic}</span><div><b>${lib}</b><small>${esc(x.site || "")}${x.flux ? ` · ${esc(x.flux)}` : ""}</small></div>
       <span class="pb-d">${x.d === auj ? "Aujourd'hui" : frJ(x.d)}${HOLIDAYS.has(x.d) ? " · férié" : ""}</span></div>
-    ${ph.length ? `<div class="pb-ph">${ph.map((p, i) => `<img src="${p.data}" alt="" data-pb-voir="${x.id}" data-i="${i}" title="${LIB_MOMENT[p.moment] || ""}">`).join("")}</div>` : ""}
+    ${ph.length ? `<div class="pb-ph">${ph.map((p, i) => `<img src="${srcSur(p.data)}" alt="" data-pb-voir="${x.id}" data-i="${i}" title="${LIB_MOMENT[p.moment] || ""}">`).join("")}</div>` : ""}
     ${ok ? `<div class="pb-fait">✅ Fait${ph.at(-1)?.le ? ` le ${new Date(ph.at(-1).le).toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}${qui}</div>`
       : `<button class="add-btn pb-go" data-pb-faire="${x.id}">📸 ${retard ? "En retard — " : ""}Cocher avec photos</button>`}
     ${ph.length && estEditeur(user) ? `<button class="del-btn" data-pb-annuler="${x.id}" style="align-self:flex-start;font-size:12px">🗑️ Effacer ce passage (${ph.length} photo${ph.length > 1 ? "s" : ""})</button>` : ""}
@@ -74,7 +75,7 @@ function ligne(x, auj) {
     <button class="fj-coche" ${ok ? "" : `data-pb-faire="${x.id}"`} aria-pressed="${ok}">${SVG_COCHE}
       <span class="fj-label">${ic} ${lib.replace(" (picking)", "")}<small class="fj-derniere">${info}</small></span></button>
     ${ok ? "" : `<button class="pb-cam" data-pb-faire="${x.id}">📸 Faire</button>`}
-    ${ph.length ? `<div class="pb-ph">${ph.map((p, i) => `<img src="${p.data}" alt="" data-pb-voir="${x.id}" data-i="${i}" title="${LIB_MOMENT[p.moment] || ""}">`).join("")}</div>` : ""}
+    ${ph.length ? `<div class="pb-ph">${ph.map((p, i) => `<img src="${srcSur(p.data)}" alt="" data-pb-voir="${x.id}" data-i="${i}" title="${LIB_MOMENT[p.moment] || ""}">`).join("")}</div>` : ""}
     ${ph.length && estEditeur(user) ? `<button class="del-btn" data-pb-annuler="${x.id}" style="font-size:12px">🗑️ Effacer ce passage</button>` : ""}
   </div>`;
 }
@@ -234,7 +235,7 @@ function ouvrirValidation(x) {
     </div></div>`;
   document.body.append(fond);
   const maj = () => {
-    Object.entries(pris).forEach(([k, l]) => { fond.querySelector(`[data-z-l="${k}"]`).innerHTML = l.map((d, i) => `<span class="pb-mini"><img src="${d}" alt=""><button data-rm="${k}" data-i="${i}">✕</button></span>`).join("") || `<small class="hint">Aucune photo</small>`; });
+    Object.entries(pris).forEach(([k, l]) => { fond.querySelector(`[data-z-l="${k}"]`).innerHTML = l.map((d, i) => `<span class="pb-mini"><img src="${srcSur(d)}" alt=""><button data-rm="${k}" data-i="${i}">✕</button></span>`).join("") || `<small class="hint">Aucune photo</small>`; });
     fond.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { pris[b.dataset.rm].splice(+b.dataset.i, 1); maj(); });
     const ok = req.every(([k]) => pris[k].length), bt = fond.querySelector("[data-ok]");
     bt.disabled = !ok; bt.textContent = ok ? "✓ Valider le passage" : `📸 Ajoute les ${req.length} photos pour valider`;

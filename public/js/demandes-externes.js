@@ -11,6 +11,7 @@ import { db } from "./firebase-init.js";
 import { collection, doc, setDoc, updateDoc, onSnapshot, serverTimestamp } from "./firestore-compte.js";
 import { esc } from "./astreinte-logic.js";
 import { creerDemande } from "./demandes-creation.js";
+import { srcSur } from "./src-securise.js";
 
 const LIENS = "liens-demande", EXT = "demandes-externes";
 let liens = [], recues = [], abonne = false, hote = null, ctx = {}, ouvertGestion = false;
@@ -39,7 +40,7 @@ function rendre() {
     <div class="dex-cartes">${nouv.map(r => `<div class="dex-carte">
       <div class="dex-tete"><b>🏠 ${esc(r.site)}${r.local ? ` · ${esc(r.local)}` : ""}</b><span class="dex-urg ${esc(r.urgence || "Normal")}">${esc(r.urgence || "Normal")}</span></div>
       <p class="dex-txt">${esc(r.descriptif || "").replace(/\n/g, "<br>")}</p>
-      ${(r.photos || []).length ? `<div class="dex-photos">${r.photos.map(p => `<a href="${p}" target="_blank" rel="noopener"><img src="${p}" alt=""></a>`).join("")}</div>` : ""}
+      ${(r.photos || []).length ? `<div class="dex-photos">${r.photos.map(p => `<a href="${srcSur(p)}" target="_blank" rel="noopener"><img src="${srcSur(p)}" alt=""></a>`).join("")}</div>` : ""}
       <small>👤 ${esc(`${r.prenom || ""} ${r.nom || ""}`.trim())}${r.societe ? ` · ${esc(r.societe)}` : ""}${r.telephone ? ` · 📞 ${esc(r.telephone)}` : ""} · ${frDate(ms(r.creeLe))}${r.type ? ` · ${esc(r.type)}` : ""}</small>
       <div class="dex-btns"><button type="button" class="dps-annuler" data-dex-refus="${r.id}">✕ Refuser</button><button type="button" class="dps-enregistrer" data-dex-ok="${r.id}">✓ Créer la demande</button></div>
     </div>`).join("")}</div>

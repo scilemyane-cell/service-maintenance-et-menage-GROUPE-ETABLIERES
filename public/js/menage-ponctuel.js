@@ -16,6 +16,7 @@ import {
   creerMission, modifierMission, watchMissions, ecouterPhotosMission, majMission, accesMission, supprimerMission,
   passageOuvert, minutesPassees, fmtMin, nbFaits, pieceFaite, tachesFaites, statutMission, heureFr, jourFr, dateFr, lienMission,
 } from "./menage-ponctuel-data.js";
+import { srcSur } from "./src-securise.js";
 
 let st = { missions: [], invs: {}, photos: [], plans: {} }, ui = { form: false, ouverte: null, draft: null };
 const codesCache = {}; // dossierId → codes boîte à clés
@@ -218,7 +219,7 @@ function detail(m) {
   const s = statutMission(m, actif(m)), ouvert = passageOuvert(m), tot = (m.pieces || []).length, f = nbFaits(m);
   const phs = st.photos, de = (n, mo) => phs.filter(p => p.piece === n && p.moment === mo);
   const autres = phs.filter(p => !(m.pieces || []).some(x => x.nom === p.piece));
-  const fig = (p) => `<figure><img src="${p.data}" data-voir="${p.id}" alt="" loading="lazy"><figcaption><span class="${p.moment === "avant" ? "mp-av" : p.moment === "apres" ? "mp-ap" : ""}">${p.moment === "avant" ? "Avant" : p.moment === "apres" ? "Après" : "Photo"}</span> · ${jourFr(p.le)} ${heureFr(p.le)}</figcaption></figure>`;
+  const fig = (p) => `<figure><img src="${srcSur(p.data)}" data-voir="${p.id}" alt="" loading="lazy"><figcaption><span class="${p.moment === "avant" ? "mp-av" : p.moment === "apres" ? "mp-ap" : ""}">${p.moment === "avant" ? "Avant" : p.moment === "apres" ? "Après" : "Photo"}</span> · ${jourFr(p.le)} ${heureFr(p.le)}</figcaption></figure>`;
   return `<div class="mp-actions"><button class="nav-btn" data-retour>← Retour</button></div>
     <div class="form-card"><span class="mp-badge ${s.cle}">${s.ic} ${s.lib}</span>
       <h3 style="margin:8px 0 2px">🏠 ${esc(m.siteName)} — 🧽 ${esc(m.entreprise)}</h3>
@@ -250,7 +251,7 @@ function detail(m) {
 function imprimer(m) {
   const phs = st.photos, de = (n, mo) => phs.filter(p => p.piece === n && p.moment === mo);
   const autres = phs.filter(p => !(m.pieces || []).some(x => x.nom === p.piece));
-  const img = (p, lib) => `<figure><img src="${p.data}"><figcaption>${lib} · ${jourFr(p.le)} ${heureFr(p.le)}</figcaption></figure>`;
+  const img = (p, lib) => `<figure><img src="${srcSur(p.data)}"><figcaption>${lib} · ${jourFr(p.le)} ${heureFr(p.le)}</figcaption></figure>`;
   const w = window.open("", "_blank"); if (!w) { alert("Autorise les fenêtres pour imprimer."); return; }
   w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Ménage ponctuel — ${esc(m.siteName)}</title><style>
     @page{size:A4 portrait;margin:10mm}body{font:12px/1.4 Arial,sans-serif;color:#111}h1{font-size:18px;margin:0}h2{font-size:14px;margin:14px 0 6px;border-bottom:1px solid #999}

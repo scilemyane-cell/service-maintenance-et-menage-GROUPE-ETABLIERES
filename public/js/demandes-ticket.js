@@ -4,6 +4,7 @@
 // Les zones en pointillés sont modifiables avant impression.
 
 import { esc } from "./astreinte-logic.js";
+import { srcSur } from "./src-securise.js";
 
 const fr = (x) => (x ? String(x).slice(0, 10).split("-").reverse().join("/") : "");
 const nomPropre = (n) => String(n || "").trim().replace(/\S+/g, (m) => m.charAt(0).toUpperCase() + m.slice(1));
@@ -200,7 +201,7 @@ footer{margin-top:18px;font-size:10.5px;color:#777;text-align:center}
 <div class="barre"><button class="copie" id="copier-img" title="Copie le ticket en image : colle-le ensuite dans ton mail (Ctrl+V ou appui long › Coller)">📋 Copier pour un mail</button><button onclick="window.print()">🖨 Imprimer / Enregistrer en PDF</button><button class="sec" id="copier">📝 Copier le texte</button><span class="aide">Les zones en pointillés sont modifiables.</span></div>
 <div class="page">
 <header>
-  <img src="${logo}" alt="Groupe Établières">
+  <img src="${srcSur(logo)}" alt="Groupe Établières">
   <div class="ref"><h1>DEMANDE D'INTERVENTION</h1><div class="num">${esc(l.n)}</div><small>Émise le ${aujourd}</small><br>
   ${urg ? `<span class="urg ${esc(urg)}">${urg === "Critique" ? "⚠ " : ""}${esc(urg.toUpperCase())}</span>` : ""}</div>
 </header>

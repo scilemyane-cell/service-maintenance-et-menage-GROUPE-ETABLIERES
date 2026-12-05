@@ -7,6 +7,7 @@ import { renderQrWithLogo, printQrCard } from "./qr-logo.js";
 import { photosFusion, watchPhotosSemaine, watchPhotosFiche } from "./fiches-photos.js";
 import { tableauDeBordHTML } from "./tracabilite-stats.js";
 import { archiverSemainesTerminees, DOSSIER_DEPT, DOSSIER_INTERNE } from "./tracabilite-archive.js";
+import { srcSur } from "./src-securise.js";
 
 let state = { fiches: [], sites: [], agents: [], photosSemaine: [], photosOuverte: [] };
 let unsubOuverte = null, ouverteSuivie = null;
@@ -206,7 +207,7 @@ function render() {
             const pct = total ? Math.round(done / total * 100) : 0, phs = photosDe(f), nbPh = phs.length;
             return `<button type="button" class="tr-direct-l" data-open="${f.id}"><b>${esc(f.agentNom)}</b><span>${esc(f.siteName)}</span>
               <span class="tr-direct-barre"><i style="width:${pct}%"></i></span><span><b>${done}/${total}</b> semaine${jt ? ` · aujourd'hui ${jd}/${jt}` : ""}${nbPh ? ` · 📷 ${nbPh}` : ""}</span>
-              <small>${f.submitted ? "✓ terminée" : `dernière saisie ${ilYa(ms(f.majLe))}`}</small></button>${nbPh ? `<div class="tr-direct-ph">${[...phs].sort((a, b) => (b.le || 0) - (a.le || 0)).slice(0, 10).map(p => `<figure data-ph-grand="${f.id}|${p.cle}"><img src="${p.data}" alt="" loading="lazy"><figcaption>${p.moment ? `<b class="tr-m ${p.moment}">${p.moment === "avant" ? "Avant" : "Après"}</b> ` : ""}${esc(p.piece || "")}${p.jour ? ` · ${esc(p.jour.toLowerCase())}` : ""}<br>${p.le ? new Date(p.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : ""}</figcaption></figure>`).join("")}</div>` : ""}`; }).join("")}</div></div>`;
+              <small>${f.submitted ? "✓ terminée" : `dernière saisie ${ilYa(ms(f.majLe))}`}</small></button>${nbPh ? `<div class="tr-direct-ph">${[...phs].sort((a, b) => (b.le || 0) - (a.le || 0)).slice(0, 10).map(p => `<figure data-ph-grand="${f.id}|${p.cle}"><img src="${srcSur(p.data)}" alt="" loading="lazy"><figcaption>${p.moment ? `<b class="tr-m ${p.moment}">${p.moment === "avant" ? "Avant" : "Après"}</b> ` : ""}${esc(p.piece || "")}${p.jour ? ` · ${esc(p.jour.toLowerCase())}` : ""}<br>${p.le ? new Date(p.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : ""}</figcaption></figure>`).join("")}</div>` : ""}`; }).join("")}</div></div>`;
       })()}
 
       ${isEditorUser(mountedUser) ? (() => { const av = filtered.filter(f => f.submitted && !f.validee).sort((a, b) => String(a.weekStart).localeCompare(String(b.weekStart)));
@@ -274,7 +275,7 @@ ${ficheHTML(opened, openedSite, lockedDispositif || "")}` : ""}
   mountedContainer.querySelectorAll("[data-ph-grand]").forEach(fg => fg.addEventListener("click", () => {
     const [fid, cle] = fg.dataset.phGrand.split("|"), fi = state.fiches.find(x => x.id === fid), p = fi && photosDe(fi).find(x => x.cle === cle); if (!p) return;
     const v = document.createElement("div"); v.className = "tr-ph-plein";
-    v.innerHTML = `<img src="${p.data}" alt=""><p>${esc([p.moment === "avant" ? "AVANT" : p.moment === "apres" ? "APRÈS" : "", p.piece, p.jour, p.par, p.le ? new Date(p.le).toLocaleString("fr-FR") : "", p.legende].filter(Boolean).join(" · "))}</p>`;
+    v.innerHTML = `<img src="${srcSur(p.data)}" alt=""><p>${esc([p.moment === "avant" ? "AVANT" : p.moment === "apres" ? "APRÈS" : "", p.piece, p.jour, p.par, p.le ? new Date(p.le).toLocaleString("fr-FR") : "", p.legende].filter(Boolean).join(" · "))}</p>`;
     v.onclick = () => v.remove(); document.body.appendChild(v);
   }));
   mountedContainer.querySelectorAll("[data-tr-vue]").forEach(b => b.addEventListener("click", () => { ui.vue = b.dataset.trVue; render(); }));

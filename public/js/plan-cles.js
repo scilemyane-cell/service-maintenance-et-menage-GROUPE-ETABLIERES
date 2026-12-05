@@ -12,6 +12,7 @@ import { esc } from "./astreinte-logic.js";
 import { PDFJS, PDFJS_WORKER } from "./fiches-poste-import.js";
 import { groupesEtages, niveauDe, NIVEAUX } from "./plan-3d.js";
 import { listeVive } from "./listes-config.js";
+import { srcSur } from "./src-securise.js";
 const nomNiveau = (n) => n < -1 ? `Sous-sol ${n}` : n < 0 ? "Sous-sol" : n === 0 ? "RDC" : `R+${n}`;
 
 const refMeta = (id) => doc(db, "config", `plancles-${id}`);
@@ -250,7 +251,7 @@ async function imprimerPlans({ dossier, meta, filtre, charger }) {
   const nbT = Object.fromEntries(Object.keys(TYPES_R).map(t => [t, reps.filter(r => typeR(r) === t).length]));
   const legende = Object.keys(TYPES_R).filter(t => nbT[t]).map(t => `<span><i style="background:${t === "cle" ? COULEURS.rouge : TYPES_R[t].k}"></i>${TYPES_R[t].ic} ${TYPES_R[t].pl} : ${nbT[t]}</span>`).join("");
   const total = imgs.length + Math.max(1, Math.ceil(reps.length / 22));
-  const tete = (sous) => `<header><img src="${logo}" alt=""><div><b>${esc(nomSite(dossier.nom))}</b><small>${sous}</small></div><div class="app"><b>AppSMM</b><small>Service Maintenance &amp; Ménage<br>Groupe Établières</small></div></header>`;
+  const tete = (sous) => `<header><img src="${srcSur(logo)}" alt=""><div><b>${esc(nomSite(dossier.nom))}</b><small>${sous}</small></div><div class="app"><b>AppSMM</b><small>Service Maintenance &amp; Ménage<br>Groupe Établières</small></div></header>`;
   const pied = (k) => `<footer><span>${legende}</span><span>Édité le ${auj}${par ? ` par ${esc(par)}` : ""} · AppSMM</span><span>Page ${k} / ${total}</span></footer>`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(nomSite(dossier.nom))} — ${esc(libFiltre(filtre))}</title><style>
     @page{size:A4 landscape;margin:7mm}*{box-sizing:border-box}body{font-family:system-ui,"Segoe UI",sans-serif;margin:0;color:#14213d;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -263,7 +264,7 @@ async function imprimerPlans({ dossier, meta, filtre, charger }) {
     footer span{display:flex;align-items:center;gap:3mm;flex-wrap:wrap}footer i{display:inline-block;width:3mm;height:3mm;border-radius:50%;margin-right:1mm;vertical-align:middle}
     .liste{flex:1;padding:4mm 5mm;overflow:hidden}.pgl{height:auto;page-break-after:auto}.pgl .liste{overflow:visible}thead{display:table-header-group}tr{page-break-inside:avoid}table{border-collapse:collapse;width:100%;font-size:9pt}th,td{border:1px solid #c9d2e3;padding:1.5mm 2.5mm;text-align:left}th{background:#14213d;color:#fff}tr:nth-child(even) td{background:#f4f6fa}
   </style></head><body>
-  ${imgs.map(({ p, src }, k) => `<div class="pg">${tete(`${esc(p.titre)} · ${esc(libFiltre(filtre))} · ${reps.filter(r => r.p === p.n).length} repère(s)`)}<div class="plan"><img src="${src}"></div>${pied(k + 1)}</div>`).join("")}
+  ${imgs.map(({ p, src }, k) => `<div class="pg">${tete(`${esc(p.titre)} · ${esc(libFiltre(filtre))} · ${reps.filter(r => r.p === p.n).length} repère(s)`)}<div class="plan"><img src="${srcSur(src)}"></div>${pied(k + 1)}</div>`).join("")}
   <div class="pg pgl">${tete(`Liste des repères · ${esc(libFiltre(filtre))} (${reps.length})`)}<div class="liste"><table><thead><tr><th>Repère</th><th>Type</th><th>Plan</th><th>Emplacement / note</th></tr></thead><tbody>${lignes}</tbody></table></div>${pied(`${imgs.length + 1}${total > imgs.length + 1 ? `–${total}` : ""}`)}</div></body></html>`;
   const f = document.createElement("iframe"); f.style.cssText = "position:fixed;left:-20000px;top:0;width:1123px;height:794px;border:0"; document.body.appendChild(f);
   f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
@@ -480,7 +481,7 @@ export function ouvrirPlanCles({ dossier, user, editeur, focus = null }) {
     img.style.width = p.w + "px"; img.style.height = p.h + "px"; scene.style.width = p.w + "px"; scene.style.height = p.h + "px";
     // Mise en page Groupe Établières / AppSMM autour du plan (comme à l'impression).
     scene.style.setProperty("--u", (p.w / 100) + "px");
-    $(".pc-ban").innerHTML = `<img src="${new URL("img/logo-etablieres.png", document.baseURI).href}" alt=""><div><b>${esc(nomSite(dossier.nom))}</b><small>${esc(p.titre || "")}</small></div><div class="app"><b>AppSMM</b><small>Service Maintenance &amp; Ménage · Groupe Établières</small></div>`;
+    $(".pc-ban").innerHTML = `<img src="${srcSur(new URL("img/logo-etablieres.png", document.baseURI).href)}" alt=""><div><b>${esc(nomSite(dossier.nom))}</b><small>${esc(p.titre || "")}</small></div><div class="app"><b>AppSMM</b><small>Service Maintenance &amp; Ménage · Groupe Établières</small></div>`;
     $(".pc-pied").innerHTML = `<span>Plans · repères clés, compteurs, tableaux</span><span>${st.meta.majLe ? `Mis à jour le ${new Date(st.meta.majLe).toLocaleDateString("fr-FR")}` : ""}</span><span>Page ${st.meta.pages.findIndex(x => x.n === n) + 1} / ${st.meta.pages.length}</span>`;
     const cle = `${dossier.id}-${n}`;
     if (!cacheImages.has(cle)) { msg.hidden = false; msg.textContent = "⏳ Chargement de la page…"; img.removeAttribute("src");
@@ -603,7 +604,7 @@ export function ouvrirPlanCles({ dossier, user, editeur, focus = null }) {
     pop.querySelector("[data-relever]")?.addEventListener("click", () => { window.compteurRelevDeepLinkId = sel.cptId; fermer(); if (!window.__allerCategorie?.("compteurs")) { window.compteurRelevDeepLinkId = null; window.toast?.("Le relevé n'est pas accessible avec ce compte."); } });
     const boite = pop.querySelector("[data-ph]");
     if (boite) {
-      const charger = async () => { try { const l = await photosEquipement(sel.id); boite.innerHTML = l.length ? l.map((p, i) => `<img src="${p.data}" data-i="${i}" alt="">`).join("") : `<small>Pas encore de photo.</small>`;
+      const charger = async () => { try { const l = await photosEquipement(sel.id); boite.innerHTML = l.length ? l.map((p, i) => `<img src="${srcSur(p.data)}" data-i="${i}" alt="">`).join("") : `<small>Pas encore de photo.</small>`;
         boite.querySelectorAll("img").forEach(im => im.onclick = async () => { const { voirPhotos } = await import("./demandes-photos.js"); voirPhotos(l, +im.dataset.i); }); } catch (e) { boite.innerHTML = `<small>Photos indisponibles</small>`; } };
       charger();
       pop.querySelectorAll("[data-ph-add]").forEach(inp => inp.addEventListener("change", async (e) => { const fs = [...(e.target.files || [])]; e.target.value = ""; if (!fs.length) return;

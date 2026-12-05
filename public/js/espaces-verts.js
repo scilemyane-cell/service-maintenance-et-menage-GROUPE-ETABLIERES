@@ -16,6 +16,7 @@ import {
   GROUPES, TACHES, watchPassages, creerPassage, majPassage, supprimerPassage, effacerPassageComplet,
   watchPhotosPassage, ajouterPhotoEV, majPhotoEV, supprimerPhotoEV, dernieresDates, joursDepuis, retardsSite,
 } from "./espaces-verts-data.js";
+import { srcSur } from "./src-securise.js";
 
 const EDITEURS = ["super_admin", "admin", "n1"];
 const MOMENTS = { avant: "Avant", apres: "Après", "": "Autre" };
@@ -259,7 +260,7 @@ function blocPrecedent(prec) {
     <summary><b>📋 Passage précédent : ${esc(fmt(prec.date))}</b> <small class="hint">(${ilYa(joursDepuis(prec.date))}, ${esc(prec.agentNom || "")})</small></summary>
     <div class="ev-chips">${tachesFaites(prec).map(t => `<span class="ev-chip">✔ ${esc(t.label)}${prec.obs?.[t.cle] ? ` — ${esc(prec.obs[t.cle])}` : ""}</span>`).join("") || `<span class="hint">Rien de coché.</span>`}</div>
     ${prec.observations ? `<div class="ev-obs">💬 ${esc(prec.observations)}</div>` : ""}
-    ${photosPrec.length ? `<div class="ev-photos">${photosPrec.map(ph => `<figure class="ev-ph"><img src="${ph.data}" alt="" data-voir><figcaption>${esc(MOMENTS[ph.moment || ""])}${ph.legende ? " · " + esc(ph.legende) : ""}</figcaption></figure>`).join("")}</div>` : ""}
+    ${photosPrec.length ? `<div class="ev-photos">${photosPrec.map(ph => `<figure class="ev-ph"><img src="${srcSur(ph.data)}" alt="" data-voir><figcaption>${esc(MOMENTS[ph.moment || ""])}${ph.legende ? " · " + esc(ph.legende) : ""}</figcaption></figure>`).join("")}</div>` : ""}
   </details>`;
 }
 
@@ -281,7 +282,7 @@ function vueFeuille(p) {
       ${fait ? `<input class="ev-note" data-note="${esc(t.cle)}" value="${esc(p.obs?.[t.cle] || "")}" placeholder="Précision (facultatif)" ${modif ? "" : "disabled"}>` : ""}
     </div>`;
   };
-  const vignettes = photos.map(ph => `<figure class="ev-ph"><img src="${ph.data}" alt="" data-voir>
+  const vignettes = photos.map(ph => `<figure class="ev-ph"><img src="${srcSur(ph.data)}" alt="" data-voir>
       <figcaption>
         <select data-ph-moment="${esc(ph.id)}" ${modif ? "" : "disabled"}>${Object.entries(MOMENTS).map(([k, v]) => `<option value="${k}" ${(ph.moment || "") === k ? "selected" : ""}>${v}</option>`).join("")}</select>
         <input data-ph-leg="${esc(ph.id)}" value="${esc(ph.legende || "")}" placeholder="Légende" ${modif ? "" : "disabled"}>
@@ -404,7 +405,7 @@ async function surClic(e) {
     toast(`${ok} passage(s) effacé(s)`, "success"); return;
   }
   const voir = t.closest("[data-voir]");
-  if (voir) { const w = window.open(); if (w) w.document.write(`<title>Photo</title><body style="margin:0;background:#000"><img src="${voir.src}" style="max-width:100%;max-height:100vh;display:block;margin:auto">`); return; }
+  if (voir) { const w = window.open(); if (w) w.document.write(`<title>Photo</title><body style="margin:0;background:#000"><img src="${srcSur(voir.src)}" style="max-width:100%;max-height:100vh;display:block;margin:auto">`); return; }
   if (t.closest("[data-ev-gerer]")) { ui.gererSites = !ui.gererSites; render(); return; }
   if (t.closest("[data-ev-ajouter]")) {
     const nom = (conteneur.querySelector(".ev-nv-site")?.value || "").trim().replace(/\s+/g, " ");
@@ -569,8 +570,12 @@ async function imprimer(siteId) {
   w.document.write("<p style='font-family:sans-serif'>Préparation…</p>");
   const parPassage = {};
   try {
-    const snaps = await Promise.all(liste.map(p => getDocs(query(collection(db, "espaces-verts-photos"), where("passageId", "==", p.id)))));
-    snaps.forEach((sn, i) => { parPassage[liste[i].id] = sn.docs.map(d => d.data()).sort((a, b) => (a.le || 0) - (b.le || 0)); });
+    // Photos de tous les passages en quelques requêtes (lots de 30, limite Firestore du « in »), au lieu d'une par passage.
+    const ids = liste.map(p => p.id), lots = [];
+    for (let i = 0; i < ids.length; i += 30) lots.push(ids.slice(i, i + 30));
+    const snaps = await Promise.all(lots.map(lot => getDocs(query(collection(db, "espaces-verts-photos"), where("passageId", "in", lot)))));
+    snaps.forEach(sn => sn.docs.forEach(d => { const x = d.data(); (parPassage[x.passageId] ||= []).push(x); }));
+    Object.values(parPassage).forEach(l => l.sort((a, b) => (a.le || 0) - (b.le || 0)));
   } catch (e) { console.warn("Photos impression :", e); }
   const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Espaces verts — ${esc(s?.name || "")} — ${annee}</title>
   <style>body{font-family:Arial,sans-serif;font-size:12px;color:#111;margin:18px}h1{font-size:18px;margin:0 0 4px}h2{font-size:14px;margin:18px 0 6px;border-bottom:2px solid #3a7d44;padding-bottom:3px}
@@ -583,7 +588,7 @@ async function imprimer(siteId) {
     <table><tr><th>Prestation</th><th>Fait</th><th>Précision</th></tr>
     ${TACHES.map(t => `<tr><td>${esc(t.label)}</td><td>${p.taches?.[t.cle] ? "✔" : ""}</td><td>${esc(p.obs?.[t.cle] || "")}</td></tr>`).join("")}</table>
     ${p.observations ? `<p><b>Observations :</b> ${esc(p.observations)}</p>` : ""}
-    ${(parPassage[p.id] || []).length ? `<div class="ph">${parPassage[p.id].map(ph => `<figure><img src="${ph.data}"><figcaption>${esc(MOMENTS[ph.moment || ""])}${ph.legende ? " · " + esc(ph.legende) : ""}</figcaption></figure>`).join("")}</div>` : ""}
+    ${(parPassage[p.id] || []).length ? `<div class="ph">${parPassage[p.id].map(ph => `<figure><img src="${srcSur(ph.data)}"><figcaption>${esc(MOMENTS[ph.moment || ""])}${ph.legende ? " · " + esc(ph.legende) : ""}</figcaption></figure>`).join("")}</div>` : ""}
   </div>`).join("")}
   <script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`;
   w.document.open(); w.document.write(html); w.document.close();
