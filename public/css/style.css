@@ -5084,3 +5084,15 @@ body:not(.accueil-gmao) .poste-info { color: var(--text-muted, #6b7280); }
 .dst-pdf .cr-struct{grid-template-columns:auto minmax(0,1fr) !important}
 .dst-pdf .cr-struct .dst-donut{flex-direction:column !important}
 .cr-kpi-cout b{white-space:nowrap;font-size:26px}
+/* Rapport énergie : analyse par site */
+.cr-sites{border-top:5px solid var(--cr-c)}
+.cr-sites-rang{display:flex;flex-direction:column;gap:4px;margin-bottom:6px}
+.cr-ligne-site{grid-template-columns:minmax(0,1.3fr) minmax(0,1.6fr) auto 44px;padding:4px 0}
+.cr-ligne-site .n{display:flex;align-items:center;gap:8px}
+.cr-ligne-site .dst-rang{width:22px;height:22px;font-size:11px;flex-shrink:0}
+.cr-p-empile{display:flex;gap:1px;height:12px !important}
+.cr-p-empile i{border-radius:0 !important}
+.cr-leg{margin:6px 0 10px !important}
+.cr-tab-sites td small.dst-ev{font-size:11.5px}
+@media (max-width:760px){.cr-ligne-site{grid-template-columns:minmax(0,1fr) 70px auto 34px}}
+.dst-pdf .cr-kpi-e b.petit{font-size:17px !important;overflow:visible}
