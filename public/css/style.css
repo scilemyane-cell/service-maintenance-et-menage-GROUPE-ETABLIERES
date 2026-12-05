@@ -5154,3 +5154,8 @@ body:not(.accueil-gmao) .poste-info { color: var(--text-muted, #6b7280); }
 .rv-photo:not(.ok) img{opacity:0}
 .rv-photo figcaption{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);color:#fff;font-size:10px;font-weight:800;text-align:center;padding:2px}
 .rv-creux{background:rgba(138,92,246,.14);color:#6b3fd6}:root[data-theme="sombre"] .rv-creux{color:#b9a0ff}
+.rv-tab th small{display:block;font-size:10px;letter-spacing:0;text-transform:none;font-weight:700}
+.rv-tab .rv-ctx{color:var(--text-dim);font-size:12px}
+.rv-frappe{display:block;color:#1a73e8;font-size:10.5px;font-weight:800}
+.rv-frappe-txt{margin:6px 0 0;font-size:12.5px;background:rgba(26,115,232,.1);border-radius:10px;padding:6px 10px}
+@media (max-width:600px){.rv-tab{font-size:12px}.rv-tab th,.rv-tab td{padding-right:6px}.rv-tab input{width:84px;padding:5px 6px}.rv-tab .rv-ctx{font-size:11px}}
