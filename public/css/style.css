@@ -5153,3 +5153,4 @@ body:not(.accueil-gmao) .poste-info { color: var(--text-muted, #6b7280); }
 .rv-photo img{position:relative;width:100%;height:100%;object-fit:cover;cursor:zoom-in;display:block}
 .rv-photo:not(.ok) img{opacity:0}
 .rv-photo figcaption{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);color:#fff;font-size:10px;font-weight:800;text-align:center;padding:2px}
+.rv-creux{background:rgba(138,92,246,.14);color:#6b3fd6}:root[data-theme="sombre"] .rv-creux{color:#b9a0ff}

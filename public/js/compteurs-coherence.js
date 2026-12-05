@@ -29,7 +29,7 @@ export function totalReleve(c, r) {
 function plusLongueSuite(vals, finForcee = false) {
   const n = vals.length, garde = new Set(); if (!n) return garde;
   const L = new Array(n).fill(1), prec = new Array(n).fill(-1);
-  for (let i = 1; i < n; i++) for (let j = 0; j < i; j++) if (vals[j] <= vals[i] && L[j] + 1 > L[i]) { L[i] = L[j] + 1; prec[i] = j; }
+  for (let i = 1; i < n; i++) for (let j = 0; j < i; j++) if (vals[j] <= vals[i] && L[j] + 1 >= L[i]) { L[i] = L[j] + 1; prec[i] = j; } // à égalité : le relevé le plus proche
   let fin = n - 1;
   if (!finForcee) { fin = 0; for (let i = 1; i < n; i++) if (L[i] >= L[fin]) fin = i; }
   for (let i = fin; i >= 0; i = prec[i]) garde.add(i);
@@ -44,6 +44,9 @@ function avecRemplacements(pts) {
     prec = v; return { ...p, v };
   });
 }
+// Le relevé le plus récent fait foi s'il date de la tournée en cours (moins de 45 jours) :
+// les relevés de ce mois sont justes, ce sont les anciens qui sont corrigés vers lui.
+const ancre = (pts) => pts.length > 1 && pts[pts.length - 1].t >= Date.now() - 45 * JOUR;
 const mediane = (l) => { if (!l.length) return null; const s = [...l].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 // Séries cohérentes pour calculer les consommations : [[ms, valeur], …] par index (un seul « total »
@@ -54,7 +57,7 @@ export function seriesCoherentes(c, rel) {
   let ecartes = 0;
   const series = lecteurs.map(f => {
     const pts = avecRemplacements(l.map(r => ({ t: r.createdAt, v: f(r), r })).filter(p => p.v !== null));
-    const garde = plusLongueSuite(pts.map(p => p.v));
+    const garde = plusLongueSuite(pts.map(p => p.v), ancre(pts));
     ecartes += pts.length - garde.size;
     return pts.filter((_, i) => garde.has(i)).map(p => [p.t, p.v]);
   }).filter(s => s.length >= 2);
@@ -73,8 +76,8 @@ export function analyserCompteur(c, rel) {
   if (pts.length < 2) return out;
   const decimales = pts.every(p => cles.every(k => { const v = valeurIndex(p.r, k); return v === null || Number.isInteger(v); })) ? 0 : 2;
   const arr = (x) => decimales ? Math.round(x * 100) / 100 : Math.round(x);
-  const garde = plusLongueSuite(pts.map(p => p.v));
-  const bons = pts.filter((_, i) => garde.has(i));
+  const garde = plusLongueSuite(pts.map(p => p.v), ancre(pts));
+  let bons = pts.filter((_, i) => garde.has(i));
   const taux = [];
   for (let i = 1; i < bons.length; i++) { const dt = bons[i].t - bons[i - 1].t; if (dt > 2 * JOUR) taux.push((bons[i].v - bons[i - 1].v) / dt); }
   const med = mediane(taux);
@@ -90,17 +93,24 @@ export function analyserCompteur(c, rel) {
   };
   const deja = new Set();
   pts.forEach((p, i) => { if (!garde.has(i) && !p.r.decision) { out.push({ r: p.r, type: "incoherent", total: p.v, totalPropose: attendu(p.t, p.r) }); deja.add(p.r); } });
-  // Chiffre trop haut mais qui ne recule pas (les relevés suivants l'ont dépassé) : pic puis presque rien.
-  if (med > 0 && taux.length >= 3) {
-    for (let i = 1; i < bons.length; i++) {
-      const p = bons[i]; if (p.r.decision || deja.has(p.r)) continue;
-      const avant = (p.v - bons[i - 1].v) / Math.max(1, p.t - bons[i - 1].t);
-      const apres = bons[i + 1] ? (bons[i + 1].v - p.v) / Math.max(1, bons[i + 1].t - p.t) : null;
-      if (avant > 3 * med && (apres === null || apres < 0.4 * med) && (p.v - bons[i - 1].v) - med * (p.t - bons[i - 1].t) > 5) {
-        out.push({ r: p.r, type: "pic", total: p.v, totalPropose: attendu(p.t, p.r), facteur: Math.round(avant / med) }); deja.add(p.r);
-      }
+  // Valeur hors tendance (trop haute ou trop basse) sans reculer : comparée à la droite entre ses
+  // deux voisins fiables ; on écarte la pire, puis on recommence (plusieurs relevés faux d'affilée).
+  // Le dernier relevé (référence) n'est jamais remis en cause ici.
+  const horsTendance = [];
+  for (let tour = 0; tour < 24; tour++) {
+    let pire = null, max = 0;
+    for (let i = 1; i < bons.length - 1; i++) {
+      const a = bons[i - 1], p = bons[i], b = bons[i + 1], D = b.v - a.v;
+      if (p.r.decision || deja.has(p.r) || !(D > 0) || p.t - a.t < 10 * JOUR || b.t - p.t < 10 * JOUR) continue;
+      const e = a.v + D * (p.t - a.t) / (b.t - a.t), ec = Math.abs(p.v - e) / D;
+      if (ec > 0.35 && ec > max) { max = ec; pire = { i, e }; }
     }
+    if (!pire) break;
+    const p = bons[pire.i];
+    horsTendance.push({ r: p.r, type: p.v > pire.e ? "pic" : "creux", total: p.v }); deja.add(p.r);
+    bons = bons.filter((_, k) => k !== pire.i);
   }
+  horsTendance.forEach(o => { o.totalPropose = attendu(o.r.createdAt, o.r); out.push(o); });
   // Électricité multi-index : total cohérent mais répartition qui ne suit pas → index Enedis.
   let bonsIdx = bons;
   const iv = (r, k) => valeurIndex(r, k) ?? 0;
@@ -113,7 +123,7 @@ export function analyserCompteur(c, rel) {
   // (Un relevé validé malgré l'avertissement mais cohérent avec les autres n'est pas listé : rien à corriger.)
 
   // Index correcteur, index par index.
-  const repartir = (t, T, sans) => {
+  const repartir = (t, T, sans, garderJustes = false) => {
     if (T === null || T === undefined) return null;
     if (!mElec) return { [cles[0]]: String(arr(T)) };
     const ref = bonsIdx.filter(p => p.r !== sans);
@@ -129,11 +139,13 @@ export function analyserCompteur(c, rel) {
     const vals = cles.map((k, j) => Math.max(iv(base.r, k), arr(iv(base.r, k) + d * p[j])));
     const ecart = arr(T) - vals.reduce((a, b) => a + b, 0); // le total reste exactement celui voulu
     if (ecart) { let jm = 0; vals.forEach((v, j) => { if (p[j] > p[jm]) jm = j; }); vals[jm] = arr(vals[jm] + ecart); }
+    // Index déjà justes (entre le relevé fiable d'avant et celui d'après) : gardés tels quels.
+    if (garderJustes && A && B) cles.forEach((k, j) => { const e = valeurIndex(sans, k); if (e !== null && e >= iv(A.r, k) && e <= iv(B.r, k) && (e > 0 || !iv(B.r, k))) vals[j] = e; });
     const res = {};
     cles.forEach((k, j) => { res[k] = (valeurIndex(base.r, k) === null && !p[j] && !vals[j]) ? "" : String(vals[j]); });
     return res;
   };
-  out.forEach(o => { o.propose = o.type === "signale" ? null : repartir(o.r.createdAt, o.totalPropose, o.r); });
+  out.forEach(o => { o.propose = repartir(o.r.createdAt, o.totalPropose, o.r, o.type !== "enedis"); });
   return out.sort((a, b) => a.r.createdAt - b.r.createdAt);
 }
 
