@@ -58,7 +58,7 @@ function chargerTarifs(apres) {
 }
 
 // ---------- calcul des consommations ----------
-function moteur(compteurs, releves) {
+export function moteur(compteurs, releves) {
   if (moteurCache && moteurCache.c === compteurs && moteurCache.r === releves) return moteurCache.m;
   const MAINTENANT = Date.now();
   const parC = new Map();
@@ -68,9 +68,25 @@ function moteur(compteurs, releves) {
   const series = (c) => {
     if (cacheS.has(c.id)) return cacheS.get(c.id);
     const l = parC.get(c.id) || [];
-    const s = clesIndex(c).map(k => l.map(r => [r.createdAt, r.illisibles?.[k] ? NaN : parseFloat(String(r.valeurs?.[k] ?? "").replace(",", "."))]).filter(([, v]) => Number.isFinite(v))).filter(p => p.length >= 2);
+    let ecartes = 0;
+    const s = clesIndex(c).map(k => {
+      const brut = l.map(r => [r.createdAt, r.illisibles?.[k] ? NaN : parseFloat(String(r.valeurs?.[k] ?? "").replace(",", "."))]).filter(([, v]) => Number.isFinite(v));
+      const ok = coherents(brut); ecartes += brut.length - ok.length; return ok;
+    }).filter(p => p.length >= 2);
+    s.ecartes = ecartes;
     cacheS.set(c.id, s); return s;
   };
+  // Un index ne recule jamais. Un relevé qui casse la suite (faute de frappe, index HP/HC inversés,
+  // chiffre en trop) gonflait un mois — la hausse était comptée, la baisse qui suit ignorée.
+  // On garde la plus longue suite de relevés qui ne recule pas ; les autres sont écartés (et signalés).
+  function coherents(pts) {
+    const n = pts.length; if (n < 2) return pts;
+    const L = new Array(n).fill(1), prec = new Array(n).fill(-1);
+    for (let i = 1; i < n; i++) for (let j = 0; j < i; j++) if (pts[j][1] <= pts[i][1] && L[j] + 1 > L[i]) { L[i] = L[j] + 1; prec[i] = j; }
+    let fin = 0; for (let i = 1; i < n; i++) if (L[i] >= L[fin]) fin = i;
+    const garde = []; for (let i = fin; i >= 0; i = prec[i]) garde.push(pts[i]);
+    return garde.reverse();
+  }
   const interp = (pts, ms) => { for (let i = 1; i < pts.length; i++) if (ms <= pts[i][0]) { const [ta, va] = pts[i - 1], [tb, vb] = pts[i]; return tb === ta ? vb : va + (vb - va) * (ms - ta) / (tb - ta); } return pts[pts.length - 1][1]; };
   // Rythme récent (par ms) : du dernier relevé à celui d'au moins 28 jours avant.
   const rythme = (pts) => { const n = pts.length - 1, tn = pts[n][0]; let j = n - 1; while (j > 0 && tn - pts[j][0] < 28 * JOUR) j--; const dt = tn - pts[j][0], dv = pts[n][1] - pts[j][1]; return dt > 0 && dv >= 0 ? dv / dt : null; };
@@ -104,7 +120,8 @@ function moteur(compteurs, releves) {
   };
   const comptes = compteurs.filter(c => !parentDe(c) || estDeduit(c));
   let premier = Infinity; releves.forEach(r => { if (r.createdAt && parId.has(r.compteurId) && r.createdAt < premier) premier = r.createdAt; });
-  const m = { propre, comptes, MAINTENANT, premierMois: Number.isFinite(premier) ? cleMois(new Date(premier)) : cleMois(new Date()) };
+  const ecartes = (c) => series(c).ecartes || 0;
+  const m = { propre, comptes, ecartes, MAINTENANT, premierMois: Number.isFinite(premier) ? cleMois(new Date(premier)) : cleMois(new Date()) };
   moteurCache = { c: compteurs, r: releves, m };
   return m;
 }
@@ -228,6 +245,7 @@ export function renderRapportEnergie(container, opts) {
   const vE = (e, src = parE) => somme(src.get(e) || [], r => r.v);
   const eurE = (e, src = parE) => somme(src.get(e) || []);
   const estPart = total > 0 ? Math.round(somme(R, r => r.est * (T[r.e] || 0)) / total * 100) : 0;
+  const nbEcartes = perimetre.reduce((t, c) => t + M.ecartes(c), 0);
   const mesures = new Set(R.map(r => r.c.id));
   const sansMesure = perimetre.filter(c => !mesures.has(c.id));
   const d0 = deCle(mois[0]), dFin = new Date(Math.min(ajMois(deCle(mois[mois.length - 1]), 1).getTime() - JOUR, M.MAINTENANT));
@@ -327,7 +345,7 @@ export function renderRapportEnergie(container, opts) {
         parts: ens.map(e => { const le = lm.filter(r => r.e === e.id); return { v: somme(le), c: e.couleur, tip: `<b>${esc(nom)} · ${libMois(k)}</b><br>${e.icone} ${qte(somme(le, r => r.v), unite(e.id))} · ${eur(somme(le))}${le.some(r => r.est > 0) ? "<br><i>en partie estimé</i>" : ""}` }; }) }; });
     const parC = grouper(l, r => r.c.id);
     const compteursL = cs.slice().sort((a, b) => EN.findIndex(e => e.id === a.type) - EN.findIndex(e => e.id === b.type) || String(a.nom || "").localeCompare(String(b.nom || ""), "fr", { numeric: true }))
-      .map(c => { const lc = parC.get(c.id) || [], e = EN.find(x => x.id === c.type); return `<tr><td>${e?.icone || ""} ${esc(c.nom || e?.label || "")}${c.logement ? ` · Logt ${esc(c.logement)}` : ""}${lc.some(r => r.est > 0) ? ` <span class="cr-est">*</span>` : ""}</td><td>${lc.length ? qte(somme(lc, r => r.v), unite(c.type)) : `<span class="dst-muet">pas de mesure</span>`}</td><td>${lc.length ? eur(somme(lc)) : "—"}</td></tr>`; }).join("");
+      .map(c => { const lc = parC.get(c.id) || [], e = EN.find(x => x.id === c.type); return `<tr><td>${e?.icone || ""} ${esc(c.nom || e?.label || "")}${c.logement ? ` · Logt ${esc(c.logement)}` : ""}${lc.some(r => r.est > 0) ? ` <span class="cr-est">*</span>` : ""}${M.ecartes(c) ? `<small class="cr-ecart">⚠️ ${M.ecartes(c)} relevé${M.ecartes(c) > 1 ? "s" : ""} incohérent${M.ecartes(c) > 1 ? "s" : ""} écarté${M.ecartes(c) > 1 ? "s" : ""}</small>` : ""}</td><td>${lc.length ? qte(somme(lc, r => r.v), unite(c.type)) : `<span class="dst-muet">pas de mesure</span>`}</td><td>${lc.length ? eur(somme(lc)) : "—"}</td></tr>`; }).join("");
     return `<section class="dst-carte cr-fiche" style="--cr-c:${couleurAs(as)}">
       <div class="cr-fiche-tete">
         <div><span class="cr-fiche-as" style="background:${couleurAs(as)}">${esc(as)}</span><h3>🏢 ${esc(nom)}</h3><p>${cs.length} compteur${cs.length > 1 ? "s" : ""} · ${libPeriode} · ${libDates}</p></div>
@@ -418,7 +436,7 @@ export function renderRapportEnergie(container, opts) {
     ${sitesFiches.map(x => ficheSite(x.id)).join("")}
 
     <section class="dst-carte cr-fiab">
-      <div class="dst-carte-tete"><div><h3>🔎 Fiabilité et tarifs</h3><p>${perimetre.length} compteur(s) compté(s) · ${perimetre.length - sansMesure.length} mesuré(s) sur la période${estPart ? ` · ${estPart} % du coût estimé` : ""}</p></div></div>
+      <div class="dst-carte-tete"><div><h3>🔎 Fiabilité et tarifs</h3><p>${perimetre.length} compteur(s) compté(s) · ${perimetre.length - sansMesure.length} mesuré(s) sur la période${estPart ? ` · ${estPart} % du coût estimé` : ""}${nbEcartes ? ` · ${nbEcartes} relevé(s) incohérent(s) écarté(s) (index qui recule : faute de frappe, index inversés) — voir les fiches des sites` : ""}</p></div></div>
       <div class="cr-tarifs-l">${energies.map(e => `<span class="cr-puce">${e.icone} ${e.label} : <b>${T[e.id].toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} € / ${unite(e.id)}</b></span>`).join("")}</div>
       <p class="dst-note cr-n">Tarifs moyens HT (abonnement et taxes lissés) à ajuster avec les factures${tarifsInfo ? ` · mis à jour le ${new Date(tarifsInfo.le).toLocaleDateString("fr-FR")}${tarifsInfo.par ? ` par ${esc(nomCourt(tarifsInfo.par))}` : ""}` : " · valeurs par défaut"}. Gaz en m³ (≈ 11 kWh / m³). Sous-compteurs déduits du compteur général, eau chaude « pour info » non ajoutée.</p>
       ${peutModifier ? `<details class="eff-choix cr-edit"><summary>✏️ Modifier les tarifs</summary>

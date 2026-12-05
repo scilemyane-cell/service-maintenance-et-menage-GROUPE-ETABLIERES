@@ -5121,3 +5121,4 @@ body:not(.accueil-gmao) .poste-info { color: var(--text-muted, #6b7280); }
 @media (max-width:760px){.cr-fiche-e{grid-template-columns:1fr 1fr}.cr-fiche-g{grid-template-columns:1fr}.cr-fiche-tot{text-align:left}.cr-fiche-tot div{justify-content:flex-start}}
 .dst-pdf .cr-fiche-e{grid-template-columns:repeat(var(--n),minmax(0,1fr)) !important}
 .dst-pdf .cr-fiche-g{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) !important}
+.cr-ecart{display:block;color:var(--dst-crit);font-weight:700;font-size:11px}
