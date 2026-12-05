@@ -274,6 +274,32 @@ export function renderRapportEnergie(container, opts) {
     return colonnes(cols, { h: 210 });
   };
 
+  // Analyse PAR SITE, une carte par structure : chaque site avec ses catégories,
+  // son total, sa part dans la structure et son évolution.
+  const parSiteP = P ? grouper(P, r => r.siteId) : new Map();
+  const parSiteR = grouper(R, r => r.siteId);
+  const analyseSites = (n) => {
+    const ids = [...new Set(perimetre.filter(c => asDe(c) === n).map(c => c.dossierId))];
+    const lignes = ids.map(id => {
+      const l = parSiteR.get(id) || [], lp = parSiteP.get(id) || null;
+      const c0 = perimetre.find(c => c.dossierId === id);
+      return { id, n: nomCourt(siteDe.get(id)?.nom || c0?.dossierNom) || "Site sans nom", l, eur: somme(l), eurP: lp && lp.length ? somme(lp) : null, est: l.some(r => r.est > 0) };
+    }).sort((a, b) => b.eur - a.eur || a.n.localeCompare(b.n, "fr"));
+    if (!lignes.length) return "";
+    const tAs = somme(lignes, x => x.eur), tAsP = P ? somme(parAsP.get(n) || []) : null, maxS = Math.max(1, ...lignes.map(x => x.eur));
+    const ens = energies.filter(e => perimetre.some(c => asDe(c) === n && c.type === e.id));
+    const cell = (l, e) => { const le = l.filter(r => r.e === e.id); if (!le.length) return `<span class="dst-muet">—</span>`; return `${eur(somme(le))}<small class="cr-q">${qte(somme(le, r => r.v), unite(e.id))}</small>`; };
+    return `<section class="dst-carte cr-sites" style="--cr-c:${couleurAs(n)}">
+      <div class="dst-carte-tete"><div><h3>🏢 Analyse par site — ${esc(n)}</h3><p>${lignes.length} site${lignes.length > 1 ? "s" : ""} · ${eur(tAs)} estimés ${libPeriode}${tAsP > 0 ? ` · ${tAs >= tAsP ? "+" : ""}${Math.round((tAs - tAsP) / tAsP * 100)} % vs période préc.` : ""}</p></div></div>
+      <div class="cr-sites-rang">${lignes.filter(x => x.eur > 0).map((x, i) => `<div class="cr-ligne cr-ligne-site" data-tip="<b>${esc(x.n)}</b><br>${ens.map(e => { const le = x.l.filter(r => r.e === e.id); return le.length ? `${e.icone} ${qte(somme(le, r => r.v), unite(e.id))} · ${eur(somme(le))}` : ""; }).filter(Boolean).join("<br>")}"><span class="n"><span class="dst-rang">${i + 1}</span>${esc(x.n)}</span><span class="p cr-p-empile">${ens.map(e => { const v = somme(x.l.filter(r => r.e === e.id)); return v > 0 ? `<i style="width:${v / maxS * 100}%;background:${e.couleur}"></i>` : ""; }).join("")}</span><b>${eur(x.eur)}</b><small>${pctDe(x.eur, tAs)} %</small></div>`).join("")}</div>
+      <ul class="dst-leg dst-leg-h cr-leg">${ens.map(e => `<li><i style="background:${e.couleur}"></i><span>${e.label}</span></li>`).join("")}</ul>
+      <table class="dst-tab cr-tab cr-tab-sites"><thead><tr><th>Site</th>${ens.map(e => `<th>${e.icone} ${e.label}</th>`).join("")}<th>Total</th><th>Évolution<small>vs période préc.</small></th></tr></thead><tbody>
+        ${lignes.map(x => `<tr><td><b>${esc(x.n)}</b>${x.est ? ` <span class="cr-est" title="En partie estimé">*</span>` : ""}${!x.l.length ? `<small class="cr-q">pas de mesure</small>` : ""}</td>${ens.map(e => `<td>${cell(x.l, e)}</td>`).join("")}<td><b>${x.l.length ? eur(x.eur) : "—"}</b></td><td>${x.eurP > 0 && x.l.length ? evolTag(x.eur, x.eurP, { kpi: true }) : `<span class="dst-muet">—</span>`}</td></tr>`).join("")}
+        ${lignes.length > 1 ? `<tr class="dst-tot"><td>Total ${esc(n)}</td>${ens.map(e => `<td>${cell(lignes.flatMap(x => x.l), e)}</td>`).join("")}<td>${eur(tAs)}</td><td>${tAsP > 0 ? evolTag(tAs, tAsP, { kpi: true }) : "—"}</td></tr>` : ""}
+      </tbody></table>
+    </section>`;
+  };
+
   // Une carte par catégorie
   const carteEnergie = (e) => {
     const l = parE.get(e.id) || [], v = vE(e.id), t = eurE(e.id), vp = P ? vE(e.id, parEP) : null, u = unite(e.id);
@@ -327,6 +353,8 @@ export function renderRapportEnergie(container, opts) {
       <div class="dst-carte-tete"><div><h3>📝 Synthèse</h3><p>${P ? `Comparaison avec ${st.periode === "mois" ? "le mois précédent" : "la période précédente de même durée"} (${libMois(moisPrec[0])}${moisPrec.length > 1 ? ` → ${libMois(moisPrec[moisPrec.length - 1])}` : ""})` : "Pas de comparaison : pas de relevés sur la période précédente"}</p></div></div>
       <ul>${phrases.map(p => `<li>${p}</li>`).join("")}</ul>
     </section>
+
+    ${(st.association ? [st.association] : structures).map(analyseSites).join("")}
 
     ${total > 0 ? `<section class="dst-carte">
       <div class="dst-carte-tete"><div><h3>🏛️ Coût estimé par structure</h3><p>Toutes catégories · ${libPeriode}</p></div></div>
