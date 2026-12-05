@@ -81,7 +81,8 @@ export function moteur(compteurs, releves) {
     series(c).forEach(pts => {
       const p0 = pts[0][0], p1 = pts[pts.length - 1][0];
       let v = 0, compte = false;
-      const x = Math.max(a, p0), y = Math.min(b, p1);
+      // Premier relevé fait jusqu'au 15 du mois (relevé du mois précédent) : le mois démarre quand même au 1er.
+      const x = p0 > a && p0 - a <= 16 * JOUR ? a : Math.max(a, p0), y = Math.min(b, p1);
       if (y > x) { const d = interp(pts, y) - interp(pts, x); if (d >= 0) { v = d; compte = true; } }
       // Après le dernier relevé : estimation au rythme récent (62 jours au plus).
       const deb = Math.max(a, p1), fin = Math.min(b, p1 + 62 * JOUR);
