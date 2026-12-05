@@ -26,10 +26,19 @@ export function totalReleve(c, r) {
 
 // Plus longue suite de valeurs qui ne recule pas → indices gardés. finForcee : la suite se termine
 // sur le dernier point (le relevé le plus récent fait foi).
-function plusLongueSuite(vals, finForcee = false) {
+function plusLongueSuite(vals, finForcee = false, temps = null) {
   const n = vals.length, garde = new Set(); if (!n) return garde;
+  // À longueur égale, on garde la suite la plus régulière : celle dont le rythme est le plus proche
+  // du rythme habituel du compteur (un relevé faux crée un bond ou un trou).
+  const rythmes = [];
+  if (temps) for (let i = 1; i < n; i++) { const dt = temps[i] - temps[i - 1], dv = vals[i] - vals[i - 1]; if (dt > 0 && dv >= 0) rythmes.push(dv / dt); }
+  const med = rythmes.length ? [...rythmes].sort((a, b) => a - b)[rythmes.length >> 1] : null;
+  const ecart = (j, i) => (temps && med !== null && temps[i] > temps[j] ? Math.abs((vals[i] - vals[j]) / (temps[i] - temps[j]) - med) : 0);
   const L = new Array(n).fill(1), prec = new Array(n).fill(-1);
-  for (let i = 1; i < n; i++) for (let j = 0; j < i; j++) if (vals[j] <= vals[i] && L[j] + 1 >= L[i]) { L[i] = L[j] + 1; prec[i] = j; } // à égalité : le relevé le plus proche
+  for (let i = 1; i < n; i++) for (let j = 0; j < i; j++) {
+    if (vals[j] > vals[i]) continue;
+    if (L[j] + 1 > L[i] || (L[j] + 1 === L[i] && prec[i] >= 0 && ecart(j, i) < ecart(prec[i], i))) { L[i] = L[j] + 1; prec[i] = j; }
+  }
   let fin = n - 1;
   if (!finForcee) { fin = 0; for (let i = 1; i < n; i++) if (L[i] >= L[fin]) fin = i; }
   for (let i = fin; i >= 0; i = prec[i]) garde.add(i);
@@ -47,6 +56,26 @@ function avecRemplacements(pts) {
 // Le relevé le plus récent fait foi s'il date de la tournée en cours (moins de 45 jours) :
 // les relevés de ce mois sont justes, ce sont les anciens qui sont corrigés vers lui.
 const ancre = (pts) => pts.length > 1 && pts[pts.length - 1].t >= Date.now() - 45 * JOUR;
+// Faute de frappe sur UN chiffre (chiffre changé, oublié, en trop, deux chiffres inversés) qui donne une
+// valeur entre le relevé fiable d'avant et celui d'après → la plus proche de la valeur attendue.
+export function fauteDeFrappe(e, lo, hi, cible) {
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi < lo) return null;
+  const s = String(Math.round(e)), c = new Set();
+  for (let i = 0; i < s.length; i++) {
+    for (let d = 0; d <= 9; d++) c.add(s.slice(0, i) + d + s.slice(i + 1));
+    c.add(s.slice(0, i) + s.slice(i + 1));
+    if (i < s.length - 1) c.add(s.slice(0, i) + s[i + 1] + s[i] + s.slice(i + 2));
+  }
+  for (let i = 0; i <= s.length; i++) for (let d = 0; d <= 9; d++) c.add(s.slice(0, i) + d + s.slice(i));
+  let best = null;
+  for (const x of c) {
+    if (!x || (x.length > 1 && x[0] === "0")) continue;
+    const v = Number(x); if (v === Math.round(e) || v < lo || v > hi) continue;
+    if (best === null || Math.abs(v - cible) < Math.abs(best - cible)) best = v;
+  }
+  // Retenue seulement si elle tombe près de la valeur attendue (sinon ce n'est qu'une coïncidence).
+  return best !== null && Math.abs(best - cible) <= Math.max(2, 0.25 * (hi - lo)) ? best : null;
+}
 const mediane = (l) => { if (!l.length) return null; const s = [...l].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 // Séries cohérentes pour calculer les consommations : [[ms, valeur], …] par index (un seul « total »
@@ -57,7 +86,7 @@ export function seriesCoherentes(c, rel) {
   let ecartes = 0;
   const series = lecteurs.map(f => {
     const pts = avecRemplacements(l.map(r => ({ t: r.createdAt, v: f(r), r })).filter(p => p.v !== null));
-    const garde = plusLongueSuite(pts.map(p => p.v), ancre(pts));
+    const garde = plusLongueSuite(pts.map(p => p.v), ancre(pts), pts.map(p => p.t));
     ecartes += pts.length - garde.size;
     return pts.filter((_, i) => garde.has(i)).map(p => [p.t, p.v]);
   }).filter(s => s.length >= 2);
@@ -76,7 +105,7 @@ export function analyserCompteur(c, rel) {
   if (pts.length < 2) return out;
   // Index correcteur toujours en nombre entier (jamais de virgule), comme sur l'afficheur du compteur.
   const arr = (x) => Math.round(x);
-  const garde = plusLongueSuite(pts.map(p => p.v), ancre(pts));
+  const garde = plusLongueSuite(pts.map(p => p.v), ancre(pts), pts.map(p => p.t));
   let bons = pts.filter((_, i) => garde.has(i));
   const taux = [];
   for (let i = 1; i < bons.length; i++) { const dt = bons[i].t - bons[i - 1].t; if (dt > 2 * JOUR) taux.push((bons[i].v - bons[i - 1].v) / dt); }
@@ -116,7 +145,7 @@ export function analyserCompteur(c, rel) {
   const iv = (r, k) => valeurIndex(r, k) ?? 0;
   if (mElec) {
     const ok = new Set(bons.map((_, i) => i));
-    cles.forEach(k => { const g = plusLongueSuite(bons.map(p => iv(p.r, k)), true); bons.forEach((_, i) => { if (!g.has(i)) ok.delete(i); }); });
+    cles.forEach(k => { const g = plusLongueSuite(bons.map(p => iv(p.r, k)), true, bons.map(p => p.t)); bons.forEach((_, i) => { if (!g.has(i)) ok.delete(i); }); });
     bonsIdx = bons.filter((_, i) => ok.has(i) && !deja.has(bons[i].r));
     bons.forEach((p, i) => { if (!ok.has(i) && !p.r.decision && !deja.has(p.r)) { out.push({ r: p.r, type: "enedis", total: p.v, totalPropose: p.v }); deja.add(p.r); } });
   }
@@ -124,11 +153,16 @@ export function analyserCompteur(c, rel) {
 
   // Index correcteur, index par index.
   const estimeDepuisSuivant = new Set();
-  const repartir = (t, T, sans, garderJustes = false) => {
+  const repartir = (t, T, sans, garderJustes = false, o = {}) => {
     if (T === null || T === undefined) return null;
-    if (!mElec) return { [cles[0]]: String(arr(T)) };
-    const ref = bonsIdx.filter(p => p.r !== sans);
+    const ref = (mElec ? bonsIdx : bons).filter(p => p.r !== sans);
     const A = [...ref].reverse().find(p => p.t < t), B = ref.find(p => p.t > t);
+    o.avant = A?.r || null; o.apres = B?.r || null; o.frappes = [];
+    if (!mElec) {
+      const e = valeurIndex(sans, cles[0]), f = e !== null && A && B ? fauteDeFrappe(e, A.v, B.v, T) : null;
+      if (f !== null) { o.frappes.push({ k: cles[0], de: e, vers: f }); return { [cles[0]]: String(f) }; }
+      return { [cles[0]]: String(arr(T)) };
+    }
     const parts = (x, y) => (y.v > x.v ? cles.map(k => (iv(y.r, k) - iv(x.r, k)) / (y.v - x.v)) : null);
     const partsDe = (x) => cles.map(k => (x.v ? iv(x.r, k) / x.v : 1 / cles.length));
     let base, p = null, vals;
@@ -148,12 +182,22 @@ export function analyserCompteur(c, rel) {
     const ordre = cles.map((_, j) => j).sort((a, b) => p[b] - p[a]);
     for (const j of ordre) { if (!ecart) break; const marge = ecart > 0 ? hi[j] - vals[j] : vals[j] - lo[j]; const m = Math.sign(ecart) * Math.min(Math.abs(ecart), marge); vals[j] = arr(vals[j] + m); ecart = arr(ecart - m); }
     // Index déjà justes (entre le relevé fiable d'avant et celui d'après) : gardés tels quels.
-    if (garderJustes && A && B) cles.forEach((k, j) => { const e = valeurIndex(sans, k); if (e !== null && e >= iv(A.r, k) && e <= iv(B.r, k) && (e > 0 || !iv(B.r, k))) vals[j] = e; });
+    if (garderJustes && A && B) cles.forEach((k, j) => {
+      const e = valeurIndex(sans, k); if (e === null) return;
+      if (e >= iv(A.r, k) && e <= iv(B.r, k) && (e > 0 || !iv(B.r, k))) { vals[j] = e; return; }
+      const f = fauteDeFrappe(e, iv(A.r, k), iv(B.r, k), vals[j]); // un chiffre de travers ?
+      if (f !== null) { vals[j] = f; o.frappes.push({ k, de: e, vers: f }); }
+    });
     const res = {};
     cles.forEach((k, j) => { res[k] = (valeurIndex(base.r, k) === null && !p[j] && !vals[j]) ? "" : String(vals[j]); });
     return res;
   };
-  out.forEach(o => { o.propose = repartir(o.r.createdAt, o.totalPropose, o.r, o.type !== "enedis"); if (estimeDepuisSuivant.has(o.r)) o.premier = true; });
+  out.forEach(o => {
+    o.propose = repartir(o.r.createdAt, o.totalPropose, o.r, o.type !== "enedis", o);
+    if (estimeDepuisSuivant.has(o.r)) o.premier = true;
+    // « Index Enedis » seulement si la correction garde vraiment le total ; sinon c'est une erreur de saisie.
+    if (o.type === "enedis" && o.propose && Math.round(cles.reduce((t, k) => t + (Number(o.propose[k]) || 0), 0)) !== Math.round(o.total)) o.type = "incoherent";
+  });
   return out.sort((a, b) => a.r.createdAt - b.r.createdAt);
 }
 

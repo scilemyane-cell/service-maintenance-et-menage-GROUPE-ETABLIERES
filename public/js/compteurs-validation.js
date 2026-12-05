@@ -15,6 +15,7 @@ const TYPES = {
 };
 const ICONES = { elec: "⚡", eau: "💧", gaz: "🔥", chauffage: "♨️", geothermie: "🌍" };
 const nomCourt = (n) => String(n || "").replace(/\s*\([^)]*@[^)]*\)\s*/g, " ").replace(/\S+@\S+/g, "").replace(/\s{2,}/g, " ").trim();
+const dc = (r) => new Date(r.createdAt).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" });
 const nf = (n) => (n === null || n === undefined || !Number.isFinite(Number(n)) ? "—" : Number(n).toLocaleString("fr-FR", { maximumFractionDigits: 2 }));
 
 export function compterRelevesAValider(compteurs, releves) {
@@ -40,12 +41,13 @@ export function renderValidation(container, opts) {
         <div><b>${new Date(r.createdAt).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}</b> · ${esc(r.releveParNom || "?")}${r.saisiHorsDate ? " · 🕓 antidaté" : ""}</div>
         <span class="rv-type rv-${o.type}" title="${esc(T.txt)}">${T.ic} ${T.lib}</span>
       </div>
+      ${(o.frappes || []).length ? `<p class="rv-frappe-txt">✍️ Faute de frappe probable : ${o.frappes.map(f => `<b>${nf(f.de)}</b> → <b>${nf(f.vers)}</b>`).join(", ")} (un seul chiffre de travers, et la valeur tombe pile entre le relevé d'avant et celui d'après).</p>` : ""}
       <p class="rv-txt">${esc(T.txt)}${o.premier ? ` <b>Premier relevé du compteur : rien de fiable avant lui, la répartition est estimée d'après le relevé suivant — vérifie avec la photo, ou refuse-le s'il ne sert que de point de départ.</b>` : ""}</p>
       <div class="rv-corps">
-        <table class="rv-tab"><thead><tr><th>Index</th><th>Saisi</th><th>Index correcteur</th></tr></thead><tbody>
-          ${cles.map(k => `<tr><td>${esc(cles.length > 1 ? libelleIndex(c, k) : "Index")}</td><td class="${o.propose && String(o.propose[k] ?? "") !== String(r.valeurs?.[k] ?? "") ? "rv-saisi" : ""}">${r.illisibles?.[k] ? "🌫️ illisible" : esc(r.valeurs?.[k] || "—")}</td>
-            <td><input type="text" inputmode="decimal" data-rv-k="${esc(k)}" value="${esc(o.propose ? o.propose[k] ?? "" : (r.valeurs?.[k] ?? ""))}"> <small>${esc(u)}</small></td></tr>`).join("")}
-          ${totSaisi !== null ? `<tr class="rv-tot"><td>Total</td><td>${nf(totSaisi)}</td><td>${nf(totProp ?? totSaisi)} ${esc(u)}${o.type === "enedis" ? ` <small>(identique)</small>` : ""}</td></tr>` : ""}
+        <table class="rv-tab"><thead><tr><th>Index</th><th class="rv-ctx">Avant${o.avant ? `<small>${dc(o.avant)}</small>` : ""}</th><th>Saisi</th><th>Index correcteur</th><th class="rv-ctx">Après${o.apres ? `<small>${dc(o.apres)}</small>` : ""}</th></tr></thead><tbody>
+          ${cles.map(k => `<tr><td>${esc(cles.length > 1 ? (libelleIndex(c, k).split(" — ")[0] || k) : "Index")}</td><td class="rv-ctx">${o.avant ? esc(o.avant.valeurs?.[k] || "—") : "—"}</td><td class="${o.propose && String(o.propose[k] ?? "") !== String(r.valeurs?.[k] ?? "") ? "rv-saisi" : ""}">${r.illisibles?.[k] ? "🌫️ illisible" : esc(r.valeurs?.[k] || "—")}</td>
+            <td><input type="text" inputmode="numeric" data-rv-k="${esc(k)}" value="${esc(o.propose ? o.propose[k] ?? "" : (r.valeurs?.[k] ?? ""))}">${(o.frappes || []).some(f => f.k === k) ? `<small class="rv-frappe">✍️ un chiffre de travers</small>` : ""}</td><td class="rv-ctx">${o.apres ? esc(o.apres.valeurs?.[k] || "—") : "—"}</td></tr>`).join("")}
+          ${totSaisi !== null ? `<tr class="rv-tot"><td>Total</td><td class="rv-ctx">${o.avant ? nf(totalReleve(c, o.avant)) : "—"}</td><td>${nf(totSaisi)}</td><td>${nf(totProp ?? totSaisi)}${Math.round(totProp ?? totSaisi) === Math.round(totSaisi) ? ` <small>(identique)</small>` : ""}</td><td class="rv-ctx">${o.apres ? nf(totalReleve(c, o.apres)) : "—"}</td></tr>` : ""}
         </tbody></table>
         ${Object.values(photos).some(p => p?.itemId) ? `<div class="rv-photos">${Object.entries(photos).map(([k, p]) => p?.itemId ? `<figure class="rv-photo"><img data-resolve-photo="${esc(p.itemId)}" alt="" onload="this.parentNode.classList.add('ok')" onerror="this.parentNode.classList.add('ko')" onclick="this.src && window.open(this.src,'_blank')"><figcaption>${esc(clesIndex(c).length > 1 && k !== "valeur" ? libelleIndex(c, k).split(" ")[0] : "Photo")}</figcaption></figure>` : "").join("")}</div>` : ""}
       </div>
