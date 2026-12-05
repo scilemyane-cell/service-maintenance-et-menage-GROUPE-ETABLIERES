@@ -42,11 +42,11 @@ export function renderValidation(container, opts) {
       <p class="rv-txt">${esc(T.txt)}</p>
       <div class="rv-corps">
         <table class="rv-tab"><thead><tr><th>Index</th><th>Saisi</th><th>Index correcteur</th></tr></thead><tbody>
-          ${cles.map(k => `<tr><td>${esc(cles.length > 1 ? libelleIndex(c, k) : "Index")}</td><td class="rv-saisi">${r.illisibles?.[k] ? "🌫️ illisible" : esc(r.valeurs?.[k] || "—")}</td>
+          ${cles.map(k => `<tr><td>${esc(cles.length > 1 ? libelleIndex(c, k) : "Index")}</td><td class="${o.propose && String(o.propose[k] ?? "") !== String(r.valeurs?.[k] ?? "") ? "rv-saisi" : ""}">${r.illisibles?.[k] ? "🌫️ illisible" : esc(r.valeurs?.[k] || "—")}</td>
             <td><input type="text" inputmode="decimal" data-rv-k="${esc(k)}" value="${esc(o.propose ? o.propose[k] ?? "" : (r.valeurs?.[k] ?? ""))}"> <small>${esc(u)}</small></td></tr>`).join("")}
           ${totSaisi !== null ? `<tr class="rv-tot"><td>Total</td><td>${nf(totSaisi)}</td><td>${nf(totProp ?? totSaisi)} ${esc(u)}${o.type === "enedis" ? ` <small>(identique)</small>` : ""}</td></tr>` : ""}
         </tbody></table>
-        ${Object.values(photos).some(p => p?.itemId) ? `<div class="rv-photos">${Object.entries(photos).map(([k, p]) => p?.itemId ? `<img data-resolve-photo="${esc(p.itemId)}" alt="" title="${esc(k)}" onclick="window.open(this.src,'_blank')">` : "").join("")}</div>` : ""}
+        ${Object.values(photos).some(p => p?.itemId) ? `<div class="rv-photos">${Object.entries(photos).map(([k, p]) => p?.itemId ? `<figure class="rv-photo"><img data-resolve-photo="${esc(p.itemId)}" alt="" onload="this.parentNode.classList.add('ok')" onerror="this.parentNode.classList.add('ko')" onclick="this.src && window.open(this.src,'_blank')"><figcaption>${esc(clesIndex(c).length > 1 && k !== "valeur" ? libelleIndex(c, k).split(" ")[0] : "Photo")}</figcaption></figure>` : "").join("")}</div>` : ""}
       </div>
       <div class="rv-actions">
         <button class="add-btn" data-rv-act="corriger">✓ Corriger avec ces valeurs</button>
@@ -112,5 +112,8 @@ export function renderValidation(container, opts) {
       window.toast?.(`✓ ${aFaire.length} relevés corrigés`); rerender();
     } catch (e) { window.toast?.("❌ " + (e?.message || e)); rerender(); }
   }));
-  resolvePhotos?.(container);
+  // Photos : lien SharePoint récupéré à la demande ; si ça échoue, la vignette l'indique au lieu de rester grise.
+  Promise.resolve(resolvePhotos?.(container)).catch(() => {}).finally(() => {
+    container.querySelectorAll(".rv-photo:not(.ok)").forEach(f => { if (!f.querySelector("img")?.getAttribute("src")) f.classList.add("ko"); });
+  });
 }

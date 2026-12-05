@@ -5147,3 +5147,9 @@ body:not(.accueil-gmao) .poste-info { color: var(--text-muted, #6b7280); }
 .rv-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .rv-refuse-ligne{opacity:.6}
 @media (max-width:600px){.rv-tab input{width:96px}.rv-actions button{flex:1 1 100%}}
+.rv-photo{margin:0;position:relative;width:96px;height:96px;border-radius:10px;border:1px solid var(--border);overflow:hidden;background:var(--panel-alt)}
+.rv-photo::before{content:"📷 chargement…";position:absolute;inset:0;display:grid;place-items:center;font-size:10.5px;color:var(--text-dim);font-weight:700}
+.rv-photo.ok::before{content:none}.rv-photo.ko::before{content:"📷 indisponible"}
+.rv-photo img{position:relative;width:100%;height:100%;object-fit:cover;cursor:zoom-in;display:block}
+.rv-photo:not(.ok) img{opacity:0}
+.rv-photo figcaption{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);color:#fff;font-size:10px;font-weight:800;text-align:center;padding:2px}

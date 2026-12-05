@@ -110,8 +110,7 @@ export function analyserCompteur(c, rel) {
     bonsIdx = bons.filter((_, i) => ok.has(i) && !deja.has(bons[i].r));
     bons.forEach((p, i) => { if (!ok.has(i) && !p.r.decision && !deja.has(p.r)) { out.push({ r: p.r, type: "enedis", total: p.v, totalPropose: p.v }); deja.add(p.r); } });
   }
-  // Relevé validé malgré l'avertissement, sans incohérence trouvée : à confirmer.
-  l.forEach(r => { if (r.anomalie?.length && !r.decision && !deja.has(r) && !r.corrige) out.push({ r, type: "signale", total: lire(r), totalPropose: null }); });
+  // (Un relevé validé malgré l'avertissement mais cohérent avec les autres n'est pas listé : rien à corriger.)
 
   // Index correcteur, index par index.
   const repartir = (t, T, sans) => {
