@@ -536,7 +536,9 @@ export const debutMoisReleve = (y, m) => new Date(y, m, 1);
 // Mois auquel un relevé est rattaché (relevé du 01/12 → novembre ; du 27/11 → novembre ; du 20/11 → novembre).
 export const moisDuReleve = (ms) => moisReleveCourant(new Date(ms));
 const JOUR_MS = 86400000;
-const EXTRAPOLATION_MAX = 10 * JOUR_MS; // au-delà du premier / dernier relevé, on prolonge au plus 10 jours
+// Au-delà du premier / dernier relevé, on prolonge au plus 16 jours : un relevé fait jusqu'au 15 compte encore pour le mois
+// précédent (ex. relevé d'août fait le 12 septembre → la consommation de septembre démarre quand même au 1er).
+const EXTRAPOLATION_MAX = 16 * JOUR_MS;
 const nombre = (v) => { const n = parseFloat(String(v ?? "").replace(",", ".")); return Number.isFinite(n) ? n : null; };
 // Points [date, valeur] d'un index, dans l'ordre chronologique (relevés illisibles exclus).
 export function pointsIndex(releves, cle) {
@@ -577,7 +579,7 @@ export function consommationMensuelle(releves, cle, nbMois = 12) {
     const debut = debutMoisReleve(maintenant.getFullYear(), maintenant.getMonth() - i);
     const fin = debutMoisReleve(maintenant.getFullYear(), maintenant.getMonth() - i + 1);
     const conso = consoIndexPeriode(pts, debut.getTime(), fin.getTime());
-    mois.push({ label: debut.toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }), valeur: conso === null ? null : Math.round(conso * 100) / 100 });
+    mois.push({ label: debut.toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }), valeur: conso === null ? null : Math.round(conso) });
   }
   return mois;
 }

@@ -815,12 +815,12 @@ function formatEcarts(compteur, ecarts) {
     return cles.map(k => {
       const e = ecarts[k];
       if (e === null || e === undefined || isNaN(e)) return `${k}\u00A0?`;
-      return `${k}\u00A0<span style="color:${e < 0 ? 'var(--red)' : 'var(--gold)'}">${e >= 0 ? "+" : ""}${e.toFixed(2)}</span>`;
+      return `${k}\u00A0<span style="color:${e < 0 ? 'var(--red)' : 'var(--gold)'}">${e >= 0 ? "+" : ""}${Math.round(e).toLocaleString("fr-FR")}</span>`;
     }).join(" · ");
   }
   const e = ecarts.valeur;
   if (e === null || e === undefined || isNaN(e)) return "?";
-  return `<span style="color:${e < 0 ? 'var(--red)' : 'var(--gold)'};font-weight:600">${e >= 0 ? "+" : ""}${e.toFixed(2)} ${uniteValeur(compteur)}</span>`;
+  return `<span style="color:${e < 0 ? 'var(--red)' : 'var(--gold)'};font-weight:600">${e >= 0 ? "+" : ""}${Math.round(e).toLocaleString("fr-FR")} ${uniteValeur(compteur)}</span>`;
 }
 
 // Consommation du mois (calendaire) rattaché au relevé, extrapolée selon les dates réelles des relevés.
@@ -830,7 +830,7 @@ function formatConsoMois(compteur, cm) {
   if (cm.total === null) return cm.enBaisse ? `<span style="color:var(--red);font-size:12px">index en baisse — à corriger ✏️</span>` : `<span class="hint">—</span>`;
   if (cles.length > 1) return `${cles.map(k => `${k}\u00A0${f(cm.parCle[k])}`).join(" · ")}<br><b>Total ${Math.round(cm.total).toLocaleString("fr-FR")} ${uniteValeur(compteur)}</b>`;
   const x = cm.parCle.valeur;
-  return x === null ? "?" : `<b style="color:var(--gold)">${(Math.round(x * 100) / 100).toLocaleString("fr-FR")} ${uniteValeur(compteur)}</b>`;
+  return x === null ? "?" : `<b style="color:var(--gold)">${Math.round(x).toLocaleString("fr-FR")} ${uniteValeur(compteur)}</b>`;
 }
 
 function renderHistoriqueHTML(historique, compteur) {
