@@ -204,8 +204,22 @@
     b.id = "maj-bandeau"; b.className = "maj-bandeau";
     b.innerHTML = `<span>🚀 <b>Nouvelle version disponible</b>${currentUser?.role === "super_admin" ? ` <em>(version ${escapeHtml(String(v.version))})</em>` : ""}</span><button type="button" id="maj-recharger">Mettre à jour</button><button type="button" class="maj-fermer" aria-label="Plus tard">✕</button>`;
     document.body.appendChild(b);
-    b.querySelector("#maj-recharger").addEventListener("click", () => location.reload());
+    b.querySelector("#maj-recharger").addEventListener("click", (ev) => { ev.currentTarget.disabled = true; ev.currentTarget.textContent = "⏳ Mise à jour…"; mettreAJourForce(); });
     b.querySelector(".maj-fermer").addEventListener("click", () => b.remove());
+  }
+  // Mise à jour FORCÉE : on retire la copie hors ligne de CE canal (page et code gardés sur l'appareil)
+  // puis on recharge — la page vient alors forcément du réseau. Seulement en ligne (sinon simple
+  // rechargement). Le mode hors ligne se réinstalle tout seul au chargement suivant.
+  async function mettreAJourForce() {
+    try {
+      if (navigator.onLine !== false && "serviceWorker" in navigator) {
+        const ici = new URL(".", location.href).href;
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.filter(r => r.scope === ici).map(r => r.unregister()));
+        if (window.caches) { const noms = await caches.keys(); await Promise.all(noms.filter(n => n.startsWith("smm-hors-ligne-") && n.endsWith(CANAL_TEST ? "-test" : "-stable")).map(n => caches.delete(n))); }
+      }
+    } catch (e) { console.warn("Mise à jour forcée :", e); }
+    location.reload();
   }
   async function verifierVersion() {
     try {
@@ -232,6 +246,8 @@
         if (window.__modeTele || currentCategory === "ecran-atelier") return;
         const ok = (terrain && !saisie) && !(deja && (deja.v === String(versionEnLigne.version) || Date.now() - deja.t < 600000));
         if (ok) { try { localStorage.setItem("etablieres-tele-recharge", JSON.stringify({ v: String(versionEnLigne.version), t: Date.now() })); } catch { /* */ } location.reload(); }
+        // Déjà rechargé pour cette version et toujours l'ancienne (copie hors ligne restée) : mise à jour forcée, une fois.
+        else if (terrain && !saisie && deja && deja.v === String(versionEnLigne.version) && !deja.force && Date.now() - deja.t > 60000) { try { localStorage.setItem("etablieres-tele-recharge", JSON.stringify({ ...deja, force: true, t: Date.now() })); } catch { /* */ } mettreAJourForce(); }
         else bandeauNouvelleVersion(versionEnLigne);
       }
     } catch { /* hors ligne : on réessaiera */ }
