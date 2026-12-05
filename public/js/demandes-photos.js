@@ -3,6 +3,7 @@
 // marqué type « demande » + demandeId : rien n'alourdit la demande elle-même (copiée sur tous les appareils).
 import { db, auth } from "./firebase-init.js";
 import { collection, addDoc, deleteDoc, doc, query, where, getDocs } from "./firestore-compte.js";
+import { srcSur } from "./src-securise.js";
 
 const COL = "fiches-photos"; // règles déjà publiées : chacun peut ajouter ses propres photos (agentUid = soi)
 
@@ -32,7 +33,7 @@ export const supprimerPhotoDemande = (id) => deleteDoc(doc(db, COL, id));
 export function voirPhotos(liste, i = 0) {
   if (!liste.length) return;
   const v = document.createElement("div"); v.className = "dph-visio";
-  const dessiner = () => { v.innerHTML = `<img src="${liste[i].data}" alt=""><div class="dph-visio-b">${liste.length > 1 ? `<button data-p>‹</button><span>${i + 1} / ${liste.length}</span><button data-n>›</button>` : ""}<button data-x>✕ Fermer</button></div>`;
+  const dessiner = () => { v.innerHTML = `<img src="${srcSur(liste[i].data)}" alt=""><div class="dph-visio-b">${liste.length > 1 ? `<button data-p>‹</button><span>${i + 1} / ${liste.length}</span><button data-n>›</button>` : ""}<button data-x>✕ Fermer</button></div>`;
     v.querySelector("[data-x]").onclick = () => v.remove();
     v.querySelector("[data-p]")?.addEventListener("click", (e) => { e.stopPropagation(); i = (i + liste.length - 1) % liste.length; dessiner(); });
     v.querySelector("[data-n]")?.addEventListener("click", (e) => { e.stopPropagation(); i = (i + 1) % liste.length; dessiner(); }); };

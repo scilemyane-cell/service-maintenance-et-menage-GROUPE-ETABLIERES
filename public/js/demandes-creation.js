@@ -6,6 +6,7 @@
 import { db } from "./firebase-init.js";
 import { doc, collection, runTransaction, serverTimestamp } from "./firestore-compte.js";
 import { esc } from "./astreinte-logic.js";
+import { srcSur } from "./src-securise.js";
 
 const URGENCES = ["Normal", "Urgent", "À planifier", "Critique"];
 const aujourdhui = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -72,7 +73,7 @@ export function ouvrirNouvelleDemande({ lignes = [], siteDefaut = "", utilisateu
   f.siteAutre.addEventListener("input", majSite);
   // Photos : compressées tout de suite (aperçu), envoyées après la création de la demande.
   const photos = [];
-  const dessinerVign = () => { const z = fond.querySelector("[data-ndm-vign]"); z.innerHTML = photos.map((p, i) => `<span class="ndm-vign"><img src="${p}" alt=""><button type="button" data-ndm-retirer="${i}" aria-label="Retirer">✕</button></span>`).join("");
+  const dessinerVign = () => { const z = fond.querySelector("[data-ndm-vign]"); z.innerHTML = photos.map((p, i) => `<span class="ndm-vign"><img src="${srcSur(p)}" alt=""><button type="button" data-ndm-retirer="${i}" aria-label="Retirer">✕</button></span>`).join("");
     z.querySelectorAll("[data-ndm-retirer]").forEach(b => b.onclick = () => { photos.splice(+b.dataset.ndmRetirer, 1); dessinerVign(); }); };
   fond.querySelectorAll("[data-ndm-photos]").forEach(inp => inp.addEventListener("change", async (e) => {
     const { compresserImage } = await import("./demandes-photos.js");

@@ -4,6 +4,7 @@
 // par QR code (tracabilite-guest.html), pour que les deux affichent
 // exactement la même fiche.
 import { fmtShort, esc } from "./astreinte-logic.js";
+import { srcSur } from "./src-securise.js";
 
 // Mention de reconstitution (liste et impression). La date de saisie n'est
 // pas affichée dans la traçabilité (les données restent enregistrées).
@@ -21,7 +22,7 @@ const joursPiece = (room, fiche) => [...(room.days || []), ...joursWeekend(fiche
 const NOMS_J = { LUN: "LUNDI", MAR: "MARDI", MER: "MERCREDI", JEU: "JEUDI", VEN: "VENDREDI" };
 const ORDRE_M = ["avant", "apres", ""];
 const figure = (p) => `<figure style="margin:0;border:1px solid #bbb;border-radius:6px;padding:3px;break-inside:avoid">
-  <img src="${p.data}" alt="" style="width:100%;height:130px;object-fit:cover;border-radius:4px;display:block">
+  <img src="${srcSur(p.data)}" alt="" style="width:100%;height:130px;object-fit:cover;border-radius:4px;display:block">
   <figcaption style="font-size:9.5px;margin-top:2px">${p.moment ? `<b style="color:${p.moment === "avant" ? "#c25e00" : "#11845b"}">${p.moment === "avant" ? "AVANT" : "APRÈS"}</b> · ` : ""}${p.legende ? `${esc(p.legende)}<br>` : ""}<span style="color:#666">📷 ${new Date(p.le).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span></figcaption></figure>`;
 // Photos d'une pièce, par jour : avant puis après (puis les autres).
 const vignettes = (l0) => {

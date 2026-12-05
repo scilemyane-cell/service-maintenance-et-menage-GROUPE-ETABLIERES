@@ -15,6 +15,7 @@ import { watchPhrasesDemandes, savePhrasesDemandes, PHRASES_DEFAUT } from "./phr
 import { watchAbsences } from "./firestore-data.js";
 import { CATEGORIES_PANNES, categorieAuto, categorieDe } from "./categories-pannes.js";
 import { watchCoordonnees } from "./coordonnees-data.js";
+import { srcSur } from "./src-securise.js";
 
 // ---------- Phrases types (commentaires / actions) ----------
 const phr = { data: PHRASES_DEFAUT, abonne: false, rerender: null };
@@ -217,7 +218,7 @@ async function chargerPhotos(d) {
   const box = d.querySelector(".dps-photos-l");
   try {
     const m = await import("./demandes-photos.js"), l = await m.photosDemande(d.dataset.photos);
-    box.innerHTML = l.length ? l.map((p, i) => `<img src="${p.data}" alt="" data-ph-i="${i}" title="${esc(p.par || "")}${p.le ? ` · ${new Date(p.le).toLocaleDateString("fr-FR")}` : ""}">`).join("") : `<small>Aucune photo pour l'instant.</small>`;
+    box.innerHTML = l.length ? l.map((p, i) => `<img src="${srcSur(p.data)}" alt="" data-ph-i="${i}" title="${esc(p.par || "")}${p.le ? ` · ${new Date(p.le).toLocaleDateString("fr-FR")}` : ""}">`).join("") : `<small>Aucune photo pour l'instant.</small>`;
     box.querySelectorAll("[data-ph-i]").forEach(im => im.onclick = () => m.voirPhotos(l, +im.dataset.phI));
   } catch (e) { box.innerHTML = `<small>Photos indisponibles (${esc(e?.message || e)})</small>`; }
 }

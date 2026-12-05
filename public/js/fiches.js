@@ -5,6 +5,7 @@ import { watchFiches, saveFiche, ficheId, corrigerDateSaisie, journaliserConnexi
 import { watchUsers } from "./users-data.js";
 import { watchAccess, hasAccess } from "./access-data.js";
 import { photosFusion, watchPhotosFiche, ajouterPhoto, majPhoto, supprimerPhoto } from "./fiches-photos.js";
+import { srcSur } from "./src-securise.js";
 
 const DAY_LABELS = { LUN: "Lun", MAR: "Mar", MER: "Mer", JEU: "Jeu", VEN: "Ven", SAM: "Sam", DIM: "Dim" };
 // Samedi / dimanche cochés par un prestataire de remplacement : colonnes ajoutées.
@@ -159,7 +160,7 @@ async function compresserPhoto(fichier) {
 }
 const MOMENTS = { avant: "Avant", apres: "Après", "": "Autre" };
 function vignettePhoto(site, p, sansPiece) {
-  return `<figure class="fc-ph"><img src="${p.data}" alt="" data-ph-voir>
+  return `<figure class="fc-ph"><img src="${srcSur(p.data)}" alt="" data-ph-voir>
     <figcaption>
       ${sansPiece ? `<select data-ph-piece="${p.cle}"><option value="">— Pièce —</option>${(site.rooms || []).map(r => `<option>${esc(r.name)}</option>`).join("")}</select>` : ""}
       <input data-ph-leg="${p.cle}" value="${esc(p.legende || "")}" placeholder="Légende (facultatif)">
@@ -741,7 +742,7 @@ function renderInterne() {
   mountedContainer.querySelectorAll("[data-ph-leg]").forEach(inp => inp.addEventListener("input", () => surPhoto(inp.dataset.phLeg,
     (i) => { data.photos[i].legende = inp.value; scheduleSave(id, data); },
     (pid) => { clearTimeout(timersLeg[pid]); timersLeg[pid] = setTimeout(() => majPhoto(pid, { legende: inp.value }).catch(() => {}), 800); })));
-  mountedContainer.querySelectorAll("[data-ph-voir]").forEach(img => img.addEventListener("click", () => { const v = document.createElement("div"); v.className = "tr-ph-plein"; v.innerHTML = `<img src="${img.src}" alt="">`; v.onclick = () => v.remove(); document.body.appendChild(v); }));
+  mountedContainer.querySelectorAll("[data-ph-voir]").forEach(img => img.addEventListener("click", () => { const v = document.createElement("div"); v.className = "tr-ph-plein"; v.innerHTML = `<img src="${srcSur(img.src)}" alt="">`; v.onclick = () => v.remove(); document.body.appendChild(v); }));
   mountedContainer.querySelectorAll("[data-obs]").forEach(inp => {
     inp.addEventListener("input", () => {
       data.obs[inp.dataset.obs] = inp.value;

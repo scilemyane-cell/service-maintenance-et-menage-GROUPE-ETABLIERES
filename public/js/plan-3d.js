@@ -3,6 +3,7 @@
 // Les repères de clés deviennent des épingles debout ; le filtre par clé les allume
 // sur tous les étages à la fois. Rendu WebGL (three.js) : textures nettes même en perspective.
 import { esc } from "./astreinte-logic.js";
+import { srcSur } from "./src-securise.js";
 
 const sa = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const COULEURS = { rouge: "#ff4d5e", bleu: "#4da3ff", vert: "#3ddc84", orange: "#ffb020" };
@@ -410,7 +411,7 @@ export async function ouvrirVue3D({ titre, groupes, reperes, filtre = "", charge
     box.querySelector("[data-plat]").onclick = () => { fermer(); onPlat?.(r.p, st.filtre); };
     box.querySelector("[data-fi]").onclick = () => { box.hidden = true; };
     if (photos && typeR(r) !== "cle" && typeR(r) !== "logement") { const z = document.createElement("div"); z.className = "p3-ph"; z.innerHTML = "<small>⏳ photos…</small>"; box.insertBefore(z, box.lastElementChild);
-      photos(r.id).then(l => { z.innerHTML = l.length ? l.map((p, i) => `<img src="${p.data}" data-i="${i}" alt="">`).join("") : "<small>Pas de photo.</small>";
+      photos(r.id).then(l => { z.innerHTML = l.length ? l.map((p, i) => `<img src="${srcSur(p.data)}" data-i="${i}" alt="">`).join("") : "<small>Pas de photo.</small>";
         z.querySelectorAll("img").forEach(im => im.onclick = async () => { const { voirPhotos } = await import("./demandes-photos.js"); voirPhotos(l, +im.dataset.i); }); }).catch(() => { z.innerHTML = "<small>Photos indisponibles</small>"; }); }
   }
 

@@ -12,6 +12,7 @@ import { watchRepartitions } from "./heures-repartition-data.js";
 import { watchUsers } from "./users-data.js";
 import { imprimerFiche } from "./tracabilite-rendu.js";
 import { voirPhotos } from "./demandes-photos.js";
+import { srcSur } from "./src-securise.js";
 
 const DAYS = ["LUN", "MAR", "MER", "JEU", "VEN", "SAM", "DIM"];
 const NOMS = ["LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI", "SAMEDI", "DIMANCHE"];
@@ -80,7 +81,7 @@ function photosClassees(s) {
     const cases = etapes.flatMap(([k, l]) => {
       const ph = x.ph.filter(p => p.moment === k);
       if (!ph.length) return [fig(`<div style="aspect-ratio:3/4;border:1px dashed #ccc;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:9px;color:#999">Pas de photo</div>`, l, "&nbsp;")];
-      return ph.map(p => { liste.push(p); return fig(`<img src="${p.data}" alt="" data-tp-voir="${liste.length - 1}" style="width:100%;aspect-ratio:3/4;object-fit:contain;background:#f3f3f3;border-radius:4px;display:block;cursor:zoom-in">`, l, p.le ? heure(p.le) : "&nbsp;"); });
+      return ph.map(p => { liste.push(p); return fig(`<img src="${srcSur(p.data)}" alt="" data-tp-voir="${liste.length - 1}" style="width:100%;aspect-ratio:3/4;object-fit:contain;background:#f3f3f3;border-radius:4px;display:block;cursor:zoom-in">`, l, p.le ? heure(p.le) : "&nbsp;"); });
     }).join("");
     blocs.push(`<div style="margin:0 0 10px">
       <p style="font-size:11px;font-weight:700;margin:8px 0 4px;border-bottom:1px solid #ccc;padding-bottom:2px;break-after:avoid">${esc(new Date(x.d + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }).toUpperCase())} — ${esc((TYPES[x.t] || TYPES.sortie).toUpperCase())}${x.le ? ` · ${heure(x.le)}` : ""}</p>

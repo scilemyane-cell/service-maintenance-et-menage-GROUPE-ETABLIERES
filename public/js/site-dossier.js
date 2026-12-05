@@ -17,6 +17,7 @@ import {
   nouveauCode as nouveauCodeMasterlock, CATEGORIES_BOITE,
 } from "./masterlock-data.js";
 import { activerGlisserDeposer } from "./drag-reorder.js";
+import { srcSur } from "./src-securise.js";
 
 let state = { dossiers: [], associations: [], sectionsOrder: [] };
 let ui = { openId: null, mode: "view", lightbox: null, recherche: "", filtreCat: "", affichage: "cartes" };
@@ -801,7 +802,7 @@ export async function previewPdf(d, element, win) {
     if (!win) throw new Error("Le navigateur a bloqué l'ouverture de l'aperçu (pop-up). Autorise les pop-ups pour ce site et réessaie.");
   }
   win.document.open();
-  win.document.write(`<!DOCTYPE html><html><head><title>${filename.replace(/</g, "")}</title><style>html,body{margin:0;height:100%;background:#525659}iframe{border:0;width:100%;height:100%}</style></head><body><iframe src="${url}"></iframe></body></html>`);
+  win.document.write(`<!DOCTYPE html><html><head><title>${filename.replace(/</g, "")}</title><style>html,body{margin:0;height:100%;background:#525659}iframe{border:0;width:100%;height:100%}</style></head><body><iframe src="${srcSur(url)}"></iframe></body></html>`);
   win.document.close();
   // Libère la mémoire une fois l'onglet d'aperçu fermé ou après un long
   // délai (le temps que le PDF reste consultable dans l'iframe).
@@ -1006,7 +1007,7 @@ function renderView(d) {
       document.querySelectorAll("[data-eq-voir]").forEach(b => b.onclick = () => ouvrir({ repId: b.dataset.eqVoir }));
       box.querySelectorAll("[data-eq-imp]").forEach(b => b.onclick = () => ouvrir({ filtre: b.dataset.eqImp }));
       [...tabs, ...vannes].forEach(async r => { try { const l = await m.photosEquipement(r.id); const em = box.querySelector(`[data-eq-ph="${r.id}"]`); if (!em || !l.length) return;
-        em.innerHTML = l.slice(0, 4).map((p, i) => `<img src="${p.data}" data-i="${i}" alt="">`).join("") + (l.length > 4 ? `<small>+${l.length - 4}</small>` : "");
+        em.innerHTML = l.slice(0, 4).map((p, i) => `<img src="${srcSur(p.data)}" data-i="${i}" alt="">`).join("") + (l.length > 4 ? `<small>+${l.length - 4}</small>` : "");
         em.querySelectorAll("img").forEach(im => im.onclick = async () => { const { voirPhotos } = await import("./demandes-photos.js"); voirPhotos(l, +im.dataset.i); }); } catch { /* */ } });
     }).catch(() => {});
   }
