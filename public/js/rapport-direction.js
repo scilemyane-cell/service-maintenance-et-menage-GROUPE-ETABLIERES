@@ -69,8 +69,12 @@ function chargeEquipe(s, ctx) {
   const habituels = moyM.length ? moyM.reduce((a, b) => a + b, 0) / moyM.length : 5.5; // présence moyenne réelle
   const nRef = presents || habituels; // présence réelle de la période (sinon moyenne)
   SEUILS_RECUES_MOIS = { vert: 45 * nRef, orange: 55 * nRef, rouge: 65 * nRef };
-  const tR = multSeuils(SEUILS_RECUES_MOIS, nbMois);
-  const tP = { vert: +(SEUILS_RECUES_PRESENT_MOIS.vert * nbMois).toFixed(1), orange: +(SEUILS_RECUES_PRESENT_MOIS.orange * nbMois).toFixed(1), rouge: +(SEUILS_RECUES_PRESENT_MOIS.rouge * nbMois).toFixed(1) };
+  // Jours réellement travaillés (jours ouvrés × présents, absences et fériés déduits) : seuils mensuels ramenés
+  // au jour de présence (mois type de 21 jours ouvrés). Sinon : ancien calcul au prorata des mois.
+  const joursPres = e?.tot?.joursTech || null, ouvres = e?.tot?.ouvres || null;
+  const tR = joursPres ? multSeuils(SEUILS_RECUES_PRESENT_MOIS, joursPres / 21) : multSeuils(SEUILS_RECUES_MOIS, nbMois);
+  const kP = ouvres ? ouvres / 21 : nbMois;
+  const tP = { vert: +(SEUILS_RECUES_PRESENT_MOIS.vert * kP).toFixed(1), orange: +(SEUILS_RECUES_PRESENT_MOIS.orange * kP).toFixed(1), rouge: +(SEUILS_RECUES_PRESENT_MOIS.rouge * kP).toFixed(1) };
   return { recues, traitees, pctT, presents, parPresent, nbMois, tR, tP,
     nR: niveauHaut(recues, tR), nP: parPresent === null ? null : niveauHaut(parPresent, tP), nT: pctT === null ? null : niveauBas(pctT, SEUILS_TRAITEES_PCT) };
 }

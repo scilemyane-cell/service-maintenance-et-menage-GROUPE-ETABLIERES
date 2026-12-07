@@ -351,6 +351,7 @@ function calculer(toutes) {
 // Seuils validés avec Valentin (04/12/2026) : calés sur ce que l'équipe absorbe réellement — novembre, gros
 // mois, 345 demandes traitées avec 5,7 techniciens présents ≈ 60 par personne. On les exprime PAR
 // TECHNICIEN PRÉSENT et PAR MOIS ; critique = il arrive plus de demandes que l'équipe ne peut en traiter.
+const JOURS_OUVRES_MOIS = 21; // mois type : les seuils mensuels sont ramenés au jour de présence réel (45 / 21 ≈ 2,1 demandes par jour)
 const SEUILS_PAR_TECH = { vert: 45, orange: 55, rouge: 65 };      // au-delà de 65 / technicien présent / mois : critique
 // Total des demandes reçues : mêmes seuils × présence MOYENNE réelle de l'équipe sur 12 mois.
 // Équipe au complet → les deux jauges disent la même chose ; avec des absents, la charge par personne monte.
@@ -381,14 +382,14 @@ function chargeEquipeHTML(C, toutes) {
   const k = (t) => ({ vert: Math.round(t.vert * nbMois), orange: Math.round(t.orange * nbMois), rouge: Math.round(t.rouge * nbMois) });
   const k1 = (t) => ({ vert: +(t.vert * nbMois).toFixed(1), orange: +(t.orange * nbMois).toFixed(1), rouge: +(t.rouge * nbMois).toFixed(1) });
   // Techniciens présents en moyenne sur la période (congés, arrêts, fériés déduits).
-  let presents = null, habituels = null, techs = [];
+  let presents = null, habituels = null, techs = [], joursPres = null, ouvres = null;
   if (effData && effData.absences) {
     try {
       const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       const moisP = douzeMois(new Date()).filter(m => m.cle >= cleMois(premier) && m.cle <= cleMois(fin));
       const demIv = toutes.map(l => ({ ...l, _dateInterv: l.statut === "Réalisé" ? iso(dateTraitement(l) || new Date(0)) : null }));
       const e = effectifEtClotures(effData, { mois: moisP, aujourdhui: iso(fin) }, demIv);
-      presents = e?.moyenPeriode || null; techs = e?.techs || [];
+      presents = e?.moyenPeriode || null; techs = e?.techs || []; joursPres = e?.tot?.joursTech || null; ouvres = e?.tot?.ouvres || null;
       const e12 = effectifEtClotures(effData, { mois: douzeMois(new Date()).filter(m => m.cle >= CLE_FIABLE), aujourdhui: iso(new Date()) }, demIv);
       // Présence MOYENNE réelle sur 12 mois (congés, arrêts compris) : c'est l'effectif sur lequel on peut compter.
       const moy = (e12?.mois || []).map(m => m.moyen).filter(x => x > 0);
@@ -400,13 +401,18 @@ function chargeEquipeHTML(C, toutes) {
   return `<section class="dst-carte">
     <div class="dst-carte-tete"><div><h3>🚦 Charge de l'équipe</h3><p>Demandes reçues et traitées sur la période (${duree}) · seuils selon le nombre de techniciens réellement présents</p></div></div>
     <div class="dst-jg-grille">
-      ${(() => { const n = presents || habituels; // seuils = 45 / 55 / 65 demandes par mois × techniciens présents sur la période
+      ${(() => { const n = presents || habituels;
+        // Seuils au JOUR DE PRÉSENCE réel : 45 / 55 / 65 demandes par mois type de 21 jours ouvrés, × jours de présence
+        // de toute l'équipe sur la période (jours fériés, week-ends, congés, RTT, arrêts déduits).
+        if (joursPres) { const j = (x) => Math.round(x / JOURS_OUVRES_MOIS * joursPres);
+          return jaugeDst("Demandes reçues", C.recues, C.recues.toLocaleString("fr-FR"), { vert: j(SEUILS_PAR_TECH.vert), orange: j(SEUILS_PAR_TECH.orange), rouge: j(SEUILS_PAR_TECH.rouge) }, false,
+            `${Math.round(joursPres).toLocaleString("fr-FR")} jours de présence (${ouvres} jours ouvrés × ${n.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} technicien(s) en moyenne)`); }
         return n ? jaugeDst("Demandes reçues", C.recues, C.recues.toLocaleString("fr-FR"), k({ vert: SEUILS_PAR_TECH.vert * n, orange: SEUILS_PAR_TECH.orange * n, rouge: SEUILS_PAR_TECH.rouge * n }), false,
             `${n.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} technicien(s) présent(s) en moyenne${presents ? "" : " (moyenne 12 mois)"}`)
           : jaugeDst("Demandes reçues", C.recues, C.recues.toLocaleString("fr-FR"), k(SEUILS_RECUES_DEFAUT), false, effData ? "présence indisponible : équipe de 7 supposée" : "⏳ chargement de la présence…"); })()}
       ${pctT === null ? "" : jaugeDst("Demandes traitées", pctT, `${C.traitees} pour ${C.recues} reçues · ${pctT} %`, SEUILS_TRAITEES, true)}
     </div>
-    <p class="dst-note">Pas de calcul « par technicien » : les sites étant attribués, la charge n'est pas répartie également. La présence sert seulement à ajuster les seuils (moins de monde présent → la jauge passe plus vite au rouge).</p>
+    <p class="dst-note">Pas de calcul « par technicien » : les sites étant attribués, la charge n'est pas répartie également. Les seuils suivent les jours réellement travaillés par l'équipe : 45 / 55 / 65 demandes pour un mois type de 21 jours ouvrés par technicien, ramenés aux jours de présence de la période (fériés, congés, RTT, arrêts → seuils plus bas).</p>
     <p class="dst-note">Traitées = réalisées ou annulées pendant la période, rapportées aux demandes reçues — vert seulement à 100 % ou plus : en dessous, il rentre plus de demandes qu'on n'en traite et le stock en attente grossit.</p>
   </section>`;
 }
