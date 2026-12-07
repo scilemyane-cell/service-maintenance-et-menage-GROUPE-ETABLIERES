@@ -3944,7 +3944,9 @@ function detruireGraphiquesSynthese() {
 
 function renderSynthese(container) {
   detruireGraphiquesSynthese();
-  const toutes = state.interventions.filter(i => !i.supprimeLe && i.date);
+  // Astreinte seulement : les tournées et passages programmés du planning (récurrence, saisie depuis le
+  // planning) ne sont pas des appels d'astreinte — même règle que les Statistiques.
+  const toutes = state.interventions.filter(i => !i.supprimeLe && i.date && !i.recurrenceId && i.origine !== "planning");
   if (toutes.length === 0) { container.innerHTML = `<div class="stack"><p class="hint">Aucune donnée pour l'instant.</p></div>`; return; }
   if (!ui.synthN1) ui.synthN1 = "Tous";
   const auj = new Date();
@@ -3993,8 +3995,12 @@ function renderSynthese(container) {
   const parJour = Array(7).fill(0); appels.forEach(i => { parJour[(new Date(i.date + "T12:00").getDay() + 6) % 7]++; });
   const nuitCount = appels.filter(i => { const m = heureDe(i); return m != null && (m >= 21 * 60 || m < 6 * 60); }).length;
   const weCount = parJour[5] + parJour[6];
-  const grouper = (liste, cle) => { const o = {}; liste.forEach(i => { const k = cle(i) || "—"; (o[k] = o[k] || []).push(i); }); return Object.entries(o).sort((a, b) => b[1].length - a[1].length); };
-  const parN1 = grouper(appels, i => i.n1Contacte);
+  // Libellés regroupés sans tenir compte des majuscules / espaces (« Plomberie » et « plomberie » = une seule ligne).
+  const grouper = (liste, cle, vide = "Non renseigné") => { const o = {}, lib = {};
+    liste.forEach(i => { const brut = String(cle(i) || "").replace(/\s+/g, " ").trim(); const k = brut.toLowerCase() || "\u0000";
+      lib[k] ||= brut ? brut.charAt(0).toUpperCase() + brut.slice(1) : vide; (o[k] = o[k] || []).push(i); });
+    return Object.entries(o).map(([k, l]) => [lib[k], l]).sort((a, b) => b[1].length - a[1].length); };
+  const parN1 = grouper(appels, i => i.n1Contacte, "N1 non renseigné");
   const parSite = grouper(appels, i => nomPropre(i.site));
   const parType = grouper(appels, i => i.type);
   const parTech = grouper(deplacements, i => i.technicien);
