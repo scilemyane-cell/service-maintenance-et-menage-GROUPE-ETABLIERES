@@ -351,8 +351,8 @@ function calculer(toutes) {
 // Seuils validés avec Valentin (04/12/2026) : calés sur ce que l'équipe absorbe réellement — novembre, gros
 // mois, 345 demandes traitées avec 5,7 techniciens présents ≈ 60 par personne. On les exprime PAR
 // TECHNICIEN PRÉSENT et PAR MOIS ; critique = il arrive plus de demandes que l'équipe ne peut en traiter.
-const JOURS_OUVRES_MOIS = 21; // mois type : les seuils mensuels sont ramenés au jour de présence réel (45 / 21 ≈ 2,1 demandes par jour)
-const SEUILS_PAR_TECH = { vert: 45, orange: 55, rouge: 65 };      // au-delà de 65 / technicien présent / mois : critique
+const JOURS_OUVRES_MOIS = 21; // mois type : les seuils mensuels sont ramenés au jour de présence réel (52 / 21 ≈ 2,5 demandes par jour)
+const SEUILS_PAR_TECH = { vert: 52, orange: 62, rouge: 72 }; // calés le 07/12/2026 avec Valentin : novembre (358 reçues, 113 jours de présence) au milieu du rouge      // au-delà de 65 / technicien présent / mois : critique
 // Total des demandes reçues : mêmes seuils × présence MOYENNE réelle de l'équipe sur 12 mois.
 // Équipe au complet → les deux jauges disent la même chose ; avec des absents, la charge par personne monte.
 const SEUILS_RECUES_DEFAUT = { vert: 45 * 7, orange: 55 * 7, rouge: 65 * 7 }; // si la présence n'est pas encore chargée
@@ -402,7 +402,7 @@ function chargeEquipeHTML(C, toutes) {
     <div class="dst-carte-tete"><div><h3>🚦 Charge de l'équipe</h3><p>Demandes reçues et traitées sur la période (${duree}) · seuils selon le nombre de techniciens réellement présents</p></div></div>
     <div class="dst-jg-grille">
       ${(() => { const n = presents || habituels;
-        // Seuils au JOUR DE PRÉSENCE réel : 45 / 55 / 65 demandes par mois type de 21 jours ouvrés, × jours de présence
+        // Seuils au JOUR DE PRÉSENCE réel : 52 / 62 / 72 demandes par mois type de 21 jours ouvrés, × jours de présence
         // de toute l'équipe sur la période (jours fériés, week-ends, congés, RTT, arrêts déduits).
         if (joursPres) { const j = (x) => Math.round(x / JOURS_OUVRES_MOIS * joursPres);
           return jaugeDst("Demandes reçues", C.recues, C.recues.toLocaleString("fr-FR"), { vert: j(SEUILS_PAR_TECH.vert), orange: j(SEUILS_PAR_TECH.orange), rouge: j(SEUILS_PAR_TECH.rouge) }, false,
@@ -412,7 +412,7 @@ function chargeEquipeHTML(C, toutes) {
           : jaugeDst("Demandes reçues", C.recues, C.recues.toLocaleString("fr-FR"), k(SEUILS_RECUES_DEFAUT), false, effData ? "présence indisponible : équipe de 7 supposée" : "⏳ chargement de la présence…"); })()}
       ${pctT === null ? "" : jaugeDst("Demandes traitées", pctT, `${C.traitees} pour ${C.recues} reçues · ${pctT} %`, SEUILS_TRAITEES, true)}
     </div>
-    <p class="dst-note">Pas de calcul « par technicien » : les sites étant attribués, la charge n'est pas répartie également. Les seuils suivent les jours réellement travaillés par l'équipe : 45 / 55 / 65 demandes pour un mois type de 21 jours ouvrés par technicien, ramenés aux jours de présence de la période (fériés, congés, RTT, arrêts → seuils plus bas).</p>
+    <p class="dst-note">Pas de calcul « par technicien » : les sites étant attribués, la charge n'est pas répartie également. Les seuils suivent les jours réellement travaillés par l'équipe : 52 / 62 / 72 demandes pour un mois type de 21 jours ouvrés par technicien, ramenés aux jours de présence de la période (fériés, congés, RTT, arrêts → seuils plus bas).</p>
     <p class="dst-note">Traitées = réalisées ou annulées pendant la période, rapportées aux demandes reçues — vert seulement à 100 % ou plus : en dessous, il rentre plus de demandes qu'on n'en traite et le stock en attente grossit.</p>
   </section>`;
 }
