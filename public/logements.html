@@ -2467,12 +2467,16 @@ if(smmUser){
   const videStatut = () => ({ occupant: '', interventionDate: '', creneau: '' });
   function memoStatuts(room){
     const m = (room.parStatut && typeof room.parStatut === 'object') ? JSON.parse(JSON.stringify(room.parStatut)) : {};
-    if(!m[room.status]) m[room.status] = { occupant: room.occupant || '', interventionDate: room.interventionDate || '', creneau: room.creneau || '' };
+    // Pour le statut ACTUEL, c'est toujours ce qui est affiché sur la vignette qui fait foi (jamais une
+    // ancienne note gardée en mémoire : elle aurait écrasé une information plus récente à l'enregistrement).
+    m[room.status] = { occupant: room.occupant || '', interventionDate: room.interventionDate || '', creneau: room.creneau || '' };
     return m;
   }
   function nettoyerMemo(m){
     const out = {};
-    Object.keys(m).forEach(k => { const v = m[k] || {}; if(STATUSES[k] && (v.occupant || v.interventionDate || v.creneau)) out[k] = { occupant: v.occupant || '', interventionDate: v.interventionDate || '', creneau: v.interventionDate ? (v.creneau || '') : '' }; });
+    // Les notes d'un statut qui n'existe plus (catégorie supprimée ou renommée) sont GARDÉES : avant, elles
+    // étaient effacées au premier enregistrement de la chambre.
+    Object.keys(m).forEach(k => { const v = m[k] || {}; if(v.occupant || v.interventionDate || v.creneau) out[k] = { occupant: v.occupant || '', interventionDate: v.interventionDate || '', creneau: v.interventionDate ? (v.creneau || '') : '' }; });
     return out;
   }
   // Change le statut d'une chambre hors du panneau (transfert) en gardant la mémoire par statut.
@@ -3137,6 +3141,12 @@ if(smmUser){
       const parCle = new Map();
       props.forEach(p => { const k = cleChambre(p.bk, p.num) + '|' + sa(p.versLabel) + '|' + p.versOcc; const x = parCle.get(k); if(x) x.sources.add(p.source); else parCle.set(k, { ...p, sources: new Set([p.source]) }); });
       const liste = [...parCle.values()].sort((a,b) => a.bk.localeCompare(b.bk) || String(a.num).localeCompare(String(b.num), 'fr', {numeric:true}));
+      // Notes toujours présentes mais cachées : saisies sous un autre statut que l'actuel.
+      const cachees = [];
+      ['A','B'].forEach(bk => (data[bk]?.floors||[]).forEach(f => f.rooms.forEach(r => Object.entries(r.parStatut || {}).forEach(([k, v]) => {
+        if(k !== r.status && v && (v.occupant || v.interventionDate)) cachees.push({ bk, num: r.number, statut: (STATUSES[k]||{}).label || k + ' (catégorie supprimée)', note: v.occupant || '', date: v.interventionDate || '', actuel: (STATUSES[r.status]||{}).label || r.status });
+      }))));
+      cachees.sort((a,b) => a.bk.localeCompare(b.bk) || String(a.num).localeCompare(String(b.num), 'fr', {numeric:true}));
       const manquantes = [...new Set(liste.map(p => p.versLabel).filter(l => !Object.values(STATUSES).some(s => sa(s.label) === sa(l))))];
       const fond = document.createElement('div');
       fond.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:30px 12px';
@@ -3150,7 +3160,12 @@ if(smmUser){
             return `<tr style="border-top:1px solid #e6e0d2"><td style="padding:6px"><input type="checkbox" data-i="${i}" ${coche ? 'checked' : ''}></td><td><b>${p.num}</b> · Bât. ${p.bk}<br><small>${p.etage}</small></td><td>${(STATUSES[p.status]||{}).label || p.status}${p.occupant ? ' — ' + p.occupant : ''}</td><td><b>${p.versLabel}</b>${p.versOcc ? ' — ' + p.versOcc : ''}</td><td><small>${[...p.sources].join('<br>')}</small></td></tr>`; }).join('')}
           </tbody></table></div>
         <div style="display:flex;gap:10px;margin-top:12px;align-items:center"><button data-ok style="padding:8px 14px;background:#e0a800;border:0;border-radius:6px;font-weight:700;cursor:pointer">✓ Remettre les chambres cochées</button><small>Chaque remise est notée dans le journal.</small></div>`
-        : `<p><b>Rien à récupérer</b> depuis ce navigateur : l'état actuel correspond à toutes les copies et au journal. Essaie depuis un autre ordinateur ou téléphone qui a utilisé l'outil avant le problème (sans rien modifier avant).</p>`}
+        : `<p><b>Aucune chambre à remettre</b> depuis ce navigateur : l'état actuel correspond à toutes les copies et au journal. Essaie depuis un autre ordinateur ou téléphone qui a utilisé l'outil avant le problème (sans rien modifier avant).</p>`}
+        ${cachees.length ? `<h3 style="margin:18px 0 6px;font-size:15px">📝 Notes gardées sous un autre statut (${cachees.length})</h3>
+        <p style="font-size:12.5px;margin:0 0 6px">Ces informations ne sont pas perdues : elles ont été saisies quand la chambre avait un autre statut. Elles réapparaissent si la chambre repasse à ce statut.</p>
+        <div style="max-height:35vh;overflow:auto;border:1px solid #d8d2c4;border-radius:6px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="background:#efe9dc;text-align:left"><th style="padding:6px">Chambre</th><th>Statut actuel</th><th>Note saisie sous</th><th>Note</th></tr></thead><tbody>
+          ${cachees.map(c => `<tr style="border-top:1px solid #e6e0d2"><td style="padding:6px"><b>${c.num}</b> · Bât. ${c.bk}</td><td>${c.actuel}</td><td>${c.statut}</td><td>${c.note}${c.date ? ' · 📅 ' + c.date.split('-').reverse().join('/') : ''}</td></tr>`).join('')}
+        </tbody></table></div>` : ''}
       </div>`;
       document.body.appendChild(fond);
       const fermer = () => fond.remove();
