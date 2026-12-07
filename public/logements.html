@@ -602,6 +602,7 @@
   <span id="saveStatus" style="font-family:var(--mono); font-size:11px; color:#7f93a8; margin-left:10px;"></span>
   <button class="legend-add-btn" id="logoutBtn" style="border-color:#c4402f; color:#e8b0a6;">⎋ Se déconnecter</button>
   <button class="legend-add-btn" id="printOccupancyBtn" style="border-color:#7f93a8; color:#c7d3e0;">🖨️ Imprimer</button>
+  <button class="legend-add-btn" id="recupBtn" style="border-color:#e0a800; color:#ffd77a;" title="Retrouver des catégories ou des informations de logements perdues">🛟 Récupérer</button>
   <button class="legend-add-btn" id="recapBtn" style="border-color:#e0a800; color:#ffd77a;">📋 Récap des interventions</button>
   <button class="legend-add-btn" id="seasonalToggleBtn" style="display:none; border-color:#3b7dd8; color:#9db9e0;">📋 Planning saisonnier</button>
   <button class="legend-add-btn" id="mesLogementsBtn" style="display:none; border-color:#3b7dd8; color:#9db9e0;">👷 Mes logements</button>
@@ -708,7 +709,7 @@
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // ============================================================
 // CONFIGURATION FIREBASE — à compléter (voir instructions livrées à côté)
@@ -1961,6 +1962,7 @@ if(smmUser){
   let saveTimer = null;
   let applyingRemote = false;
   let firestoreReady = false;
+  let dernierJsonDistant = null; // dernier état partagé reçu (sert à la sauvegarde du jour)
 
   function setSaveStatus(text){
     saveStatus.textContent = text;
@@ -1986,14 +1988,42 @@ if(smmUser){
     return JSON.stringify({statuses:STATUSES, buildings:data, history:history.slice(0,300)});
   }
 
+  // Copies de secours LOCALES (une par jour, 7 jours) : jamais écrasées par l'état courant d'un autre jour.
+  function garderCopieLocale(payload){
+    try{
+      const j = new Date().toISOString().slice(0,10);
+      const l = JSON.parse(localStorage.getItem('housing-backups') || '[]').filter(x => x && x.jour !== j);
+      l.unshift({jour:j, le:Date.now(), json:payload});
+      localStorage.setItem('housing-backups', JSON.stringify(l.slice(0,7)));
+    }catch(e){}
+  }
+  // Sauvegarde PARTAGÉE du jour (Firestore) : l'état reçu AVANT la première modification de la journée.
+  let sauvegardeJourFaite = '';
+  async function sauvegardeDuJour(){
+    const j = new Date().toISOString().slice(0,10);
+    if(sauvegardeJourFaite === j || !dernierJsonDistant) return;
+    sauvegardeJourFaite = j;
+    try{
+      const ref = doc(db, 'logements_internat', 'sauvegarde-' + j);
+      const ex = await getDoc(ref);
+      if(!ex.exists()) await setDoc(ref, {json: dernierJsonDistant, le: Date.now(), par: currentUserName || ''});
+    }catch(e){ console.warn('Sauvegarde du jour impossible :', e); }
+  }
+
   async function persistState(){
     if(applyingRemote) return; // évite de réécrire ce qu'on vient de recevoir
+    // Jamais d'enregistrement avant d'avoir reçu les données partagées : sinon l'état de départ
+    // (export du 03/08) écraserait toutes les catégories et informations saisies depuis.
+    if(!firestoreReady){ setSaveStatus('Connexion… modification non enregistrée, recommence dans un instant'); return; }
     setSaveStatus('Enregistrement…');
     const payload = buildPayload();
 
     try{
       localStorage.setItem(STORAGE_KEY, payload); // filet de sécurité local
+      localStorage.setItem(STORAGE_KEY + '-le', String(Date.now()));
     }catch(err){ /* navigateur en mode privé, tant pis */ }
+    garderCopieLocale(payload);
+    await sauvegardeDuJour();
 
     try{
       await setDoc(stateDocRef, {json: payload, updatedAt: Date.now()});
@@ -2027,6 +2057,7 @@ if(smmUser){
       }
       const d = snap.data();
       if(!d || !d.json) return;
+      dernierJsonDistant = d.json;
       applyingRemote = true;
       applyPayload(JSON.parse(d.json));
       render();
@@ -2152,7 +2183,9 @@ if(smmUser){
   function deleteCategory(key){
     const s = STATUSES[key];
     if(!s) return;
-    const ok = confirm(`Supprimer la catégorie « ${s.label} » ? Les chambres avec ce statut repasseront à "Disponible".`);
+    let n = 0; Object.keys(data).forEach(bk=>data[bk].floors.forEach(f=>f.rooms.forEach(r=>{ if(r.status===key) n++; })));
+    if(n){ alert(`Impossible de supprimer « ${s.label} » : ${n} chambre(s) l'utilisent encore.\nChange d'abord leur catégorie (sinon leurs informations seraient perdues).`); return; }
+    const ok = confirm(`Supprimer la catégorie « ${s.label} » ? Aucune chambre ne l'utilise.`);
     if(!ok) return;
     Object.keys(data).forEach(bk=>{
       data[bk].floors.forEach(f=>f.rooms.forEach(r=>{
@@ -3046,6 +3079,100 @@ if(smmUser){
   render();
   renderHistory();
   startRealtimeSync();
+
+  // ===== 🛟 Récupération : catégories / informations de logements perdues =====
+  // Sources : (1) copies locales de CE navigateur (dernier enregistrement + 7 copies quotidiennes),
+  // (2) sauvegardes partagées du jour (Firestore), (3) journal des mouvements (dernier statut connu de chaque
+  // chambre, y compris dans une catégorie supprimée depuis). On compare à l'état actuel ; rien n'est
+  // appliqué sans validation, chambre par chambre.
+  (function(){
+    const btn = document.getElementById('recupBtn'); if(!btn) return;
+    const sa = (t) => String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+    const PALETTE = ['#c0392b','#16a085','#8e44ad','#d35400','#2c3e50','#27ae60','#f39c12','#7f8c8d'];
+    const cleChambre = (bk, num) => bk + '|' + String(num).trim();
+    const etatActuel = () => { const m = {}; ['A','B'].forEach(bk => (data[bk]?.floors||[]).forEach(f => f.rooms.forEach(r => { m[cleChambre(bk, r.number)] = { bk, num: r.number, status: r.status, occupant: r.occupant || '', etage: f.name }; }))); return m; };
+    const lireJSON = (t) => { try { return JSON.parse(t); } catch { return null; } };
+    // Source « état complet » (copie locale ou sauvegarde partagée)
+    function propositionsEtat(src, nomSource){
+      const p = lireJSON(src.json); if(!p || !p.buildings) return [];
+      const cats = p.statuses || {}, act = etatActuel(), out = [];
+      ['A','B'].forEach(bk => (p.buildings[bk]?.floors||[]).forEach(f => f.rooms.forEach(r => {
+        const a = act[cleChambre(bk, r.number)]; if(!a) return;
+        const lab = (cats[r.status]||{}).label || r.status, labAct = (STATUSES[a.status]||{}).label || a.status;
+        if(sa(lab) === sa(labAct) && (r.occupant||'') === a.occupant) return;
+        out.push({ ...a, versLabel: lab, versCouleur: (cats[r.status]||{}).color, versOcc: r.occupant || '', source: nomSource });
+      })));
+      return out;
+    }
+    // Source « journal » : dernier mouvement connu de chaque chambre
+    function propositionsJournal(hist, nomSource){
+      const act = etatActuel(), vu = {}, out = [];
+      const bkDe = (lib) => /A$/.test(lib.trim()) ? 'A' : /B$/.test(lib.trim()) ? 'B' : null;
+      (hist||[]).forEach(h => { // du plus récent au plus ancien
+        const m = /^Chambre (\S+) \((Bâtiment [AB])\) → (.+?)(?: — (.*))?$/.exec(h.text || ''); if(!m) return;
+        const bk = bkDe(m[2]), k = cleChambre(bk, m[1]); if(!bk || vu[k]) return; vu[k] = 1;
+        const a = act[k]; if(!a) return;
+        const labAct = (STATUSES[a.status]||{}).label || a.status;
+        if(sa(m[3]) === sa(labAct) && (m[4]||'') === a.occupant) return;
+        out.push({ ...a, versLabel: m[3], versOcc: m[4] || '', source: `${nomSource} (${h.t}${h.who ? ' · ' + h.who : ''})` });
+      });
+      return out;
+    }
+    function cleCategorie(label, couleur){
+      const ex = Object.keys(STATUSES).find(k => sa(STATUSES[k].label) === sa(label)); if(ex) return ex;
+      let k = sa(label).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'categorie'; while(STATUSES[k]) k += '-2';
+      STATUSES[k] = { label, color: couleur || PALETTE[Object.keys(STATUSES).length % PALETTE.length] };
+      return k;
+    }
+    async function ouvrir(){
+      const sources = [];
+      try { const raw = localStorage.getItem(STORAGE_KEY); if(raw) sources.push({ nom: 'Copie de ce navigateur' + (localStorage.getItem(STORAGE_KEY + '-le') ? ' du ' + new Date(+localStorage.getItem(STORAGE_KEY + '-le')).toLocaleString('fr-FR') : ' (dernier enregistrement)'), json: raw }); } catch {}
+      try { (JSON.parse(localStorage.getItem('housing-backups') || '[]')).forEach(x => sources.push({ nom: 'Copie de ce navigateur du ' + new Date(x.le).toLocaleDateString('fr-FR'), json: x.json })); } catch {}
+      for(let i = 0; i < 14; i++){ const j = new Date(Date.now() - i*864e5).toISOString().slice(0,10);
+        try { const d = await Promise.race([getDoc(doc(db, 'logements_internat', 'sauvegarde-' + j)), new Promise((_, ko) => setTimeout(() => ko(new Error('délai')), 5000))]); if(d.exists()) sources.push({ nom: 'Sauvegarde partagée du ' + new Date(j + 'T12:00').toLocaleDateString('fr-FR'), json: d.data().json }); } catch {} }
+      let props = [];
+      sources.forEach(src => { props = props.concat(propositionsEtat(src, src.nom)); const p = lireJSON(src.json); if(p?.history) props = props.concat(propositionsJournal(p.history, 'Journal — ' + src.nom)); });
+      props = props.concat(propositionsJournal(history, 'Journal actuel'));
+      // Une proposition par chambre et par valeur (sources regroupées)
+      const parCle = new Map();
+      props.forEach(p => { const k = cleChambre(p.bk, p.num) + '|' + sa(p.versLabel) + '|' + p.versOcc; const x = parCle.get(k); if(x) x.sources.add(p.source); else parCle.set(k, { ...p, sources: new Set([p.source]) }); });
+      const liste = [...parCle.values()].sort((a,b) => a.bk.localeCompare(b.bk) || String(a.num).localeCompare(String(b.num), 'fr', {numeric:true}));
+      const manquantes = [...new Set(liste.map(p => p.versLabel).filter(l => !Object.values(STATUSES).some(s => sa(s.label) === sa(l))))];
+      const fond = document.createElement('div');
+      fond.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:30px 12px';
+      fond.innerHTML = `<div style="background:#fbf9f3;color:#1d2733;max-width:980px;width:100%;border-radius:10px;padding:18px 20px;font-family:inherit">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h2 style="margin:0;font-size:20px">🛟 Récupérer des informations perdues</h2><button data-x style="font-size:20px;border:0;background:none;cursor:pointer">✕</button></div>
+        <p style="font-size:13px;line-height:1.5">Sources lues : ${sources.length ? sources.map(s => '<b>' + s.nom + '</b>').join(', ') + ', ' : '<i>aucune copie locale sur ce navigateur</i>, '}<b>journal des mouvements</b>. Chaque ligne = une chambre dont l'état actuel diffère d'un état connu avant. Coche ce qu'il faut remettre puis valide. Les lignes venant d'une <b>copie complète</b> sont pré-cochées ; celles venant seulement du <b>journal</b> ne le sont pas (une catégorie a pu être renommée, une chambre transférée depuis) : vérifie-les. ${manquantes.length ? `<br><b>Catégories disparues retrouvées : ${manquantes.join(', ')}</b> (recréées si tu restaures une chambre qui les utilise — couleur modifiable ensuite).` : ''}</p>
+        ${liste.length ? `<div style="display:flex;gap:8px;margin:6px 0"><button data-tout style="padding:4px 10px">Tout cocher</button><button data-rien style="padding:4px 10px">Tout décocher</button></div>
+        <div style="max-height:60vh;overflow:auto;border:1px solid #d8d2c4;border-radius:6px"><table style="width:100%;border-collapse:collapse;font-size:12.5px">
+          <thead><tr style="background:#efe9dc;text-align:left"><th style="padding:6px"></th><th>Chambre</th><th>Aujourd'hui</th><th>À remettre</th><th>Source</th></tr></thead><tbody>
+          ${liste.map((p,i) => { const depuisCopie = [...p.sources].some(x => !x.startsWith('Journal')); const coche = depuisCopie && (!Object.values(STATUSES).some(s => sa(s.label) === sa(p.versLabel)) || (p.status === 'dispo' && sa(p.versLabel) !== sa('Disponible')) || (!p.occupant && p.versOcc));
+            return `<tr style="border-top:1px solid #e6e0d2"><td style="padding:6px"><input type="checkbox" data-i="${i}" ${coche ? 'checked' : ''}></td><td><b>${p.num}</b> · Bât. ${p.bk}<br><small>${p.etage}</small></td><td>${(STATUSES[p.status]||{}).label || p.status}${p.occupant ? ' — ' + p.occupant : ''}</td><td><b>${p.versLabel}</b>${p.versOcc ? ' — ' + p.versOcc : ''}</td><td><small>${[...p.sources].join('<br>')}</small></td></tr>`; }).join('')}
+          </tbody></table></div>
+        <div style="display:flex;gap:10px;margin-top:12px;align-items:center"><button data-ok style="padding:8px 14px;background:#e0a800;border:0;border-radius:6px;font-weight:700;cursor:pointer">✓ Remettre les chambres cochées</button><small>Chaque remise est notée dans le journal.</small></div>`
+        : `<p><b>Rien à récupérer</b> depuis ce navigateur : l'état actuel correspond à toutes les copies et au journal. Essaie depuis un autre ordinateur ou téléphone qui a utilisé l'outil avant le problème (sans rien modifier avant).</p>`}
+      </div>`;
+      document.body.appendChild(fond);
+      const fermer = () => fond.remove();
+      fond.querySelector('[data-x]').onclick = fermer;
+      fond.querySelector('[data-tout]')?.addEventListener('click', () => fond.querySelectorAll('[data-i]').forEach(c => c.checked = true));
+      fond.querySelector('[data-rien]')?.addEventListener('click', () => fond.querySelectorAll('[data-i]').forEach(c => c.checked = false));
+      fond.querySelector('[data-ok]')?.addEventListener('click', () => {
+        const choisis = [...fond.querySelectorAll('[data-i]:checked')].map(c => liste[+c.dataset.i]);
+        if(!choisis.length){ fermer(); return; }
+        const deja = new Set(); let n = 0;
+        choisis.forEach(p => { const k = cleChambre(p.bk, p.num); if(deja.has(k)) return; deja.add(k);
+          const room = (data[p.bk]?.floors||[]).flatMap(f => f.rooms).find(r => String(r.number).trim() === String(p.num).trim()); if(!room) return;
+          room.status = cleCategorie(p.versLabel, p.versCouleur); room.occupant = p.versOcc; n++;
+          history.unshift({ t: new Date().toLocaleString('fr-FR',{hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'}), text: `Chambre ${p.num} (${data[p.bk].label}) → ${p.versLabel}${p.versOcc ? ' — ' + p.versOcc : ''} (restauré)`, who: currentUserName || '' });
+        });
+        logHistory(`Restauration : ${n} chambre(s) remise(s) depuis les copies / le journal`);
+        renderCategoryList(); render(); fermer();
+        alert(`${n} chambre(s) remise(s). Si une chambre apparaît deux fois avec des valeurs différentes, seule la première cochée a été prise.`);
+      });
+    }
+    btn.onclick = ouvrir;
+  })();
 
   // Filtres mémorisés PAR UTILISATEUR : on retrouve ceux de sa dernière ouverture.
   const CLE_FILTRES = 'lg-filtres-' + (smmUser?.uid || smmUser?.email || 'anonyme');
