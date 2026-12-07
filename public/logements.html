@@ -609,6 +609,7 @@
 </div>
 
 <div class="legend" id="legendBar"></div>
+<div id="filtreMasque" style="display:none;margin:6px 0 0;padding:8px 12px;border:1px solid #e0a800;border-radius:6px;background:#fff6d6;color:#6b4e00;font-size:13px;font-weight:600;align-items:center;gap:10px;flex-wrap:wrap"></div>
 </div>
 <div id="stickyBarSpacer"></div>
 
@@ -2310,8 +2311,21 @@ if(smmUser){
     return a.number.localeCompare(b.number, undefined, {numeric:true});
   }
 
+  // Bandeau : les logements cachés par le filtre ne doivent jamais sembler « disparus ».
+  function majBandeauFiltre(){
+    const el = document.getElementById('filtreMasque'); if(!el) return;
+    if(!activeFilters){ el.style.display = 'none'; return; }
+    const caches = {}; let n = 0;
+    ['A','B'].forEach(bk => (data[bk]?.floors || []).forEach(f => f.rooms.forEach(r => { if(!activeFilters.has(r.status)){ caches[r.status] = (caches[r.status] || 0) + 1; n++; } })));
+    if(!n){ el.style.display = 'none'; return; }
+    const det = Object.entries(caches).sort((a,b) => b[1]-a[1]).map(([k,v]) => `${(STATUSES[k]||{}).label || k} ${v}`).join(' · ');
+    el.innerHTML = `⚠️ ${n} logement${n>1?'s':''} masqué${n>1?'s':''} par le filtre (bâtiments A et B) : ${det}. <button type="button" style="margin-left:auto;padding:4px 10px;border:1px solid #6b4e00;border-radius:4px;background:#fff;cursor:pointer;font-weight:700">Tout afficher</button>`;
+    el.style.display = 'flex';
+    el.querySelector('button').onclick = () => { activeFilters = null; updateFilterCount(); renderFloors(); };
+  }
   function renderFloors(){
     if (window.__lgSauverFiltres) window.__lgSauverFiltres();
+    majBandeauFiltre();
     floorsEl.innerHTML='';
     const b = data[currentBldg];
     b.floors.forEach((floor, fIdx)=>{
