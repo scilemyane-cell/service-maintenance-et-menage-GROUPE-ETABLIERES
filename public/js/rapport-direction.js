@@ -44,7 +44,7 @@ const table = (entetes, lignes, pied = null) => `<table><thead><tr>${entetes.map
 // (novembre : 345 traitées avec 5,7 présents ≈ 60 / pers.) ; le total = ces seuils × l'équipe habituelle.
 const SEUILS_RECUES_PRESENT_MOIS = { vert: 45, orange: 55, rouge: 65 };
 let SEUILS_RECUES_MOIS = { vert: 45 * 7, orange: 55 * 7, rouge: 65 * 7 };
-const SEUILS_TRAITEES_PCT = { vert: 90, orange: 70, rouge: 50 };       // % des reçues traitées : en dessous de 50 % → critique
+const SEUILS_TRAITEES_PCT = { vert: 100, orange: 90, rouge: 75 };      // % des reçues traitées : vert seulement si le stock en attente ne grossit pas
 const NIVEAUX = [["vert", "Normal", "#1b9a4b"], ["orange", "Chargé", "#e08a00"], ["rouge", "Surcharge", "#c8102e"], ["critique", "Critique", "#6b0f1f"]];
 const NIVEAUX_TRAIT = [["vert", "Bon", "#1b9a4b"], ["orange", "À surveiller", "#e08a00"], ["rouge", "Retard", "#c8102e"], ["critique", "Critique", "#6b0f1f"]];
 const niveauHaut = (v, t) => v <= t.vert ? 0 : v <= t.orange ? 1 : v <= t.rouge ? 2 : 3;
@@ -62,7 +62,7 @@ function chargeEquipe(s, ctx) {
       return t + (auj.startsWith(m.cle) ? Number(auj.slice(8, 10)) / nbJ : 0);
     }, 0));
   })();
-  const recues = s.dem.length, traitees = s.demTraitees, pctT = recues ? Math.round((traitees / recues) * 100) : null;
+  const recues = s.dem.length, traitees = s.demTraitees, pctT = recues ? Math.floor((traitees / recues) * 100) : null;
   const e = s.effectif, presents = e?.moyenPeriode || e?.mois?.[e.mois.length - 1]?.moyen || null;
   const parPresent = presents ? recues / presents : null;
   const moyM = (e?.mois || []).map(m => m.moyen || 0).filter(x => x > 0);

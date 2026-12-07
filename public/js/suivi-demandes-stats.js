@@ -355,7 +355,7 @@ const SEUILS_PAR_TECH = { vert: 45, orange: 55, rouge: 65 };      // au-delà de
 // Total des demandes reçues : mêmes seuils × présence MOYENNE réelle de l'équipe sur 12 mois.
 // Équipe au complet → les deux jauges disent la même chose ; avec des absents, la charge par personne monte.
 const SEUILS_RECUES_DEFAUT = { vert: 45 * 7, orange: 55 * 7, rouge: 65 * 7 }; // si la présence n'est pas encore chargée
-const SEUILS_TRAITEES = { vert: 90, orange: 70, rouge: 50 };      // traitées / reçues, en %
+const SEUILS_TRAITEES = { vert: 100, orange: 90, rouge: 75 };     // traitées / reçues, en % : vert SEULEMENT si on traite au moins ce qui rentre
 const COUL_NIV = ["#1b9a4b", "#e08a00", "#c8102e", "#6b0f1f"];
 function jaugeDst(titre, valeur, txt, t, inverse = false, sous = "") {
   const n = inverse ? (valeur >= t.vert ? 0 : valeur >= t.orange ? 1 : valeur >= t.rouge ? 2 : 3) : (valeur <= t.vert ? 0 : valeur <= t.orange ? 1 : valeur <= t.rouge ? 2 : 3);
@@ -396,7 +396,7 @@ function chargeEquipeHTML(C, toutes) {
     } catch (err) { console.warn("Présence des techniciens indisponible :", err); }
   }
   const duree = nbMois >= 0.95 ? `${nbMois.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} mois` : `${Math.round(nbMois * 30.4)} jours`;
-  const pctT = C.recues ? Math.round((C.traitees / C.recues) * 100) : null;
+  const pctT = C.recues ? Math.floor((C.traitees / C.recues) * 100) : null; // arrondi vers le bas : 99,6 % reste sous 100 %
   return `<section class="dst-carte">
     <div class="dst-carte-tete"><div><h3>🚦 Charge de l'équipe</h3><p>Demandes reçues et traitées sur la période (${duree}) · seuils selon le nombre de techniciens réellement présents</p></div></div>
     <div class="dst-jg-grille">
@@ -407,7 +407,7 @@ function chargeEquipeHTML(C, toutes) {
       ${pctT === null ? "" : jaugeDst("Demandes traitées", pctT, `${C.traitees} pour ${C.recues} reçues · ${pctT} %`, SEUILS_TRAITEES, true)}
     </div>
     <p class="dst-note">Pas de calcul « par technicien » : les sites étant attribués, la charge n'est pas répartie également. La présence sert seulement à ajuster les seuils (moins de monde présent → la jauge passe plus vite au rouge).</p>
-    <p class="dst-note">Traitées = réalisées ou annulées pendant la période, rapportées aux demandes reçues (au-dessus de 100 % : le stock en attente diminue).</p>
+    <p class="dst-note">Traitées = réalisées ou annulées pendant la période, rapportées aux demandes reçues — vert seulement à 100 % ou plus : en dessous, il rentre plus de demandes qu'on n'en traite et le stock en attente grossit.</p>
   </section>`;
 }
 
