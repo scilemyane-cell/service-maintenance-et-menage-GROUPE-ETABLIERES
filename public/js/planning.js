@@ -2018,7 +2018,11 @@ function renderCalendar(container, perms) {
         ${perms.isEditor ? `
         <div class="form-grid" style="margin-top:12px">
           <label>Forcer le niveau 1 ce jour<select id="ov-n1"><option value="">— Automatique —</option>${peopleAstreinte.n1.map(p => `<option value="${esc(p)}" ${selN1.manuel && selN1.assigned === p ? "selected" : ""}>${esc(p)}</option>`).join("")}</select></label>
-          <label>Forcer le niveau 2 ce jour<select id="ov-n2"><option value="">— Automatique —</option>${peopleAstreinte.n2.map(p => `<option value="${esc(p)}" ${selN2.manuel && selN2.assigned === p ? "selected" : ""}>${esc(p)}</option>`).join("")}</select></label>
+          <label>Forcer le niveau 2 ce jour<select id="ov-n2"><option value="">— Automatique —</option>${(() => {
+            // Niveau 2 : les techniciens, mais aussi un cadre N1 (Lionel, Valentin…) qui assure exceptionnellement le déplacement.
+            const opt = (p) => `<option value="${esc(p)}" ${selN2.manuel && selN2.assigned === p ? "selected" : ""}>${esc(p)}</option>`;
+            const cadres = peopleAstreinte.n1.filter(p => !peopleAstreinte.n2.includes(p));
+            return `<optgroup label="Techniciens (N2)">${peopleAstreinte.n2.map(opt).join("")}</optgroup>${cadres.length ? `<optgroup label="Cadres (N1)">${cadres.map(opt).join("")}</optgroup>` : ""}`; })()}</select></label>
         </div>
         <p class="hint" style="margin-top:6px">Utile pour un jour "à définir" (personne dispo automatiquement) ou n'importe quel remplacement ponctuel. Remets sur "— Automatique —" pour revenir au roulement normal. Le reste du roulement (les autres jours) n'est pas affecté.</p>
         ` : ""}
