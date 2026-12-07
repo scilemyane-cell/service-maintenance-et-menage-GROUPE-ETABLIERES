@@ -55,6 +55,8 @@ const fmt = (n) => Number(n).toLocaleString("fr-FR");
 const cleMois = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 const estOuverte = (l) => l.statut !== "Réalisé" && l.statut !== "Annulé";
 const sa2 = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+// Qui réalise, sans nom de personne : interne (SG / site) ou entreprise extérieure.
+const familleIntervenant = (l) => { const c = sa2(l.categorieIntervenant); return c.startsWith("interne") ? (c.includes("site") ? "Interne site" : "Interne SG") : c.startsWith("externe") ? (c.includes("site") ? "Externe site" : "Externe SG") : "Non renseigné"; };
 const mediane = (arr) => { if (!arr.length) return null; const s = [...arr].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
 
 // Mois choisi pour la période « Mois » (par défaut : le mois en cours).
@@ -281,7 +283,8 @@ function calculer(toutes) {
   const delaisM = traitM.filter(l => l.statut === "Réalisé" && l.d && l.dt >= l.d).map(l => jours(l.d, l.dt));
   const parSiteM = {}; arrM.forEach(l => { (parSiteM[l.site] ||= { n: l.site, arr: 0, trait: 0 }).arr++; }); traitM.forEach(l => { (parSiteM[l.site] ||= { n: l.site, arr: 0, trait: 0 }).trait++; });
   const quiTraite = (l) => l.attribueANom || l.declarePar || l.contact || l.intervenant || "Non renseigné";
-  const parQuiM = {}; traitM.filter(l => l.statut === "Réalisé").forEach(l => { const k = String(quiTraite(l)).trim(); parQuiM[k] = (parQuiM[k] || 0) + 1; });
+  // Réalisées du mois par famille d'intervenant (jamais par technicien : chaque intervention ne prend pas le même temps).
+  const parQuiM = {}; traitM.filter(l => l.statut === "Réalisé").forEach(l => { const k = familleIntervenant(l); parQuiM[k] = (parQuiM[k] || 0) + 1; });
   const urgArrM = ORDRE_URG.map(u => ({ n: u, v: arrM.filter(x => (x.urgence || "Non renseignée") === u).length })).filter(u => u.v);
   // Catégories de pannes : demandes arrivées dans le mois choisi, et sur la période choisie.
   const parCat = (l) => CATEGORIES_PANNES.map(c => ({ ...c, v: l.filter(x => categorieDe(x) === c.id).length })).filter(c => c.v).sort((a, b) => b.v - a.v);
@@ -336,7 +339,7 @@ function calculer(toutes) {
     return { n: a, v: rec.length, real: re.length, taux: pct(re.length, rec.length - an.length), med: mediane(del), att };
   }).filter(a => a.v || a.att);
   // Qui réalise : interne / externe (réalisées sur la période)
-  const famille = (l) => { const c = sa2(l.categorieIntervenant); return c.startsWith("interne") ? (c.includes("site") ? "Interne site" : "Interne SG") : c.startsWith("externe") ? (c.includes("site") ? "Externe site" : "Externe SG") : "Non renseigné"; };
+  const famille = familleIntervenant;
   const realPeriode = periode.filter(l => l.statut === "Réalisé");
   const qui = ["Interne SG", "Interne site", "Externe SG", "Externe site", "Non renseigné"].map(n => ({ n, v: realPeriode.filter(l => famille(l) === n).length })).filter(x => x.v);
   const direction = { comparatif, cur, prec, libPrec, stock3m, reactivite, parAsso, qui, nbReal: realPeriode.length };
@@ -589,8 +592,8 @@ export function renderStatsDemandes(container, toutes, { toggleHTML, onToggle, o
       <div class="dst-mgrille">
         <div><h4>Par site <small>arrivées / traitées</small></h4>
           ${D.sites.length ? `<div class="dst-ms">${D.sites.slice(0, 8).map(x => `<button class="dst-ms-l" data-dst-site="${esc(x.n)}" data-tip="<b>${esc(x.n)}</b><br>${x.arr} arrivée(s) · ${x.trait} traitée(s)"><span class="n">${esc(x.n)}</span><span class="b"><i class="a" style="width:${(x.arr / maxS) * 100}%"></i><i class="t" style="width:${(x.trait / maxS) * 100}%"></i></span><span class="v"><b>${x.arr}</b> / <b>${x.trait}</b></span></button>`).join("")}</div>` : `<div class="dst-vide">Aucun mouvement ce mois</div>`}</div>
-        <div><h4>Réalisées par <small>technicien ou entreprise</small></h4>
-          ${D.qui.length ? barresH(D.qui.slice(0, 8).map(([n, v]) => ({ n, v })), { couleur: "var(--dst-s3)", suffixe: " réalisées" }) : `<div class="dst-vide">Aucune réalisée ce mois</div>`}</div>
+        <div><h4>Réalisées <small>en interne ou par une entreprise</small></h4>
+          ${D.qui.length ? barresH(D.qui.map(([n, v]) => ({ n, v, c: n.startsWith("Interne") ? "var(--dst-s3)" : n.startsWith("Externe") ? "var(--dst-s2)" : "var(--dst-autre)" })), { suffixe: " réalisées" }).replace(/dst-bh-rang">\d+/g, 'dst-bh-rang">•') : `<div class="dst-vide">Aucune réalisée ce mois</div>`}</div>
         <div><h4>Urgence des arrivées</h4>
           ${D.urgArr.length ? barresH(D.urgArr.map(u => ({ n: u.n, v: u.v, c: u.n === "Critique" ? "var(--dst-crit)" : u.n === "Urgent" ? "var(--dst-s2)" : "var(--dst-s1)" })), { suffixe: " arrivées" }).replace(/dst-bh-rang">\d+/g, 'dst-bh-rang">•') : `<div class="dst-vide">—</div>`}</div>
       </div>
