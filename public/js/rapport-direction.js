@@ -42,8 +42,8 @@ const table = (entetes, lignes, pied = null) => `<table><thead><tr>${entetes.map
 // durée de la période du rapport (mois en cours, trimestre, année…), pour que la jauge reste juste.
 // Mis à jour le 04/12/2026 avec Valentin : seuils PAR TECHNICIEN PRÉSENT calés sur ce que l'équipe absorbe
 // (novembre : 345 traitées avec 5,7 présents ≈ 60 / pers.) ; le total = ces seuils × l'équipe habituelle.
-const SEUILS_RECUES_PRESENT_MOIS = { vert: 45, orange: 55, rouge: 65 };
-let SEUILS_RECUES_MOIS = { vert: 45 * 7, orange: 55 * 7, rouge: 65 * 7 };
+const SEUILS_RECUES_PRESENT_MOIS = { vert: 52, orange: 62, rouge: 72 }; // recalés le 07/12/2026 : novembre au milieu du rouge
+let SEUILS_RECUES_MOIS = { vert: 52 * 7, orange: 62 * 7, rouge: 72 * 7 };
 const SEUILS_TRAITEES_PCT = { vert: 100, orange: 90, rouge: 75 };      // % des reçues traitées : vert seulement si le stock en attente ne grossit pas
 const NIVEAUX = [["vert", "Normal", "#1b9a4b"], ["orange", "Chargé", "#e08a00"], ["rouge", "Surcharge", "#c8102e"], ["critique", "Critique", "#6b0f1f"]];
 const NIVEAUX_TRAIT = [["vert", "Bon", "#1b9a4b"], ["orange", "À surveiller", "#e08a00"], ["rouge", "Retard", "#c8102e"], ["critique", "Critique", "#6b0f1f"]];
@@ -68,7 +68,7 @@ function chargeEquipe(s, ctx) {
   const moyM = (e?.mois || []).map(m => m.moyen || 0).filter(x => x > 0);
   const habituels = moyM.length ? moyM.reduce((a, b) => a + b, 0) / moyM.length : 5.5; // présence moyenne réelle
   const nRef = presents || habituels; // présence réelle de la période (sinon moyenne)
-  SEUILS_RECUES_MOIS = { vert: 45 * nRef, orange: 55 * nRef, rouge: 65 * nRef };
+  SEUILS_RECUES_MOIS = { vert: SEUILS_RECUES_PRESENT_MOIS.vert * nRef, orange: SEUILS_RECUES_PRESENT_MOIS.orange * nRef, rouge: SEUILS_RECUES_PRESENT_MOIS.rouge * nRef };
   // Jours réellement travaillés (jours ouvrés × présents, absences et fériés déduits) : seuils mensuels ramenés
   // au jour de présence (mois type de 21 jours ouvrés). Sinon : ancien calcul au prorata des mois.
   const joursPres = e?.tot?.joursTech || null, ouvres = e?.tot?.ouvres || null;
