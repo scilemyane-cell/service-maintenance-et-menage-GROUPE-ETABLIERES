@@ -33,8 +33,8 @@ const demandesPretes = () => (demandes ? Promise.resolve() : new Promise(r => at
 
 // Libellés : référentiels (6 h) + lieux (gardés sur l'appareil).
 const libelles = new Map();
-try { Object.entries(JSON.parse(localStorage.getItem(CLE_LIEUX) || "{}")).forEach(([k, v]) => libelles.set(k, v)); } catch { /* */ }
-const sauverLieux = () => { try { const o = {}; libelles.forEach((v, k) => { if (!/d_i_/.test(k)) o[k] = v; }); localStorage.setItem(CLE_LIEUX, JSON.stringify(o)); } catch { /* */ } };
+try { Object.entries(JSON.parse(localStorage.getItem(CLE_LIEUX) || "{}")).forEach(([k, v]) => { if (v) libelles.set(k, v); }); } catch { /* */ }
+const sauverLieux = () => { try { const o = {}; libelles.forEach((v, k) => { if (v && !/d_i_/.test(k)) o[k] = v; }); localStorage.setItem(CLE_LIEUX, JSON.stringify(o)); } catch { /* */ } };
 let refsLe = 0;
 async function chargerReferentiels() {
   if (Date.now() - refsLe < 6 * 3600 * 1000) return;
@@ -45,10 +45,26 @@ async function chargerReferentiels() {
 async function resoudreLieux(brutes) {
   const iris = new Set();
   brutes.forEach(di => ["site", "batiment", "local", "zone"].forEach(k => { const i = cam.iriDe(di[k]); if (i && !cam.libelleDe(di[k]) && !libelles.has(i)) iris.add(i); }));
-  for (const iri of [...iris].slice(0, 50)) {
-    try { const r = await cam.appeler("GET", iri); const l = cam.libelleDe(r); libelles.set(iri, l || ""); } catch { libelles.set(iri, ""); }
-  }
-  if (iris.size) sauverLieux();
+  // En parallèle (6 appels max, cf. posterRelais) et gardés au fur et à mesure : sur téléphone, l'écran
+  // s'éteignait avant la fin et tout était à relire la fois suivante.
+  await Promise.all([...iris].slice(0, 50).map(async (iri) => {
+    try { const r = await cam.appeler("GET", iri); libelles.set(iri, cam.libelleDe(r) || ""); sauverLieux(); }
+    catch (e) { if (e?.statut >= 400 && e.statut < 500) libelles.set(iri, ""); }
+  }));
+}
+// Demandeur : nom du contact qui a créé la DI (Camileia ne donne que son lien).
+async function resoudreDemandeurs(brutes) {
+  const iris = new Set();
+  brutes.forEach(di => { if (!di.demandeur) (di.createurs || []).forEach(c => { const i = cam.iriDe(c); if (i && !libelles.has(i)) iris.add(i); }); });
+  if (!iris.size) return;
+  let contacts = []; try { contacts = (await (await import("./camileia-envoi.js")).referentiels()).contacts; } catch { /* */ }
+  await Promise.all([...iris].map(async (iri) => {
+    try {
+      const c = contacts.find(x => String(x.id) === iri.split("/").pop()) || await cam.appeler("GET", iri);
+      libelles.set(iri, `${c?.prenom || ""} ${c?.nom || ""}`.trim() || c?.email || "");
+    } catch (e) { if (e?.statut >= 400 && e.statut < 500) libelles.set(iri, ""); }
+  }));
+  sauverLieux();
 }
 // Correspondance états → statuts enregistrée à l'écran (relue au plus 1 fois / heure).
 let corresp = {}, correspLe = 0;
@@ -69,9 +85,7 @@ export async function synchroniser() {
   let ctypes = {}; try { ctypes = await (await import("./camileia-envoi.js")).lireCorrespTypes(); } catch { /* */ }
   const brutes = cam.avecIri(await cam.lireTout(`${cam.RACINE}/d_is`, { maxPages: 10 }), `${cam.RACINE}/d_is`);
   try { await surveillerDI(brutes); } catch (e) { console.warn("Surveillance DI Camileia :", e); }
-  try { await importerMessages(brutes); } catch (e) { console.warn("Messages Camileia :", e); }
-  try { await importerPhotos(brutes); } catch (e) { console.warn("Photos Camileia :", e); }
-  await resoudreLieux(brutes);
+  await Promise.all([resoudreLieux(brutes), resoudreDemandeurs(brutes)]);
   const excel = await excelPret();
   const existants = new Map(demandes.filter(d => d.source === "camileia" && !String(d.id).startsWith("_")).map(d => [d.id, d]));
   const parSite = new Map();
@@ -119,6 +133,9 @@ export async function synchroniser() {
     if (!e) { await setDoc(doc(db, "demandes-camileia", id), { ...base, importeLe: serverTimestamp(), importMajLe: serverTimestamp() }); crees++; continue; }
     const maj = {};
     CHAMPS_CAMILEIA.forEach(k => { if ((e[k] || "") !== (base[k] || "")) maj[k] = base[k]; });
+    // Nom pas lu cette fois-ci (relais en échec) : on garde ce qui est déjà connu.
+    if (!base.demandeur) delete maj.demandeur;
+    if (base.site === "Non renseigné") { delete maj.site; delete maj.association; }
     // Ticket déjà traité dans l'appli : c'est l'appli qui fait foi pour le statut (comme avec l'Excel).
     if (!e.dateMaj) CHAMPS_TRAITEMENT.forEach(k => { if ((e[k] || "") !== (base[k] || "")) maj[k] = base[k]; });
     // Type de demande changé dans Camileia : la catégorie de l'appli suit, même si le ticket a déjà été traité.
@@ -134,6 +151,9 @@ export async function synchroniser() {
     Object.keys(maj).forEach(k => { if (maj[k] === undefined || String(maj[k] ?? "") === String(e[k] ?? "")) delete maj[k]; });
     if (Object.keys(maj).length) { await updateDoc(doc(db, "demandes-camileia", id), { ...maj, importMajLe: serverTimestamp() }); majs++; }
   }
+  // Messages et photos APRÈS les tickets : longs à lire, ils retardaient l'arrivée des demandes (téléphone).
+  try { await importerMessages(brutes); } catch (e) { console.warn("Messages Camileia :", e); }
+  try { await importerPhotos(brutes); } catch (e) { console.warn("Photos Camileia :", e); }
   return { crees, majs, dis };
 }
 
@@ -255,6 +275,8 @@ let minuteur = null;
 export function demarrer() {
   if (minuteur) return;
   etat.actif = true;
-  setTimeout(passage, 15000); // laisse l'appli finir de charger
+  setTimeout(passage, 4000); // laisse l'appli finir de charger
   minuteur = setInterval(passage, PERIODE_MS);
+  // Téléphone : les minuteurs s'arrêtent écran éteint → vérification dès le retour sur l'appli.
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - etat.derniere > 20000) passage(); });
 }

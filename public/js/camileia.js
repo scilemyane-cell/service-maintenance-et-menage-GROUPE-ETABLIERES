@@ -36,7 +36,8 @@ export function chargerRelaisPartage() {
       const { doc, getDoc } = await import("./firestore-compte.js");
       const r = (await getDoc(doc(db, "demandes-camileia", "_relais")))?.data();
       if (r?.cle) enregistrerConfig({ mode: "relais", relaisUrl: r.url || cfg.relaisUrl, relaisCle: r.cle });
-    } catch { /* pas Super Admin ou hors ligne */ }
+      else chargeRelais = null;
+    } catch { chargeRelais = null; /* pas Super Admin ou hors ligne (téléphone) : on réessaiera au prochain passage */ }
   })();
   return chargeRelais;
 }

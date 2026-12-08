@@ -164,8 +164,15 @@ export function watchDemandes(callback) {
     const envoyer = () => { if (excel && (avecExcel || camRecu)) emettre(cam.length ? [...excel, ...cam] : excel); };
     if (avecExcel) watchDemandesExcel((l) => { excel = l; envoyer(); });
     {
-      onSnapshot(collection(db, COL_CAMILEIA), (snap) => { cam = []; camRecu = true; snap.forEach(d => { if (!d.id.startsWith("_")) cam.push({ id: d.id, ...d.data() }); }); envoyer(); },
-        (e) => console.warn("Tickets Camileia (test) :", e?.message || e));
+      // Écoute coupée (réseau du téléphone, droits pas encore prêts) : Firestore ne la relance jamais seul → on la rouvre.
+      let essais = 0;
+      const ecouter = () => onSnapshot(collection(db, COL_CAMILEIA), (snap) => { essais = 0; cam = []; camRecu = true; snap.forEach(d => { if (!d.id.startsWith("_")) cam.push({ id: d.id, ...d.data() }); }); envoyer(); },
+        (e) => {
+          console.warn("Tickets Camileia (test) :", e?.message || e);
+          if (++essais === 3) window.toast?.(`Tickets Camileia non reçus sur cet appareil : ${e?.code || e?.message || e}`, "error");
+          setTimeout(ecouter, Math.min(60000, 3000 * essais));
+        });
+      ecouter();
     }
   }, callback);
 }

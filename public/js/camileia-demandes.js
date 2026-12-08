@@ -62,7 +62,8 @@ export function diVersDemande(di, { libelles = new Map(), correspondances = {} }
     descriptif: descr,
     urgence: urgenceDepuisPriorite(lib(di.priorite)),
     statut,
-    demandeur: txt(di.demandeur),
+    // Demande faite sur le portail Camileia : pas de « demandeur » en clair, seulement le contact créateur.
+    demandeur: txt(di.demandeur) || (di.createurs || []).map(c => libelles.get(iriDe(c)) || "").filter(Boolean).join(", "),
     dateIntervention: jour(di.dateintervention) || jour(di.dateinterventionplanifiee),
     dateStatut: jour(di.datecloture) || jour(di.dateprisencharge),
     // Lieux restés en IRI (libellé non lisible par ce compte API) : signalés.
