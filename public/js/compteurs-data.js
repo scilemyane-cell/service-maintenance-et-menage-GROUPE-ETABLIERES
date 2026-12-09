@@ -266,7 +266,17 @@ export async function listerTousLesCompteurs() {
   return (await premiereValeur(watchCompteursBruts)).filter(c => !c.supprimeLe);
 }
 // Liste des compteurs tenue à jour en direct (copie locale).
-export function watchCompteursListe(callback) { return watchCompteursBruts((l) => callback((l || []).filter(c => !c.supprimeLe))); }
+// Seulement les compteurs des sites dont les compteurs sont activés (comme la tuile Compteurs) : un site
+// retiré des relevés (« compteurs activés » décoché) ne doit plus apparaître ni compter nulle part
+// (écran atelier, badges, nouvel accueil, tableau de bord).
+const watchCompteursActifsBrut = (emettre) => {
+  let l = null, actifs = null;
+  const envoyer = () => { if (!l) return; const ok = l.filter(c => !c.supprimeLe); emettre(actifs ? ok.filter(c => actifs.has(c.dossierId)) : ok); };
+  watchCompteursBruts((v) => { l = v || []; envoyer(); });
+  watchSitesDossiers((d) => { actifs = new Set((d || []).filter(x => x.compteursActifs === true && !x.supprimeLe).map(x => x.id)); envoyer(); });
+};
+const watchCompteursActifs = partager("compteurs-actifs", watchCompteursActifsBrut);
+export function watchCompteursListe(callback) { return watchCompteursActifs((l) => callback(l || [])); }
 const premiereValeur = (watch) => new Promise((ok) => { let u = null, fini = false; u = watch((v) => { if (fini) return; fini = true; setTimeout(() => u && u(), 0); ok(v); }); });
 // Relevés de compteurs : copie locale (champ createdAt en ms).
 export const watchRelevesCompteurs = (cb) => ecoutePartagee("releves-compteurs", ecouteDelta({ cle: RELEVES_CACHE, col: RELEVES, champs: ["createdAt", "majLeMs"], numerique: true }), cb);
@@ -515,7 +525,7 @@ export const watchCompteursAlertCount = partager("compteurs-alertes", watchCompt
 // Copie sur l'appareil + seuls les compteurs modifiés sont relus (cache-delta.js).
 const watchCompteursBruts = partager("compteurs-bruts", ecouteDelta({ cle: "compteurs", col: COMPTEURS, champs: ["majLe", "dernierReleve.majLe"] }));
 function watchCompteursAlertCountBrut(callback) {
-  return watchCompteursBruts((l) => callback(l ? l.filter(c => !c.supprimeLe && estEnRetard(c)).length : 0));
+  return watchCompteursActifs((l) => callback(l ? l.filter(c => estEnRetard(c)).length : 0));
 }
 
 // Consommation par mois calendaire sur les N derniers mois (12 par
@@ -677,5 +687,5 @@ export function consommationRecente(compteur, tousReleves, jours) {
 // "Compteurs" de l'écran d'accueil.
 export const watchCompteursTotal = partager("compteurs-total", watchCompteursTotalBrut);
 function watchCompteursTotalBrut(callback) {
-  return watchCompteursBruts((l) => callback(l ? l.filter(c => !c.supprimeLe).length : null));
+  return watchCompteursActifs((l) => callback(l ? l.length : null));
 }
