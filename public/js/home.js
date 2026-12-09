@@ -39,6 +39,7 @@ let nbCompteurs = null;
 let coordonnees = {};
 let interventions = null;      // chargées seulement pour un utilisateur hors astreinte
 let interventionsUnsub = null;
+let reposUnsub = null, interventionsRepos = []; // dernières interventions (hier + aujourd'hui) : heure de reprise
 let aCompleterUnsub = null, interventionsACompleter = [];
 let recurrences = [];
 let onToggleConstructionRef = null;
@@ -73,6 +74,7 @@ function cleanup() {
   if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
   if (horlogeTimer) { clearInterval(horlogeTimer); horlogeTimer = null; }
   if (interventionsUnsub) { interventionsUnsub(); interventionsUnsub = null; }
+  if (reposUnsub) { reposUnsub(); reposUnsub = null; }
   if (aCompleterUnsub) { aCompleterUnsub(); aCompleterUnsub = null; }
   interventions = null;
 }
@@ -804,6 +806,39 @@ function render() {
     const u2 = mois ? watchInterventionsDepuis(`${mois}-01`, (l) => { interventionsToutes = l; scheduleRender(); }) : null;
     aCompleterUnsub = () => { u1(); u2 && u2(); };
   }
+  // Heure de reprise après une intervention d'astreinte (repos de 11 h) : affichée à la personne qui est intervenue.
+  if (suitAstreinte && maPersonne && !reposUnsub) reposUnsub = watchInterventionsDepuis(dateKey(addDays(new Date(), -1)), (l) => { interventionsRepos = l; scheduleRender(); });
+  const bandeauReprise = (() => {
+    if (!maPersonne) return null;
+    const moi = (x) => String(x || "").trim().toLowerCase() === String(maPersonne).trim().toLowerCase();
+    const finDe = (date, hD, hF) => {
+      if (!date || !hD || !hF) return null;
+      const [a, b] = hD.split(":").map(Number), [c, d] = hF.split(":").map(Number);
+      const deb = new Date(date + "T00:00:00"); deb.setHours(a, b, 0, 0);
+      const fin = new Date(date + "T00:00:00"); fin.setHours(c, d, 0, 0);
+      if (fin <= deb) fin.setDate(fin.getDate() + 1);
+      return fin;
+    };
+    const fins = [];
+    interventionsRepos.filter(i => !i.supprimeLe && !i.sansDeplacement && !(i.recurrenceId || i.origine === "planning")).forEach(i => {
+      if (moi(i.technicien)) { const f = finDe(i.date, i.heureDebut, i.heureFin); if (f) fins.push(f); }
+      (i.appuis || []).filter(a => a.mode === "deplacement" && moi(a.personne)).forEach(a => { const f = finDe(i.date, a.heureDebut, a.heureFin); if (f) fins.push(f); });
+    });
+    if (!fins.length) return null;
+    const fin = new Date(Math.max(...fins));
+    const maintenant = new Date();
+    if (maintenant - fin > 24 * 3600 * 1000) return null;
+    const repos = new Date(fin.getTime() + 11 * 3600 * 1000);
+    const [hR, mR] = (people.heureRepriseDefaut || "08:00").split(":").map(Number);
+    const normale = new Date(fin); normale.setHours(hR, mR, 0, 0);
+    if (fin >= normale) normale.setDate(normale.getDate() + 1);
+    const reprise = repos > normale ? repos : normale;
+    if (maintenant >= reprise) return null;
+    const hm = (d) => d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    const jour = (d) => dateKey(d) === dateKey(maintenant) ? "aujourd'hui" : dateKey(d) === dateKey(addDays(maintenant, 1)) ? "demain" : d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+    return { decale: repos > normale, titre: `Reprise ${jour(reprise)} à ${hm(reprise)}`,
+      detail: repos > normale ? `Repos de 11 h après ton retour d'astreinte à ${hm(fin)} : prise de poste décalée (au lieu de ${hm(normale)}).` : `Retour d'astreinte à ${hm(fin)} : le repos de 11 h est respecté, prise de poste à l'heure habituelle.` };
+  })();
   const afficherSites = catsRef.some(c => c.id === "sites") && dossiers.length > 0;
 
   // ---- Notifications (panneau de droite) ----
@@ -892,6 +927,11 @@ function render() {
           <small>${esc(mesACompleter[0].site || "")}${mesACompleter[0].date ? ` · ${new Date(mesACompleter[0].date).toLocaleDateString("fr-FR")}` : ""} — saisis ton heure de départ et de retour</small></span>
         <span class="gh-bc-go">Compléter →</span>
       </button>` : ""}
+      ${bandeauReprise ? `
+      <div class="gh-bandeau-completer gh-bandeau-reprise" style="cursor:default${bandeauReprise.decale ? "" : ";filter:saturate(.6)"}">
+        <span class="gh-bc-ico">🛌</span>
+        <span class="gh-bc-txt"><b>${esc(bandeauReprise.titre)}</b><small>${esc(bandeauReprise.detail)}</small></span>
+      </div>` : ""}
       ${bandeauAstreinte ? `
       <button class="gh-bandeau-completer" data-notif-cat="astreinte" data-notif-sub="interventions" data-notif-mois="${bandeauAstreinte.mois}">
         <span class="gh-bc-ico">🗓️</span>

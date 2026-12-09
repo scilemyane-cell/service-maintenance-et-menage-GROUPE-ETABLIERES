@@ -192,7 +192,9 @@ export function permissions(user) {
     lectureSeule,
     canEditNames: isEditor,
     canManageAbsences: isEditor,
-    canLogIntervention: (isEditor || isTech) && (!lectureSeule || dansRoulement),
+    // Saisie d'une intervention d'astreinte : cadres d'astreinte seulement (N1, admins). Les techniciens
+    // consultent les interventions passées et complètent leurs horaires, sans en créer.
+    canLogIntervention: isEditor && !lectureSeule,
     canSeeSynthese: isEditor || user.role === "direction",
     canSeeAbsencesTab: isEditor,
     canSeeInterventionsTab: isEditor || isTech,
@@ -3544,6 +3546,8 @@ function renderInterventions(container, perms) {
         <div class="ivk-t dim"><b>${somme(filtrees, "primeDimanche")} €</b><span>primes dimanche</span></div>
       </div>
       ${doublonsHTML}
+      ${!perms.canLogIntervention ? rappelHTML : ""}
+      ${!perms.canLogIntervention && completerHorsListe && !filtrees.includes(completerHorsListe) ? completerHorairesHTML(completerHorsListe) : ""}
       ${listeParMois(filtrees, true)}
       ${releveHTML}`;
   // Interventions gardées sur l'appareil (quota / réseau) en attente d'envoi.
