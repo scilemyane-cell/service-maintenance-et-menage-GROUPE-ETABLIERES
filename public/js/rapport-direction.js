@@ -29,10 +29,11 @@ function barresMois(mois, series, legende) {
       <em>${series.map((s) => fmtNb(s.valeurs[i], s.dec || 0)).join(" / ")}</em><small>${esc(m.label)}</small></div>`).join("")}</div>
     <p class="leg">${series.map((s) => `<i style="background:${s.couleur}"></i>${esc(s.nom)}`).join(" ")}${legende ? ` · ${legende}` : ""}</p>`;
 }
-function barresH(liste, total, unite = "", fmt = (x) => fmtNb(x)) {
+// couleur : facultative, une couleur CSS ou une fonction (libellé, rang) → couleur.
+function barresH(liste, total, unite = "", fmt = (x) => fmtNb(x), couleur = null) {
   if (!liste.length) return `<p class="vide">Aucune donnée sur la période.</p>`;
   const max = Math.max(1, ...liste.map(([, v]) => v));
-  return `<div class="bh">${liste.map(([k, v]) => `<div class="bh-l"><span class="bh-n">${esc(k)}</span><span class="bh-p"><i style="width:${(v / max) * 100}%"></i></span><b>${fmt(v)}${unite}</b>${total ? `<small>${pct(v, total)} %</small>` : ""}</div>`).join("")}</div>`;
+  return `<div class="bh">${liste.map(([k, v]) => `<div class="bh-l"><span class="bh-n">${esc(k)}</span><span class="bh-p"><i style="width:${(v / max) * 100}%${couleur ? `;background:${typeof couleur === "function" ? couleur(k, liste.findIndex(x => x[0] === k)) : couleur}` : ""}"></i></span><b>${fmt(v)}${unite}</b>${total ? `<small>${pct(v, total)} %</small>` : ""}</div>`).join("")}</div>`;
 }
 const table = (entetes, lignes, pied = null) => `<table><thead><tr>${entetes.map((e) => `<th>${e}</th>`).join("")}</tr></thead><tbody>${lignes.map((l) => `<tr>${l.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody>${pied ? `<tfoot><tr>${pied.map((c) => `<td>${c}</td>`).join("")}</tr></tfoot>` : ""}</table>`;
 
@@ -166,7 +167,7 @@ section+section{break-before:page}
 .graph .col{flex:1;display:flex;flex-direction:column;align-items:center;height:100%;min-width:0}
 .graph .piles{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:2px}
 .graph .piles i{width:40%;max-width:18px;border-radius:3px 3px 0 0;min-height:1px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.graph em{font-style:normal;font-size:8.5px;color:#444;white-space:nowrap}.graph small{font-size:9px;color:#666}
+.graph em{font-style:normal;font-size:8.5px;color:#444;white-space:nowrap;min-height:11px;line-height:11px}.graph small{font-size:9px;color:#666;min-height:11px;line-height:11px}
 .leg{font-size:10px;color:#555;margin:4px 0 0}.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px;vertical-align:-1px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .bh-l{display:grid;grid-template-columns:38% 1fr auto auto;gap:6px;align-items:center;font-size:10.5px;padding:2px 0}
 .bh-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -348,7 +349,7 @@ export function ouvrirRapportAstreinte(c) {
   const liste = (g) => g.slice(0, 10).map(([k, l]) => [k, l.length]);
   const JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
   const maxH = Math.max(1, ...c.parHeure);
-  const heures = `<div class="graph">${c.parHeure.map((n, h) => `<div class="col"><div class="piles"><i style="width:70%;max-width:14px;height:${(n / maxH) * 100}%;background:${h >= 21 || h < 6 ? "#6a5cff" : "#1b2a41"}"></i></div><em>${n || ""}</em><small>${h % 3 === 0 ? h + "h" : ""}</small></div>`).join("")}</div><p class="leg"><i style="background:#6a5cff"></i>Nuit (21h – 6h) <i style="background:#1b2a41"></i>Jour</p>`;
+  const heures = `<div class="graph">${c.parHeure.map((n, h) => `<div class="col"><div class="piles"><i style="width:70%;max-width:14px;height:${(n / maxH) * 100}%;background:${h >= 21 || h < 6 ? "#6a5cff" : "#e0a526"}"></i></div><em>${n || ""}</em><small>${h % 3 === 0 ? h + "h" : ""}</small></div>`).join("")}</div><p class="leg"><i style="background:#6a5cff"></i>Nuit (21h – 6h) <i style="background:#e0a526"></i>Jour</p>`;
   const rep = c.repartition.filter((r) => r.jours || r.appels || r.depl);
   const totRep = rep.reduce((t, r) => { ["n1", "n2", "jours", "we", "ferie", "appels", "depl", "heures"].forEach((k) => (t[k] += r[k])); return t; }, { n1: 0, n2: 0, jours: 0, we: 0, ferie: 0, appels: 0, depl: 0, heures: 0 });
   const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -379,19 +380,19 @@ export function ouvrirRapportAstreinte(c) {
     rep.map((r) => [`<b>${esc(r.nom)}</b>`, r.n1 || "—", r.n2 || "—", r.jours, r.we || "—", r.ferie || "—", r.appels || "—", r.depl || "—", r.heures ? hm(r.heures) : "—"]),
     ["Total", totRep.n1, totRep.n2, totRep.jours, totRep.we, totRep.ferie, totRep.appels, totRep.depl, hm(totRep.heures)]) : `<p class="vide">Planning d'astreinte non disponible sur cette période.</p>`}
   <div class="deux">
-    <div><h3>Appels par cadre d'astreinte (N1)</h3>${barresH(liste(c.parN1), c.appels)}</div>
+    <div><h3>Appels par cadre d'astreinte (N1)</h3>${barresH(liste(c.parN1), c.appels, "", undefined, "linear-gradient(90deg,#e0a526,#eb6834)")}</div>
     <div><h3>Déplacements par technicien</h3>${c.parTech.length ? table(["Technicien", "Dépl.", "Heures", "Nuit", "Primes"], c.parTech.map(([t, l]) => [esc(t), l.length, hm(l.reduce((s, i) => s + (parseFloat(i.heures) || 0), 0)), hm(l.reduce((s, i) => s + (parseFloat(i.heuresNuit) || 0), 0)), euros(l.reduce((s, i) => s + (parseFloat(i.primeDimanche) || 0), 0))])) : `<p class="vide">Aucun déplacement.</p>`}</div>
   </div>
 </section>
 <section>
   <h2><span>2</span> Nature et répartition des appels</h2>
   <div class="deux">
-    <div><h3>Sites les plus sollicités</h3>${barresH(liste(c.parSite), c.appels)}</div>
-    <div><h3>Types d'intervention</h3>${barresH(liste(c.parType), c.appels)}</div>
+    <div><h3>Sites les plus sollicités</h3>${barresH(liste(c.parSite), c.appels, "", undefined, "linear-gradient(90deg,#e0a526,#eb6834)")}</div>
+    <div><h3>Types d'intervention</h3>${barresH(liste(c.parType), c.appels, "", undefined, (k, r) => ["#2a78d6", "#1baf7a", "#e0a526", "#eb6834", "#6a5cff", "#c8102e", "#0e9aa7", "#8a6d3b"][r % 8])}</div>
   </div>
   <h3>Heure des appels</h3>${heures}
   <div class="deux">
-    <div><h3>Jour de la semaine</h3>${barresH(JOURS.map((j, i) => [j, c.parJour[i]]), c.appels)}</div>
+    <div><h3>Jour de la semaine</h3>${barresH(JOURS.map((j, i) => [j, c.parJour[i]]), c.appels, "", undefined, (k) => (k === "Samedi" || k === "Dimanche" ? "#e0a526" : "#2a78d6"))}</div>
     <div><h3>Délais</h3>${table(["Indicateur", "Valeur"], [["Délai moyen appel → départ", c.delaiMoy != null ? `${c.delaiMoy} min` : "—"], ["Appels la nuit (21h – 6h)", `${c.nuitCount} (${pct(c.nuitCount, c.avecHeure)} %)`], ["Appels le week-end", `${c.weCount} (${pct(c.weCount, c.appels)} %)`], ["Déplacements sans horaires", c.aCompleter]])}</div>
   </div>
 </section>
