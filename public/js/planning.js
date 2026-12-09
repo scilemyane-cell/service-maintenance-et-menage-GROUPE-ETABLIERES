@@ -739,7 +739,7 @@ function calculerLignesNoteFrais(nom, mois, touteLHistoire = false) {
   const c = state.coordonnees[nom] || {};
   const kmAllerRetour = c.kmDomicileService || 0;
   const interventionsRetenues = state.interventions
-    .filter(i => estIntervenant(i, nom) && i.date && !i.fraisRembourse && !i.vehiculeService && !c.vehiculeService && (touteLHistoire || i.date.startsWith(mois)))
+    .filter(i => estIntervenant(i, nom) && i.date && !(i.recurrenceId || i.origine === "planning") && !i.fraisRembourse && !i.vehiculeService && !c.vehiculeService && (touteLHistoire || i.date.startsWith(mois)))
     .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
   const parJour = new Map();
   interventionsRetenues.forEach(i => {
@@ -2452,7 +2452,9 @@ function attacherImportPrttListeners(container) {
 function interventionsReleve(person, start, end) {
   return state.interventions
     .filter(i => person === "Tous" || estIntervenant(i, person))
-    .filter(i => i.date >= start && i.date <= end && !i.supprimeLe)
+    // Astreinte seulement : les tournées / passages programmés du planning ne sont ni des heures
+    // d'astreinte ni des déplacements à rembourser.
+    .filter(i => i.date >= start && i.date <= end && !i.supprimeLe && !(i.recurrenceId || i.origine === "planning"))
     .sort((a, b) => (a.date < b.date ? -1 : 1));
 }
 function ficheReleveHTML(person, start, end, id = "") {
@@ -2888,7 +2890,7 @@ function clotureMoisHTML(mois) {
   const { start, end } = bornesMois(mois);
   const [a, m] = mois.split("-").map(Number);
   const nomMois = new Date(a, m - 1, 1).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
-  const duMois = state.interventions.filter(i => i.date >= start && i.date <= end && !i.supprimeLe);
+  const duMois = state.interventions.filter(i => i.date >= start && i.date <= end && !i.supprimeLe && !(i.recurrenceId || i.origine === "planning"));
   const parTech = new Map();
   duMois.filter(i => i.technicien).forEach(i => { const t = intervenantCanonique(i.technicien); if (!parTech.has(t)) parTech.set(t, []); parTech.get(t).push(i); });
   const sansTech = duMois.filter(i => !i.technicien).length;
@@ -2898,7 +2900,7 @@ function clotureMoisHTML(mois) {
     // Forfait jours : payé une fois par an, en août (relevé annuel sept. → août).
     const forfait = !!c.forfaitJours, aout = m === 8;
     const an = forfait && aout ? bornesAnForfait(mois) : null;
-    const att = an ? state.interventions.filter(i => estIntervenant(i, t) && !i.supprimeLe && !i.transmis && i.date >= an.start && i.date <= an.end).length : forfait ? 0 : l.filter(i => !i.transmis).length;
+    const att = an ? state.interventions.filter(i => estIntervenant(i, t) && !i.supprimeLe && !(i.recurrenceId || i.origine === "planning") && !i.transmis && i.date >= an.start && i.date <= an.end).length : forfait ? 0 : l.filter(i => !i.transmis).length;
     const jours = calculerLignesNoteFrais(t, mois);
     const km = jours.reduce((x, j) => x + (parseFloat(j.km) || 0), 0);
     const kmFait = !jours.length;
