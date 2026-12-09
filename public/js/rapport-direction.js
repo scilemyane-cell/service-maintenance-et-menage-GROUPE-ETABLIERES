@@ -308,7 +308,7 @@ ${STYLE}</head><body>
 <div class="barre"><button onclick="window.print()">🖨 Imprimer / Enregistrer en PDF</button><span>Conseil : format A4, orientation portrait.</span></div>
 <div class="page">
 <header><img src="${esc(ctx.logo)}" alt="Groupe Établières"><div class="t"><h1>RAPPORT D'ACTIVITÉ</h1><p>Service Maintenance et Ménage</p></div></header>
-<div class="intro"><span>📅 <b>${esc(periodeLibelle)}</b> — du ${fr(p.debut)} au ${fr(p.fin)}</span><span>🏷️ ${filtres.association ? `Association : <b>${esc(filtres.association)}</b>` : "Toutes associations"}</span><span>↔ Comparaison ${esc(comp.replace(/^vs /, "avec "))} (${fr(p.prevDebut)} → ${fr(p.prevFin)})</span></div>
+<div class="intro"><span>📅 <b>${esc(periodeLibelle)}</b>${/^du /i.test(periodeLibelle || "") ? "" : ` — du ${fr(p.debut)} au ${fr(p.fin)}`}</span><span>🏷️ ${filtres.association ? `Association : <b>${esc(filtres.association)}</b>` : "Toutes associations"}</span><span>↔ Comparaison ${esc(comp.replace(/^vs /, "avec "))} (${fr(p.prevDebut)} → ${fr(p.prevFin)})</span></div>
 
 <section class="synthese">
   <h2>Synthèse</h2>
@@ -356,7 +356,7 @@ export function ouvrirRapportAstreinte(c) {
 <div class="barre"><button onclick="window.print()">🖨 Imprimer / Enregistrer en PDF</button><span>Conseil : format A4, orientation portrait.</span></div>
 <div class="page">
 <header><img src="${esc(c.logo)}" alt="Groupe Établières"><div class="t"><h1>RAPPORT D'ASTREINTE</h1><p>Service Maintenance — astreinte technique</p></div></header>
-<div class="intro"><span>📅 <b>${esc(c.periodeLibelle)}</b> — du ${fr(c.debut)} au ${fr(c.fin)}</span>${c.filtres ? `<span>🔎 ${esc(c.filtres)}</span>` : ""}</div>
+<div class="intro"><span>📅 <b>${esc(c.periodeLibelle)}</b>${/^du /i.test(c.periodeLibelle || "") ? "" : ` — du ${fr(c.debut)} au ${fr(c.fin)}`}</span>${c.filtres ? `<span>🔎 ${esc(c.filtres)}</span>` : ""}</div>
 <section class="synthese">
   <h2>Synthèse</h2>
   <div class="kpis">
