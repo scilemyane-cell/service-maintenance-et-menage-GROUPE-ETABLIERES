@@ -404,7 +404,7 @@ ${c.journal?.length ? `<section class="journal">
     <div class="jr-l"><b>${esc(j.site || "—")}</b>${j.type ? ` · ${esc(j.type)}` : ""}${j.suite ? ` · suite de ${esc(j.suite)}` : ""}${j.n1 ? ` · N1 : ${esc(j.n1)}` : ""}${j.tech ? ` · Technicien : ${esc(j.tech)}` : ""}${j.horaires ? ` · ${esc(j.horaires)}` : ""}</div>
     ${j.motif ? `<div class="jr-x"><em>Motif :</em> ${esc(j.motif).replace(/\n/g, "<br>")}</div>` : ""}
     ${j.decision ? `<div class="jr-x"><em>Décision N1 :</em> ${esc(j.decision).replace(/\n/g, "<br>")}</div>` : ""}
-    <div class="jr-x cr"><em>Compte rendu :</em> ${j.cr ? esc(j.cr).replace(/\n/g, "<br>") : "<i>non renseigné</i>"}</div>
+    ${j.tel && !j.cr ? "" : `<div class="jr-x cr"><em>Compte rendu :</em> ${j.cr ? esc(j.cr).replace(/\n/g, "<br>") : "<i>non renseigné</i>"}</div>`}
   </div>`).join("")}
 </section>` : ""}
 <footer><span>Groupe Établières — Service Maintenance · Rapport édité le ${aujourdhui}${c.auteur ? ` par ${esc(c.auteur)}` : ""}</span><span>Source : application Service Maintenance et Ménage</span></footer>
