@@ -24,6 +24,7 @@ import { listerFeuillesCandidates, analyserPlanningPrtt } from "./prtt-import.js
 import { imprimerFicheIsolee } from "./print-fiche.js";
 import { redigerCompteRendu, reformulerDecision, reformulerDemandeAppelant } from "./ia.js";
 import { nomPropre } from "./sites-visuel.js";
+import { correctionsEnAttente, appliquerCorrections } from "./corrections-astreinte.js";
 import { genererOccurrencesRecurrence, sansAbsences, couleursSites, siteCourt, abregeSite } from "./recurrence-utils.js";
 import { listeVive } from "./listes-config.js";
 export { genererOccurrencesRecurrence };
@@ -4054,6 +4055,8 @@ function renderSynthese(container) {
       ${j.decision ? `<div class="sy-j-txt"><em>Décision N1</em>${esc(j.decision).replace(/\n/g, "<br>")}</div>` : ""}
       <div class="sy-j-txt cr"><em>📝 Compte rendu</em>${j.cr ? esc(j.cr).replace(/\n/g, "<br>") : `<span class="hint">Pas encore de compte rendu.</span>`}</div>
     </div>`;
+  // Correction d'orthographe ponctuelle des fiches (Super Admin, hors aperçu) : visible tant qu'il reste à corriger.
+  const nbCorrections = mountedUser?.role === "super_admin" && !mountedUser.apercu ? correctionsEnAttente(toutes).length : 0;
   const sel = (id, liste, val) => `<select id="${id}">${liste.map(x => `<option value="${esc(x)}" ${val === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>`;
 
   container.innerHTML = `
@@ -4070,6 +4073,7 @@ function renderSynthese(container) {
         <div><b>${deplacements.length}</b><small>🚗 déplacements</small></div>
       </div>
     </div>
+    ${nbCorrections ? `<div class="sy-carte" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-left:4px solid #e0a526"><span style="flex:1;min-width:220px">🧹 <b>${nbCorrections} fiche${nbCorrections > 1 ? "s" : ""} à corriger</b> (orthographe, doublons Ronald / Valoria, type de la fiche INT-00192). Les anciens textes sont gardés dans chaque fiche.</span><button class="add-btn" id="sy-corriger">Appliquer les corrections</button><span id="sy-corriger-statut"></span></div>` : ""}
     <div class="sy-filtres">
       <div class="sy-periode">
         <div class="iv-chips">${[["mois", "Mois"], ["annee", "Année"], ["scolaire", "Année scolaire"], ["tout", "Tout"], ["perso", "Dates libres"]].map(([k, l]) => `<button class="iv-chip ${ui.synthMode === k ? "on" : ""}" data-sy-mode="${k}">${l}</button>`).join("")}</div>
@@ -4130,6 +4134,16 @@ function renderSynthese(container) {
     </div>
   </div>`;
 
+  document.getElementById("sy-corriger")?.addEventListener("click", async (e) => {
+    const b = e.currentTarget, st = document.getElementById("sy-corriger-statut");
+    b.disabled = true; st.textContent = "⏳ Correction en cours…";
+    try {
+      const r = await appliquerCorrections(toutes, updateIntervention);
+      if (r.erreurs.length) { b.disabled = false; st.innerHTML = `<span style="color:var(--red)">❌ ${r.erreurs.length} fiche(s) non corrigée(s) : ${esc(r.erreurs.join(" · "))}</span>`; return; }
+      window.toast?.(`✓ ${r.faites} fiche${r.faites > 1 ? "s" : ""} corrigée${r.faites > 1 ? "s" : ""}`);
+      renderAll();
+    } catch (err) { b.disabled = false; st.innerHTML = `<span style="color:var(--red)">❌ ${esc(err.message || String(err))}</span>`; }
+  });
   document.getElementById("sy-jtout")?.addEventListener("click", () => { ui.synthJournalTout = true; renderAll(); });
   document.getElementById("sy-jq")?.addEventListener("input", (e) => { ui.synthJournalQ = e.target.value; clearTimeout(ui._syjq); ui._syjq = setTimeout(() => { renderAll(); const i = document.getElementById("sy-jq"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 350); });
   container.querySelectorAll("[data-recap-prime]").forEach(b => b.addEventListener("click", () => ouvrirRecapPrime()));
