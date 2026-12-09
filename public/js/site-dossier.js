@@ -185,7 +185,6 @@ function render() {
     if (ui.mode === "edit") renderEdit(opened); else renderView(opened);
     return;
   }
-  if (ui.mode === "params") { renderParams(); return; }
   if (ui.mode === "map") { renderMap(); return; }
 
   const groups = groupedDossiers();
@@ -204,7 +203,7 @@ function render() {
           <div><b>${state.dossiers.length}</b><small>sites</small></div>
           <div><b>${new Set(state.dossiers.map(d => d.association).filter(Boolean)).size}</b><small>associations</small></div>
           <div><b>${state.dossiers.reduce((n, d) => n + (d.sections || []).reduce((m, sec) => m + photosSection(sec).length, 0), 0)}</b><small>photos</small></div>
-          ${isEditorUser(mountedUser) ? `<div class="sdw-actions"><button class="add-btn" id="sd-new">➕ Nouveau</button><button class="nav-btn" id="sd-publier-tous" title="Créer la fiche PDF publique (avec photos) de chaque site qui n'en a pas encore, pour les liens prestataires et QR">📄 Publier les fiches</button><button class="nav-btn" id="sd-presta-tous" title="Accès prestataire avec dates : liste des sites choisis, chacun avec sa fiche PDF">🔗 Accès prestataire (sites)</button><button class="nav-btn" id="sd-params" title="Ordre des équipements">⚙️</button><button class="nav-btn" id="sd-copier-photos" title="Garder une copie de toutes les photos dans l'appli : ouverture des dossiers instantanée">${esc(copieEtat || "⚡ Photos dans l'appli")}</button></div>` : ""}
+          ${isEditorUser(mountedUser) ? `<div class="sdw-actions"><button class="add-btn" id="sd-new">➕ Nouveau</button><button class="nav-btn" id="sd-publier-tous" title="Créer la fiche PDF publique (avec photos) de chaque site qui n'en a pas encore, pour les liens prestataires et QR">📄 Publier les fiches</button><button class="nav-btn" id="sd-presta-tous" title="Accès prestataire avec dates : liste des sites choisis, chacun avec sa fiche PDF">🔗 Accès prestataire (sites)</button><button class="nav-btn" id="sd-copier-photos" title="Garder une copie de toutes les photos dans l'appli : ouverture des dossiers instantanée">${esc(copieEtat || "⚡ Photos dans l'appli")}</button></div>` : ""}
         </div>
       </div>
       ${barreListeHTML()}
@@ -271,7 +270,6 @@ function render() {
     ui.openId = id; ui.mode = "edit"; boitesEnEdition = { dossierId: null, liste: [] }; render();
     window.scrollTo(0, 0);
   });
-  document.getElementById("sd-params")?.addEventListener("click", () => { ui.mode = "params"; render(); });
   document.getElementById("sd-copier-photos")?.addEventListener("click", () => copierToutesLesPhotos());
   mountedContainer.querySelectorAll("[data-open]").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -374,14 +372,19 @@ function renderMap() {
 // (les dossiers déjà créés se réordonnent individuellement avec ▲▼
 // directement dans leur écran d'édition, sans passer par ici)
 // =================================================================
+// Affiché dans la ⚙️ de la tuile Dossiers de site (panneau Paramètres).
+let paramCont = null;
+export function mountParametresDossiers(container) { paramCont = container; paramsWorking = null; renderParams(); }
 function renderParams() {
+  const cible = paramCont && document.contains(paramCont) ? paramCont : mountedContainer;
+  const render = () => renderParams();
   const list = paramsWorking || [...state.sectionsOrder];
   paramsWorking = list;
 
-  mountedContainer.innerHTML = `
+  cible.innerHTML = `
     <div class="stack">
       <div style="display:flex;gap:10px;flex-wrap:wrap">
-        <button class="nav-btn" id="sp-back">← Retour</button>
+        <b style="align-self:center">Ordre standard des équipements</b>
         <button class="add-btn" id="sp-save">💾 Enregistrer</button>
         <span id="sp-status" style="font-size:12px;align-self:center"></span>
       </div>
@@ -401,15 +404,14 @@ function renderParams() {
     </div>
   `;
 
-  document.getElementById("sp-back").addEventListener("click", () => { paramsWorking = null; ui.mode = "view"; render(); });
   document.getElementById("sp-add").addEventListener("click", () => { list.push("Nouvel équipement"); render(); });
-  mountedContainer.querySelectorAll("[data-sp-titre]").forEach(inp => {
+  cible.querySelectorAll("[data-sp-titre]").forEach(inp => {
     inp.addEventListener("input", () => { list[parseInt(inp.dataset.spTitre, 10)] = inp.value; });
   });
-  mountedContainer.querySelectorAll("[data-sp-del]").forEach(btn => {
+  cible.querySelectorAll("[data-sp-del]").forEach(btn => {
     btn.addEventListener("click", () => { list.splice(parseInt(btn.dataset.spDel, 10), 1); render(); });
   });
-  activerGlisserDeposer(mountedContainer, "[data-drag-index]", (nouvelOrdre) => {
+  activerGlisserDeposer(cible, "[data-drag-index]", (nouvelOrdre) => {
     paramsWorking = nouvelOrdre.map(ancienIndex => list[ancienIndex]);
     render();
   });

@@ -85,6 +85,7 @@ function sitesDeLaZone(zone) {
 }
 
 function render() {
+  if (paramCont && document.contains(paramCont) && !paramCont.contains(document.activeElement)) renderParametresZones(paramCont);
   if (!mountedContainer || !document.contains(mountedContainer)) return;
   if (ui.qrId) { renderQr(state.produits.find(p => p.id === ui.qrId)); return; }
   if (ui.qrGeneralZone) { renderQrGeneral(ui.qrGeneralZone); return; }
@@ -96,7 +97,7 @@ function render() {
     mountedContainer.innerHTML = `<div class="stack"><p class="hint">Aucune zone de stock ménage ne t'a été attribuée pour l'instant — contacte un administrateur.</p></div>`;
     return;
   }
-  if (!ui.zone || (ui.zone !== "parametres" && !accessibles.includes(ui.zone))) ui.zone = accessibles[0];
+  if (!ui.zone || !accessibles.includes(ui.zone)) ui.zone = accessibles[0];
 
   mountedContainer.innerHTML = `
     <div class="stack">
@@ -104,17 +105,14 @@ function render() {
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${accessibles.includes("ecole") ? `<button class="nav-btn" id="sm-zone-ecole" style="${ui.zone === 'ecole' ? 'border-color:var(--gold);color:var(--gold)' : ''}">🏫 École</button>` : ""}
         ${accessibles.includes("agropolis") ? `<button class="nav-btn" id="sm-zone-agropolis" style="${ui.zone === 'agropolis' ? 'border-color:var(--gold);color:var(--gold)' : ''}">🌾 Agropolis</button>` : ""}
-        ${estGestion ? `<button class="nav-btn" id="sm-zone-parametres" style="${ui.zone === 'parametres' ? 'border-color:var(--gold);color:var(--gold)' : ''}">⚙️ Paramètres (sites concernés)</button>` : ""}
       </div>
       <div id="sm-corps"></div>
     </div>
   `;
   document.getElementById("sm-zone-ecole")?.addEventListener("click", () => { ui.zone = "ecole"; ui.onglet = "produits"; render(); });
   document.getElementById("sm-zone-agropolis")?.addEventListener("click", () => { ui.zone = "agropolis"; ui.onglet = "produits"; render(); });
-  document.getElementById("sm-zone-parametres")?.addEventListener("click", () => { ui.zone = "parametres"; render(); });
 
   const corps = document.getElementById("sm-corps");
-  if (ui.zone === "parametres" && estGestion) { renderParametresZones(corps); return; }
 
   corps.innerHTML = `
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
@@ -152,6 +150,9 @@ function nomAttribution(id) {
 // =================================================================
 // Paramètres : quels sites sont concernés par chaque zone
 // =================================================================
+// Sites concernés par zone : affiché dans la ⚙️ de la tuile Stock Ménage (panneau Paramètres).
+let paramCont = null;
+export function mountParametresStockMenage(container) { paramCont = container; renderParametresZones(container); }
 function renderParametresZones(container) {
   const sitesTries = [...state.sites].sort((a, b) => (a.nom || "").localeCompare(b.nom || ""));
   const perso = sitesPersonnalisesDe(state.zonesSites);

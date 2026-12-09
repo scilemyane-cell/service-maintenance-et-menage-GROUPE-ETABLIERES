@@ -12,6 +12,8 @@ import {
 const MOIS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
 const MOIS_LONGS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 let cont = null, user = null, unsub = null;
+// Mode intégré (⚙️ d'une tuile) : seulement ces listes, sans rubriques ni journal.
+let filtre = null;
 let ui = { rubrique: RUBRIQUES[0].id, recherche: "" };
 const brouillons = {};   // clé → items en cours de modification
 const charges = new Set(), echecs = new Set();
@@ -21,8 +23,11 @@ const fmtDate = (t) => t ? new Date(t).toLocaleString("fr-FR", { day: "2-digit",
 const defListe = (cle) => toutesListes().find(l => l.cle === cle);
 const typeListe = (cle) => defListe(cle)?.colonnes ? "tableau" : (optionsListe(cle).type || "texte");
 
-export async function mountParametrage(container, u) {
-  unsub?.(); cont = container; user = u;
+export async function mountParametrage(container, u) { return monter(container, u, null); }
+// ⚙️ d'une tuile : les listes de cette tuile seulement (clés de listes-registre.js).
+export async function mountListesIntegrees(container, u, cles) { return monter(container, u, cles); }
+async function monter(container, u, cles) {
+  unsub?.(); cont = container; user = u; filtre = cles && cles.length ? cles : null;
   if (!container.dataset.prmEcoute) {
     container.addEventListener("click", surClic);
     container.addEventListener("input", surSaisie);
@@ -38,7 +43,7 @@ export async function mountParametrage(container, u) {
 }
 
 async function chargerRubrique(id) {
-  const listes = id === "journal" ? [] : (RUBRIQUES.find(r => r.id === id)?.listes || []);
+  const listes = filtre ? toutesListes().filter(l => filtre.includes(l.cle)) : id === "journal" ? [] : (RUBRIQUES.find(r => r.id === id)?.listes || []);
   await Promise.all(listes.filter(l => !charges.has(l.cle)).map(async l => {
     try { await l.charger(); charges.add(l.cle); echecs.delete(l.cle); } catch (e) { echecs.add(l.cle); console.warn("Chargement liste", l.cle, e); }
   }));
@@ -55,13 +60,18 @@ function render(force = true) {
   // Ne pas redessiner sous les doigts (une mise à jour Firestore arrive) : on
   // garde la saisie, le rendu se fera au prochain clic.
   if (actif && cont.contains(actif) && actif.matches("input[type=text], input:not([type]), textarea")) return;
+  if (filtre) {
+    const listes = filtre.map(defListe).filter(Boolean);
+    cont.innerHTML = `${STYLE}<div class="prm prm-integre">${listes.map(carte).join("")}</div>`;
+    return;
+  }
   const nav = RUBRIQUES.map(r => {
     const nb = r.listes.filter(l => estModifiee(l.cle)).length;
     return `<button type="button" class="prm-rub ${ui.rubrique === r.id ? "on" : ""}" data-rub="${r.id}">${r.icone} ${esc(r.label)}${nb ? ` <span class="prm-pt" title="${nb} liste(s) personnalisée(s)">${nb}</span>` : ""}</button>`;
   }).join("") + `<button type="button" class="prm-rub ${ui.rubrique === "journal" ? "on" : ""}" data-rub="journal">🕘 Journal</button>`;
   const corps = ui.rubrique === "journal" ? vueJournal() : vueRubrique();
   cont.innerHTML = `${STYLE}<div class="prm">
-    <div class="prm-tete"><h2>⚙️ Paramétrage</h2><p class="hint">Les listes de l'appli, modifiables ici sans passer par la programmation. Les changements sont visibles par tous dès l'enregistrement. Ce qui est lié à l'Excel des demandes (statuts, urgences, catégories de pannes) n'est volontairement pas ici.</p></div>
+    <div class="prm-tete"><h2>⚙️ Paramétrage</h2><p class="hint">Les listes de l'appli, modifiables ici sans passer par la programmation. Elles sont aussi dans la ⚙️ de chaque tuile, à côté des onglets. Les changements sont visibles par tous dès l'enregistrement. Ce qui est lié à l'Excel des demandes (statuts, urgences, catégories de pannes) n'est volontairement pas ici.</p></div>
     <div class="prm-grille"><nav class="prm-nav">${nav}</nav><div class="prm-corps">${corps}</div></div></div>`;
   const on = cont.querySelector(".prm-rub.on"), n = cont.querySelector(".prm-nav");
   if (on && n && n.scrollWidth > n.clientWidth) n.scrollLeft = on.offsetLeft - 16;
@@ -181,7 +191,7 @@ function cible(cle, chemin) {
 async function surClic(e) {
   const b = e.target.closest("button"); if (!b || b.disabled) return;
   const d = b.dataset;
-  if (d.rub) { ui.rubrique = d.rub; await chargerRubrique(d.rub); render(); window.scrollTo?.(0, 0); return; }
+  if (d.rub) { if (filtre) { await chargerRubrique(null); render(); return; } ui.rubrique = d.rub; await chargerRubrique(d.rub); render(); window.scrollTo?.(0, 0); return; }
   if (d.monter || d.descendre) { const [cle, ch] = parse(d.monter || d.descendre); const { arr, i } = cible(cle, ch); deplacer(arr, i, i + (d.monter ? -1 : 1)); render(); return; }
   if (d.masquer || d.afficher) { const [cle, ch] = parse(d.masquer || d.afficher); const { arr, i } = cible(cle, ch); if (d.masquer) arr[i].masque = true; else delete arr[i].masque; render(); return; }
   if (d.mois) { const [cle, i, m] = parse(d.mois); const it = modifier(cle)[+i]; const s = new Set((it.saison || []).map(Number)); s.has(+m) ? s.delete(+m) : s.add(+m); it.saison = [...s].sort((a, b) => a - b); render(); return; }
