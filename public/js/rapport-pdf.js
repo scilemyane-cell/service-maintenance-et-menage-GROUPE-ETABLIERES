@@ -70,47 +70,53 @@ export async function telechargerPdfRapport(container, bouton, libPeriode, { tit
         }) };
       } });
     if (!mes) throw new Error("mise en page introuvable");
-    const k = canvas.height / mes.h; // pixels d'image par px de mise en page
-    // Garde-fou : on retire les marges blanches éventuelles à gauche et à droite.
-    let x0 = 0, x1 = canvas.width - 1;
-    { const g = canvas.getContext("2d", { willReadFrequently: true }), W = canvas.width, Hc = Math.min(canvas.height, Math.round(1500 * k)), dd = g.getImageData(0, 0, W, Hc).data;
-      const blanc = (x) => { for (let yy = 0; yy < Hc; yy += 4) { const i = (yy * W + x) * 4; if (dd[i] < 245 || dd[i + 1] < 245 || dd[i + 2] < 245) return false; } return true; };
-      while (x0 < W - 1 && blanc(x0)) x0++; while (x1 > x0 && blanc(x1)) x1--; if (x1 - x0 < W * 0.5) { x0 = 0; x1 = W - 1; } }
-    const LARG = (x1 - x0 + 1) / k;
-    const pdf = await html2pdf().set({ jsPDF: { unit: "mm", format: "a4", orientation: "portrait" } }).from("<div></div>", "string").toPdf().get("pdf");
-    const PW = 210, PH = 297, M = 9, LU = PW - 2 * M, HU = PH - 2 * M - 8, ECART = 4, mmPx = LU / LARG;
-    const morceau = (y0, y1) => { const c = document.createElement("canvas"); c.width = x1 - x0 + 1; c.height = Math.max(1, Math.round((y1 - y0) * k));
-      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(canvas, x0, Math.round(y0 * k), c.width, c.height, 0, 0, c.width, c.height); return c; };
-    let y = M;
-    const poser = (y0, y1) => {
-      const h = (y1 - y0) * mmPx;
-      if (y + h > M + HU && y > M) { pdf.addPage(); y = M; }
-      pdf.addImage(morceau(y0, y1).toDataURL("image/jpeg", 0.92), "JPEG", M, y, LU, h);
-      y += h + ECART;
-    };
-    for (const b of mes.blocs) {
-      if ((b.y1 - b.y0) * mmPx <= HU) { poser(b.y0, b.y1); continue; }
-      // Bloc plus haut qu'une page : coupé entre deux sous-parties (jamais au milieu d'un tableau ou d'un graphique).
-      let d = b.y0;
-      while ((b.y1 - d) * mmPx > M + HU - y) {
-        const place = (M + HU - y) / mmPx, coupe = b.sous.filter(c => c > d + 40 && c - d <= place).pop();
-        if (coupe == null) { if (y > M) { pdf.addPage(); y = M; continue; } const c2 = d + Math.floor(HU / mmPx); poser(d, c2); d = c2; continue; }
-        poser(d, coupe); pdf.addPage(); y = M; d = coupe;
-      }
-      poser(d, b.y1);
-    }
-    const n = pdf.internal.getNumberOfPages();
-    for (let i = 1; i <= n; i++) {
-      pdf.setPage(i); pdf.setFontSize(8); pdf.setTextColor(120);
-      if (i === n && notes.length) { pdf.setFontSize(7.5); pdf.text(notes.join("  ·  "), PW / 2, PH - 9, { align: "center", maxWidth: LU }); pdf.setFontSize(8); }
-      pdf.text(`${titre} — Groupe Établières · page ${i} / ${n}`, PW / 2, PH - 4.5, { align: "center" });
-    }
-    const nom = `${fichier} - ${libPeriode.replace(/[^\p{L}\p{N} -]/gu, "").trim()} - ${new Date().toLocaleDateString("fr-FR").replace(/\//g, "-")}.pdf`;
-    pdf.save(nom);
+    await paginerEtEnregistrer(canvas, mes, html2pdf, { titre, fichier, libPeriode, notes });
   } catch (err) { console.error(err); window.toast?.("❌ PDF impossible : " + (err?.message || err)); }
   finally { hote.remove(); bouton.disabled = false; bouton.textContent = txt; }
 }
 
+
+// Découpe une capture (canvas) en pages A4 entre les blocs mesurés (mes : { h, blocs: [{ y0, y1, sous }] }),
+// ajoute le pied de page et enregistre le PDF.
+async function paginerEtEnregistrer(canvas, mes, html2pdf, { titre, fichier, libPeriode, notes = [] }) {
+  const k = canvas.height / mes.h; // pixels d'image par px de mise en page
+  // Garde-fou : on retire les marges blanches éventuelles à gauche et à droite.
+  let x0 = 0, x1 = canvas.width - 1;
+  { const g = canvas.getContext("2d", { willReadFrequently: true }), W = canvas.width, Hc = Math.min(canvas.height, Math.round(1500 * k)), dd = g.getImageData(0, 0, W, Hc).data;
+    const blanc = (x) => { for (let yy = 0; yy < Hc; yy += 4) { const i = (yy * W + x) * 4; if (dd[i] < 245 || dd[i + 1] < 245 || dd[i + 2] < 245) return false; } return true; };
+    while (x0 < W - 1 && blanc(x0)) x0++; while (x1 > x0 && blanc(x1)) x1--; if (x1 - x0 < W * 0.5) { x0 = 0; x1 = W - 1; } }
+  const LARG = (x1 - x0 + 1) / k;
+  const pdf = await html2pdf().set({ jsPDF: { unit: "mm", format: "a4", orientation: "portrait" } }).from("<div></div>", "string").toPdf().get("pdf");
+  const PW = 210, PH = 297, M = 9, LU = PW - 2 * M, HU = PH - 2 * M - 8, ECART = 4, mmPx = LU / LARG;
+  const morceau = (y0, y1) => { const c = document.createElement("canvas"); c.width = x1 - x0 + 1; c.height = Math.max(1, Math.round((y1 - y0) * k));
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(canvas, x0, Math.round(y0 * k), c.width, c.height, 0, 0, c.width, c.height); return c; };
+  let y = M;
+  const poser = (y0, y1) => {
+    const h = (y1 - y0) * mmPx;
+    if (y + h > M + HU && y > M) { pdf.addPage(); y = M; }
+    pdf.addImage(morceau(y0, y1).toDataURL("image/jpeg", 0.92), "JPEG", M, y, LU, h);
+    y += h + ECART;
+  };
+  for (const b of mes.blocs) {
+    if ((b.y1 - b.y0) * mmPx <= HU) { poser(b.y0, b.y1); continue; }
+    // Bloc plus haut qu'une page : coupé entre deux sous-parties (jamais au milieu d'un tableau ou d'un graphique).
+    let d = b.y0;
+    while ((b.y1 - d) * mmPx > M + HU - y) {
+      const place = (M + HU - y) / mmPx, coupe = b.sous.filter(c => c > d + 40 && c - d <= place).pop();
+      if (coupe == null) { if (y > M) { pdf.addPage(); y = M; continue; } const c2 = d + Math.floor(HU / mmPx); poser(d, c2); d = c2; continue; }
+      poser(d, coupe); pdf.addPage(); y = M; d = coupe;
+    }
+    poser(d, b.y1);
+  }
+  const n = pdf.internal.getNumberOfPages();
+  for (let i = 1; i <= n; i++) {
+    pdf.setPage(i); pdf.setFontSize(8); pdf.setTextColor(120);
+    if (i === n && notes.length) { pdf.setFontSize(7.5); pdf.text(notes.join("  ·  "), PW / 2, PH - 9, { align: "center", maxWidth: LU }); pdf.setFontSize(8); }
+    pdf.text(`${titre} — Groupe Établières · page ${i} / ${n}`, PW / 2, PH - 4.5, { align: "center" });
+  }
+  const nom = `${fichier} - ${libPeriode.replace(/[^\p{L}\p{N} -]/gu, "").trim()} - ${new Date().toLocaleDateString("fr-FR").replace(/\//g, "-")}.pdf`;
+  pdf.save(nom);
+}
 
 // Infobulle unique qui suit le doigt / la souris sur tout élément [data-tip]
 export function attacherInfobulles(container) {
@@ -129,4 +135,41 @@ export function attacherInfobulles(container) {
   container.addEventListener("mousemove", montrer);
   container.addEventListener("touchstart", montrer, { passive: true });
   container.addEventListener("mouseleave", () => { tip.style.opacity = 0; });
+}
+
+// PDF direct d'un rapport fourni en page HTML complète (ex. Rapport d'astreinte) : la page est
+// rendue dans un cadre caché (ses styles ne touchent pas l'appli), capturée en une fois puis
+// découpée entre ses blocs (sections, et à l'intérieur entre leurs éléments).
+export async function telechargerPdfHtml(html, bouton, libPeriode, { titre = "Rapport", fichier = "Rapport", racine = ".page" } = {}) {
+  const txt = bouton?.textContent; if (bouton) { bouton.disabled = true; bouton.textContent = "⏳ Création du PDF…"; }
+  const LARGEUR = 1000;
+  const cadre = document.createElement("iframe");
+  cadre.style.cssText = `position:fixed;left:0;top:0;width:${LARGEUR}px;height:1200px;opacity:0.01;pointer-events:none;z-index:-1;border:0;background:#fff`;
+  document.body.appendChild(cadre);
+  try {
+    const d = cadre.contentDocument; d.open(); d.write(html); d.close();
+    d.querySelectorAll(".barre").forEach(n => n.remove());
+    const st = d.createElement("style");
+    st.textContent = "body{background:#fff!important;margin:0}" + racine + "{box-shadow:none!important;margin:0 auto!important;max-width:none!important}";
+    d.head.appendChild(st);
+    await Promise.all([...d.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; setTimeout(r, 3000); })));
+    await new Promise(r => setTimeout(r, 200));
+    const rap = d.querySelector(racine); if (!rap) throw new Error("rapport introuvable");
+    cadre.style.height = (rap.scrollHeight + 50) + "px";
+    await new Promise(r => setTimeout(r, 100));
+    couleursCompatiblesPdf(rap);
+    const html2pdf = await window.chargerLib?.("html2pdf"); if (!html2pdf) throw new Error("Librairie PDF non chargée");
+    const html2canvas = await window.chargerLib?.("html2canvas"); if (!html2canvas) throw new Error("Librairie de capture non chargée");
+    const rr = rap.getBoundingClientRect();
+    const mes = { w: rr.width, h: rr.height, blocs: [...rap.children].filter(el => el.offsetHeight > 0).map(el => {
+      const r = el.getBoundingClientRect();
+      const sous = [...el.children].filter(x => x.offsetHeight > 0).map(x => Math.round(x.getBoundingClientRect().top - rr.top - 6)).filter(v => v > r.top - rr.top + 40 && v < r.bottom - rr.top - 40);
+      return { y0: Math.max(0, Math.round(r.top - rr.top - 2)), y1: Math.round(r.bottom - rr.top + 2), sous };
+    }) };
+    const Hh = rap.scrollHeight;
+    const echelle = Math.max(1, Math.min(2, Math.sqrt(16e6 / (LARGEUR * Math.max(Hh, 3000))), 32000 / Math.max(Hh, 3000)));
+    const canvas = await html2canvas(rap, { scale: echelle, useCORS: true, backgroundColor: "#ffffff", windowWidth: LARGEUR, windowHeight: Math.max(900, Hh + 50), scrollX: 0, scrollY: 0, logging: false });
+    await paginerEtEnregistrer(canvas, mes, html2pdf, { titre, fichier, libPeriode });
+  } catch (err) { console.error(err); window.toast?.("❌ PDF impossible : " + (err?.message || err)); }
+  finally { cadre.remove(); if (bouton) { bouton.disabled = false; bouton.textContent = txt; } }
 }
