@@ -1699,7 +1699,7 @@ html[data-theme="sombre"] .iv-suite-btn{color:#4cc38a}
 .iv-n1-large{grid-column:1 / -1}
 .sy-filtres{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
 .sy-filtres label{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--text-dim)}
-.sy-filtres input[type="date"]{min-height:38px;border-radius:10px;padding:0 10px;background:var(--panel);border:1px solid var(--border);color:var(--text);font:inherit;font-size:14px}
+.sy-filtres input[type="month"]{min-height:38px;border-radius:10px;padding:0 10px;background:var(--panel);border:1px solid var(--border);color:var(--text);font:inherit;font-size:14px}
 .sy-filtres .sy-afficher{min-height:38px;padding:0 14px}
 .sy-filtres select{min-height:38px;border-radius:10px;padding:0 10px;background:var(--panel);border:1px solid var(--border);color:var(--text)}
 .iv-chip.on{background:var(--gold);border-color:var(--gold);color:#1A1305}

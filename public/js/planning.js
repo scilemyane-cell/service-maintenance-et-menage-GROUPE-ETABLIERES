@@ -3965,7 +3965,8 @@ function renderSynthese(container) {
   else if (ui.synthMode === "annee") { debutPeriode = `${ui.synthAnnee}-01-01`; finPeriode = `${ui.synthAnnee}-12-31`; libellePeriode = `Année ${ui.synthAnnee}`; }
   else if (ui.synthMode === "scolaire") { debutPeriode = `${ui.synthScol}-09-01`; finPeriode = `${ui.synthScol + 1}-08-31`; libellePeriode = `Année scolaire ${ui.synthScol}-${ui.synthScol + 1}`; }
   else if (ui.synthMode === "3mois") { debutPeriode = dateKey(new Date(auj.getFullYear(), auj.getMonth() - 2, 1)); finPeriode = dateKey(auj); libellePeriode = "3 derniers mois"; }
-  else if (ui.synthMode === "perso") { debutPeriode = ui.synthDu; finPeriode = ui.synthAu; libellePeriode = `Du ${fmtShort(new Date(ui.synthDu + "T12:00"))} au ${fmtShort(new Date(ui.synthAu + "T12:00"))}`; }
+  else if (ui.synthMode === "perso") { debutPeriode = ui.synthDu; finPeriode = ui.synthAu; const moisEntiers = ui.synthDu.endsWith("-01") && ui.synthAu === dateKey(new Date(+ui.synthAu.slice(0, 4), +ui.synthAu.slice(5, 7), 0));
+    libellePeriode = moisEntiers ? `De ${libMois(ui.synthDu.slice(0, 7)).toLowerCase()} à ${libMois(ui.synthAu.slice(0, 7)).toLowerCase()}` : `Du ${fmtShort(new Date(ui.synthDu + "T12:00"))} au ${fmtShort(new Date(ui.synthAu + "T12:00"))}`; }
   else { debutPeriode = premiere; finPeriode = dateKey(auj); libellePeriode = "Toute la période"; }
   if (finPeriode > dateKey(auj)) finPeriode = dateKey(auj);
   const sites = ["Tous", ...[...new Set(toutes.map(i => i.site).filter(Boolean))].sort()];
@@ -4080,8 +4081,8 @@ function renderSynthese(container) {
         <div class="iv-chips">${[["mois", "Mois"], ["3mois", "3 derniers mois"], ["annee", "Année"], ["scolaire", "Année scolaire"], ["tout", "Tout"]].map(([k, l]) => `<button class="iv-chip ${ui.synthMode === k ? "on" : ""}" data-sy-mode="${k}">${l}</button>`).join("")}</div>
         ${["perso", "tout", "3mois"].includes(ui.synthMode) ? "" : `<div class="sy-nav"><button class="nav-btn" data-sy-pas="-1" title="Précédent">◀</button><b>${esc(libellePeriode)}</b><button class="nav-btn" data-sy-pas="1" title="Suivant" ${finPeriode >= dateKey(auj) ? "disabled" : ""}>▶</button>${ui.synthMode === "mois" ? `<input type="month" id="sy-mois" value="${ui.synthMois}" max="${dateKey(auj).slice(0, 7)}" title="Choisir un mois">` : ""}</div>`}
       </div>
-      <label>Du<input type="date" id="sy-du" value="${debutPeriode}" max="${dateKey(auj)}"></label>
-      <label>Au<input type="date" id="sy-au" value="${finPeriode}" max="${dateKey(auj)}"></label>
+      <label>De<input type="month" id="sy-du" value="${debutPeriode.slice(0, 7)}" max="${dateKey(auj).slice(0, 7)}"></label>
+      <label>À<input type="month" id="sy-au" value="${finPeriode.slice(0, 7)}" max="${dateKey(auj).slice(0, 7)}"></label>
       <button class="add-btn sy-afficher" id="sy-afficher">Afficher</button>
       <label>N1${sel("sy-n1", n1s, ui.synthN1)}</label>
       <label>Technicien${sel("filter-tech", techs, ui.filterTech)}</label>
@@ -4179,9 +4180,11 @@ function renderSynthese(container) {
   // n'est appliquée qu'au clic sur « Afficher » (ou Entrée).
   const appliquerDates = () => {
     let du = document.getElementById("sy-du")?.value || "", au = document.getElementById("sy-au")?.value || "";
-    if (!isPlausibleDate(du) || !isPlausibleDate(au)) { window.toast?.("Une des dates semble incorrecte (année incomplète) — vérifie et retape-la entièrement."); return; }
+    if (!/^\d{4}-\d{2}$/.test(du) || !/^\d{4}-\d{2}$/.test(au)) { window.toast?.("Choisis un mois de début et un mois de fin."); return; }
     if (du > au) [du, au] = [au, du];
-    ui.synthMode = "perso"; ui.synthDu = du; ui.synthAu = au; renderAll();
+    const [a, m] = au.split("-").map(Number);
+    if (du === au) { ui.synthMode = "mois"; ui.synthMois = du; renderAll(); return; }
+    ui.synthMode = "perso"; ui.synthDu = `${du}-01`; ui.synthAu = dateKey(new Date(a, m, 0)); renderAll();
   };
   document.getElementById("sy-afficher")?.addEventListener("click", appliquerDates);
   ["sy-du", "sy-au"].forEach(id => document.getElementById(id)?.addEventListener("keydown", (e) => { if (e.key === "Enter") appliquerDates(); }));
