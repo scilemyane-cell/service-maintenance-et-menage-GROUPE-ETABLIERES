@@ -4055,7 +4055,7 @@ function renderSynthese(container) {
       <div class="sy-j-qui">${j.n1 ? `📞 N1 : ${esc(j.n1)}` : ""}${j.tech ? ` · 👷 ${esc(j.tech)}` : ""}${j.horaires ? ` · 🕐 ${esc(j.horaires)}${j.heures ? ` (${fmtDureeH(j.heures)})` : ""}` : ""}</div>
       ${j.motif ? `<div class="sy-j-txt"><em>Motif</em>${esc(j.motif).replace(/\n/g, "<br>")}</div>` : ""}
       ${j.decision ? `<div class="sy-j-txt"><em>Décision N1</em>${esc(j.decision).replace(/\n/g, "<br>")}</div>` : ""}
-      <div class="sy-j-txt cr"><em>📝 Compte rendu</em>${j.cr ? esc(j.cr).replace(/\n/g, "<br>") : `<span class="hint">Pas encore de compte rendu.</span>`}</div>
+      ${j.tel && !j.cr ? "" : `<div class="sy-j-txt cr"><em>📝 Compte rendu</em>${j.cr ? esc(j.cr).replace(/\n/g, "<br>") : `<span class="hint">Pas encore de compte rendu.</span>`}</div>`}
     </div>`;
   // Correction d'orthographe ponctuelle des fiches (Super Admin, hors aperçu) : visible tant qu'il reste à corriger.
   const nbCorrections = mountedUser?.role === "super_admin" && !mountedUser.apercu ? correctionsEnAttente(toutes).length : 0;
@@ -4134,7 +4134,7 @@ function renderSynthese(container) {
     </div>
 
     <div class="sy-carte sy-journal">
-      <h3>📋 Interventions réalisées et comptes rendus <small>(${journal.length} sur la période${journal.filter(j => !j.cr).length ? ` · ${journal.filter(j => !j.cr).length} sans compte rendu` : ""})</small></h3>
+      <h3>📋 Interventions réalisées et comptes rendus <small>(${journal.length} sur la période${journal.filter(j => !j.cr && !j.tel).length ? ` · ${journal.filter(j => !j.cr && !j.tel).length} déplacement(s) sans compte rendu` : ""})</small></h3>
       <input id="sy-jq" class="sy-j-cherche" placeholder="🔎 Chercher (site, technicien, panne, mot du compte rendu…)" value="${esc(ui.synthJournalQ || "")}">
       ${journalF.length ? journalF.slice(0, nJ).map(carteJ).join("") : `<p class="hint">Aucune intervention ${q ? "pour cette recherche" : "sur cette période"}.</p>`}
       ${journalF.length > nJ ? `<button class="nav-btn" id="sy-jtout">Afficher les ${journalF.length - nJ} autres ▾</button>` : ""}
