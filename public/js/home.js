@@ -864,6 +864,7 @@ function render() {
   if (suitAstreinte && interventionsACompleter.length && !mesACompleter.length && mountedUser.role !== "technicien") {
     notifs.push({ cat: "astreinte", sub: "interventions", icone: "🕒", texte: `${interventionsACompleter.length} intervention${interventionsACompleter.length > 1 ? "s" : ""} en attente des horaires du technicien`, niveau: "orange" });
   }
+  let bandeauAstreinte = null; // bandeau jaune de rappel (administrateurs) : heures d'astreinte à valider
   if (["admin", "super_admin"].includes(mountedUser.role)) {
     const mois = moisACloturer();
     if (mois) {
@@ -873,6 +874,7 @@ function render() {
       const forfait = (nom) => { const n = nrmIv(nom), p = n.split(/\s+/)[0]; const e = Object.entries(coordonnees).find(([k]) => nrmIv(k) === n) || Object.entries(coordonnees).find(([k]) => nrmIv(k).split(/\s+/)[0] === p); return !!e?.[1]?.forfaitJours; };
       const aValider = interventionsToutes.filter(i => !i.supprimeLe && !(i.recurrenceId || i.origine === "planning") && !i.transmis && i.technicien && (i.date || "").startsWith(mois) && (cm === 8 || !forfait(i.technicien))).length;
       const nomMois = new Date(ca, cm - 1, 1).toLocaleDateString("fr-FR", { month: "long" });
+      if (aValider && mountedUser.role === "admin") bandeauAstreinte = { mois, titre: `Clôture de ${nomMois} : heures d'astreinte à valider`, detail: `${aValider} intervention${aValider > 1 ? "s" : ""} à valider — relevés d'heures et remboursements km` };
       if (aValider) notifs.push({ cat: "astreinte", sub: "interventions", mois, icone: "🗓️", texte: `Clôture de ${nomMois} : ${aValider} intervention${aValider > 1 ? "s" : ""} d'astreinte à valider — relevés d'heures et notes de frais km à imprimer`, niveau: "rouge" });
     }
     // Rappel permanent pour les administrateurs : heures d'astreinte du mois en cours
@@ -884,6 +886,7 @@ function render() {
       const hm = (h) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`; };
       const nonValidees = l.filter(i => !i.transmis).length;
       const nomMoisC = d.toLocaleDateString("fr-FR", { month: "long" });
+      if (nonValidees && !bandeauAstreinte) bandeauAstreinte = { mois: moisCourant, titre: `Heures d'astreinte de ${nomMoisC} à valider`, detail: `${hm(somme("heures"))}${somme("heuresNuit") ? ` (dont nuit ${hm(somme("heuresNuit"))})` : ""} sur ${l.length} déplacement${l.length > 1 ? "s" : ""} · ${nonValidees} à valider` };
       notifs.push({ cat: "astreinte", sub: "interventions", icone: "🕒", niveau: nonValidees ? "orange" : "vert",
         texte: l.length ? `Heures d'astreinte de ${nomMoisC} : ${hm(somme("heures"))}${somme("heuresNuit") ? ` (dont nuit ${hm(somme("heuresNuit"))})` : ""} sur ${l.length} déplacement${l.length > 1 ? "s" : ""}${nonValidees ? ` · ${nonValidees} à valider` : " · tout est validé"}` : `Heures d'astreinte de ${nomMoisC} : aucun déplacement pour l'instant` });
     }
@@ -906,6 +909,12 @@ function render() {
         <span class="gh-bc-txt"><b>${mesACompleter.length > 1 ? `${mesACompleter.length} interventions à compléter` : "Intervention à compléter"}</b>
           <small>${esc(mesACompleter[0].site || "")}${mesACompleter[0].date ? ` · ${new Date(mesACompleter[0].date).toLocaleDateString("fr-FR")}` : ""} — saisis ton heure de départ et de retour</small></span>
         <span class="gh-bc-go">Compléter →</span>
+      </button>` : ""}
+      ${bandeauAstreinte ? `
+      <button class="gh-bandeau-completer" data-notif-cat="astreinte" data-notif-sub="interventions" data-notif-mois="${bandeauAstreinte.mois}">
+        <span class="gh-bc-ico">🗓️</span>
+        <span class="gh-bc-txt"><b>${esc(bandeauAstreinte.titre)}</b><small>${esc(bandeauAstreinte.detail)}</small></span>
+        <span class="gh-bc-go">Valider →</span>
       </button>` : ""}
       ${transfertBannerHTML(next, confirmedRecord)}
       ${bandeauImmediatHTML()}
