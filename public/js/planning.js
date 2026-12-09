@@ -3964,6 +3964,7 @@ function renderSynthese(container) {
   if (ui.synthMode === "mois") { const [a, m] = ui.synthMois.split("-").map(Number); debutPeriode = `${ui.synthMois}-01`; finPeriode = dateKey(new Date(a, m, 0)); libellePeriode = libMois(ui.synthMois); }
   else if (ui.synthMode === "annee") { debutPeriode = `${ui.synthAnnee}-01-01`; finPeriode = `${ui.synthAnnee}-12-31`; libellePeriode = `Année ${ui.synthAnnee}`; }
   else if (ui.synthMode === "scolaire") { debutPeriode = `${ui.synthScol}-09-01`; finPeriode = `${ui.synthScol + 1}-08-31`; libellePeriode = `Année scolaire ${ui.synthScol}-${ui.synthScol + 1}`; }
+  else if (ui.synthMode === "3mois") { debutPeriode = dateKey(new Date(auj.getFullYear(), auj.getMonth() - 2, 1)); finPeriode = dateKey(auj); libellePeriode = "3 derniers mois"; }
   else if (ui.synthMode === "perso") { debutPeriode = ui.synthDu; finPeriode = ui.synthAu; libellePeriode = `Du ${fmtShort(new Date(ui.synthDu + "T12:00"))} au ${fmtShort(new Date(ui.synthAu + "T12:00"))}`; }
   else { debutPeriode = premiere; finPeriode = dateKey(auj); libellePeriode = "Toute la période"; }
   if (finPeriode > dateKey(auj)) finPeriode = dateKey(auj);
@@ -4076,10 +4077,12 @@ function renderSynthese(container) {
     ${nbCorrections ? `<div class="sy-carte" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-left:4px solid #e0a526"><span style="flex:1;min-width:220px">🧹 <b>${nbCorrections} fiche${nbCorrections > 1 ? "s" : ""} à corriger</b> (orthographe, doublons Ronald / Valoria, type de la fiche INT-00192). Les anciens textes sont gardés dans chaque fiche.</span><button class="add-btn" id="sy-corriger">Appliquer les corrections</button><span id="sy-corriger-statut"></span></div>` : ""}
     <div class="sy-filtres">
       <div class="sy-periode">
-        <div class="iv-chips">${[["mois", "Mois"], ["annee", "Année"], ["scolaire", "Année scolaire"], ["tout", "Tout"], ["perso", "Dates libres"]].map(([k, l]) => `<button class="iv-chip ${ui.synthMode === k ? "on" : ""}" data-sy-mode="${k}">${l}</button>`).join("")}</div>
-        ${ui.synthMode === "perso" ? `<div class="sy-nav"><label>Du <input type="date" id="sy-du" value="${ui.synthDu}"></label><label>Au <input type="date" id="sy-au" value="${ui.synthAu}"></label></div>`
-          : ui.synthMode === "tout" ? "" : `<div class="sy-nav"><button class="nav-btn" data-sy-pas="-1" title="Précédent">◀</button><b>${esc(libellePeriode)}</b><button class="nav-btn" data-sy-pas="1" title="Suivant" ${finPeriode >= dateKey(auj) ? "disabled" : ""}>▶</button>${ui.synthMode === "mois" ? `<input type="month" id="sy-mois" value="${ui.synthMois}" max="${dateKey(auj).slice(0, 7)}" title="Choisir un mois">` : ""}</div>`}
+        <div class="iv-chips">${[["mois", "Mois"], ["3mois", "3 derniers mois"], ["annee", "Année"], ["scolaire", "Année scolaire"], ["tout", "Tout"]].map(([k, l]) => `<button class="iv-chip ${ui.synthMode === k ? "on" : ""}" data-sy-mode="${k}">${l}</button>`).join("")}</div>
+        ${["perso", "tout", "3mois"].includes(ui.synthMode) ? "" : `<div class="sy-nav"><button class="nav-btn" data-sy-pas="-1" title="Précédent">◀</button><b>${esc(libellePeriode)}</b><button class="nav-btn" data-sy-pas="1" title="Suivant" ${finPeriode >= dateKey(auj) ? "disabled" : ""}>▶</button>${ui.synthMode === "mois" ? `<input type="month" id="sy-mois" value="${ui.synthMois}" max="${dateKey(auj).slice(0, 7)}" title="Choisir un mois">` : ""}</div>`}
       </div>
+      <label>Du<input type="date" id="sy-du" value="${debutPeriode}" max="${dateKey(auj)}"></label>
+      <label>Au<input type="date" id="sy-au" value="${finPeriode}" max="${dateKey(auj)}"></label>
+      <button class="add-btn sy-afficher" id="sy-afficher">Afficher</button>
       <label>N1${sel("sy-n1", n1s, ui.synthN1)}</label>
       <label>Technicien${sel("filter-tech", techs, ui.filterTech)}</label>
       <label>Site${sel("filter-site", sites, ui.filterSite)}</label>
@@ -4172,8 +4175,16 @@ function renderSynthese(container) {
     renderAll();
   }));
   document.getElementById("sy-mois")?.addEventListener("change", (e) => { if (/^\d{4}-\d{2}$/.test(e.target.value)) { ui.synthMois = e.target.value; renderAll(); } });
-  document.getElementById("sy-du")?.addEventListener("change", (e) => { if (isPlausibleDate(e.target.value)) { ui.synthDu = e.target.value; renderAll(); } });
-  document.getElementById("sy-au")?.addEventListener("change", (e) => { if (isPlausibleDate(e.target.value)) { ui.synthAu = e.target.value; renderAll(); } });
+  // Du / Au : comme le relevé d'heures, pas de re-rendu pendant la frappe ; la période
+  // n'est appliquée qu'au clic sur « Afficher » (ou Entrée).
+  const appliquerDates = () => {
+    let du = document.getElementById("sy-du")?.value || "", au = document.getElementById("sy-au")?.value || "";
+    if (!isPlausibleDate(du) || !isPlausibleDate(au)) { window.toast?.("Une des dates semble incorrecte (année incomplète) — vérifie et retape-la entièrement."); return; }
+    if (du > au) [du, au] = [au, du];
+    ui.synthMode = "perso"; ui.synthDu = du; ui.synthAu = au; renderAll();
+  };
+  document.getElementById("sy-afficher")?.addEventListener("click", appliquerDates);
+  ["sy-du", "sy-au"].forEach(id => document.getElementById(id)?.addEventListener("keydown", (e) => { if (e.key === "Enter") appliquerDates(); }));
   document.getElementById("sy-n1").addEventListener("change", (e) => { ui.synthN1 = e.target.value; renderAll(); });
   document.getElementById("filter-tech").addEventListener("change", (e) => { ui.filterTech = e.target.value; renderAll(); });
   document.getElementById("filter-site").addEventListener("change", (e) => { ui.filterSite = e.target.value; renderAll(); });
