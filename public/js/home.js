@@ -798,7 +798,9 @@ function render() {
       scheduleRender();
     });
     // Clôture du mois (admins) : seulement le mois concerné.
-    const mois = estAdmin ? moisACloturer() : null;
+    // Administrateurs : aussi le mois en cours, pour le rappel des heures d'astreinte du mois.
+    const d0 = new Date(), moisCourant = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, "0")}`;
+    const mois = estAdmin ? (moisACloturer() || (mountedUser.role === "admin" ? moisCourant : null)) : null;
     const u2 = mois ? watchInterventionsDepuis(`${mois}-01`, (l) => { interventionsToutes = l; scheduleRender(); }) : null;
     aCompleterUnsub = () => { u1(); u2 && u2(); };
   }
@@ -824,7 +826,9 @@ function render() {
     if (!c.badgeAtelier && !c.badgeSites && c.badge) notifs.push({ cat: c.id, icone: c.icon, texte: `${c.badge} élément(s) à traiter — ${c.label}`, niveau: "rouge" });
   });
   if (next && !debugForce) notifs.push({ cat: "astreinte", icone: "📞", texte: `Transfert d'astreinte ${next.daysUntil === 0 ? "aujourd'hui" : next.daysUntil === 1 ? "demain" : `dans ${next.daysUntil} j`} : ${next.from} → ${next.to}`, niveau: confirmedRecord ? "vert" : "orange" });
-  if (sitesMenage && fichesMenage) {
+  // Les retards de ménage concernent les agents d'entretien et le super admin, pas les
+  // administrateurs (assistante maintenance) : eux ont le rappel des heures d'astreinte du mois.
+  if (sitesMenage && fichesMenage && mountedUser.role !== "admin") {
     const agent = ["menage", "mi_temps"].includes(mountedUser.role);
     const limite = dateKey(addDays(new Date(), -70));
     // Un agent ne voit que les sites sur lesquels il a rempli une fiche récemment.
@@ -852,6 +856,18 @@ function render() {
       const aValider = interventionsToutes.filter(i => !i.supprimeLe && !(i.recurrenceId || i.origine === "planning") && !i.transmis && i.technicien && (i.date || "").startsWith(mois) && (cm === 8 || !forfait(i.technicien))).length;
       const nomMois = new Date(ca, cm - 1, 1).toLocaleDateString("fr-FR", { month: "long" });
       if (aValider) notifs.push({ cat: "astreinte", sub: "interventions", mois, icone: "🗓️", texte: `Clôture de ${nomMois} : ${aValider} intervention${aValider > 1 ? "s" : ""} d'astreinte à valider — relevés d'heures et notes de frais km à imprimer`, niveau: "rouge" });
+    }
+    // Rappel permanent pour les administrateurs : heures d'astreinte du mois en cours
+    // (déplacements avec intervenant, hors tournées du planning).
+    if (mountedUser.role === "admin") {
+      const d = new Date(), moisCourant = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const l = interventionsToutes.filter(i => !i.supprimeLe && !(i.recurrenceId || i.origine === "planning") && i.technicien && (i.date || "").startsWith(moisCourant));
+      const somme = (k) => l.reduce((t, i) => t + (parseFloat(i[k]) || 0), 0);
+      const hm = (h) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`; };
+      const nonValidees = l.filter(i => !i.transmis).length;
+      const nomMoisC = d.toLocaleDateString("fr-FR", { month: "long" });
+      notifs.push({ cat: "astreinte", sub: "interventions", icone: "🕒", niveau: nonValidees ? "orange" : "vert",
+        texte: l.length ? `Heures d'astreinte de ${nomMoisC} : ${hm(somme("heures"))}${somme("heuresNuit") ? ` (dont nuit ${hm(somme("heuresNuit"))})` : ""} sur ${l.length} déplacement${l.length > 1 ? "s" : ""}${nonValidees ? ` · ${nonValidees} à valider` : " · tout est validé"}` : `Heures d'astreinte de ${nomMoisC} : aucun déplacement pour l'instant` });
     }
   }
   if (comDemandes.length && !modulesMasquesPour(mountedUser).includes("suivi-demandes")) {
