@@ -1,5 +1,6 @@
   import { watchAuth, logout, roleLabel } from "./auth.js";
   import "./ui-feedback.js";
+  import { aDesParametres, ouvrirParametresTuile, fermerParametresTuile } from "./parametres-tuiles.js";
   import "./champs-fichier-surs.js"; // photo prise pendant un redessin de l'écran : plus perdue
   import { installerGardeDates } from "./saisie-dates.js";
   installerGardeDates();
@@ -467,7 +468,6 @@
           ...(/mahdi|daoud/i.test(d) ? [] : [{ id: "gros-menage", label: "Gros ménage", icon: "🧽", roles: GESTION, mount: (c, u) => mountMenagePonctuelDispositif(c, u, d) }]),
           { id: "planning",    label: "Planning",    icon: "📅", roles: MENAGE_ROLES, mount: (c, u) => mountPlanningMenage(c, u, d) },
           { id: "stats-menage", label: "Statistiques", icon: "📊", roles: [...GESTION, "direction"], mount: (c, u) => mountStatsMenage(c, u, d) },
-          { id: "parametres",  label: "Paramètres",  icon: "⚙️", roles: GESTION,     mount: (c, u) => mountParametresDispositif(c, u, d) },
         ]),
       }));
   }
@@ -918,6 +918,8 @@
   // jour tout seul (ses propres écoutes + rafraîchissement toutes les 30 s).
   let atelierAffiche = null;
   function render() {
+    // Le panneau ⚙️ reste ouvert pendant les rafraîchissements (données qui arrivent) ; il se ferme si on change de tuile.
+    fermerParametresTuile(true, currentCategory);
     const app = document.getElementById("app");
     if (currentCategory === "ecran-atelier" && atelierAffiche && atelierAffiche.isConnected && atelierAffiche.dataset.sous === String(currentSubtab) && atelierAffiche.dataset.uid === String(currentUser?.uid || "")) return;
     atelierAffiche = null;
@@ -1030,6 +1032,7 @@
       ${category ? `
       <nav class="tabs ${reorgOnglets ? "tabs-reorg" : ""}" id="tabs-nav" style="--nb-onglets:${Math.min(3, categorySubtabsFor(category, eff).length)}" data-nb="${categorySubtabsFor(category, eff).length}">
         ${categorySubtabsFor(category, eff).map(s => `<button class="tab-btn ${s.id===currentSubtab?'active':''}" data-subtab="${s.id}"><span class="tab-ico">${s.icon}</span><span class="tab-lib">${s.label}</span></button>`).join("")}
+      ${aDesParametres(category.id, eff.role) ? `<button type="button" class="tab-gear-btn" id="tab-gear-btn" title="Paramètres de « ${escapeHtml(category.label)} »" aria-label="Paramètres de ${escapeHtml(category.label)}">⚙️</button>` : ""}
       ${eff.role === "super_admin" && !eff.apercu && categorySubtabsFor(category, eff).length > 1 ? `<button type="button" class="tab-reorg-btn ${reorgOnglets ? "on" : ""}" id="tab-reorg-btn" title="Réorganiser les onglets">${reorgOnglets ? "✓ Terminé" : "↕️"}</button>` : ""}
       </nav>` : ""}
       <main class="content" id="content"></main>
@@ -1071,6 +1074,11 @@
     document.querySelectorAll("[data-subtab]").forEach(btn => {
       btn.addEventListener("click", () => { if (reorgOnglets) return; currentSubtab = btn.dataset.subtab; render(); });
     });
+    // ⚙️ de la tuile : ses réglages dans un panneau latéral, sans quitter l'écran.
+    document.getElementById("tab-gear-btn")?.addEventListener("click", () => ouvrirParametresTuile(category, eff, {
+      // Les réglages d'un dispositif ménage partagent leurs écoutes avec l'onglet « Accès prestataire » : on le remonte à la fermeture.
+      surFermeture: category.id.startsWith("disp-") ? () => render() : null,
+    }));
     document.getElementById("tab-reorg-btn")?.addEventListener("click", () => { reorgOnglets = !reorgOnglets; render(); if (reorgOnglets) window.toast?.("↔️ Fais glisser les onglets pour les ranger, puis « Terminé »"); });
     const navOnglets = document.getElementById("tabs-nav");
     if (reorgOnglets && navOnglets && category) activerGlisserOnglets(navOnglets, (ids) => {

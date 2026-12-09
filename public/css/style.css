@@ -5161,3 +5161,26 @@ body:not(.accueil-gmao) .poste-info { color: var(--text-muted, #6b7280); }
 .rv-frappe{display:block;color:#1a73e8;font-size:10.5px;font-weight:800}
 .rv-frappe-txt{margin:6px 0 0;font-size:12.5px;background:rgba(26,115,232,.1);border-radius:10px;padding:6px 10px}
 @media (max-width:600px){.rv-tab{font-size:12px}.rv-tab th,.rv-tab td{padding-right:6px}.rv-tab input{width:84px;padding:5px 6px}.rv-tab .rv-ctx{font-size:11px}}
+
+/* ===== ⚙️ Paramètres d'une tuile : bouton dans la barre d'onglets + panneau latéral ===== */
+.tab-gear-btn{margin-left:auto;align-self:center;flex:0 0 auto;width:40px;height:40px;border-radius:12px;border:1px solid var(--border);background:var(--panel);color:var(--text);font-size:18px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:transform .25s,border-color .2s}
+.tab-gear-btn:hover{border-color:var(--gold);transform:rotate(45deg)}
+.tabs[data-nb="1"] .tab-gear-btn{margin-left:auto}
+@media (max-width:700px){ body:not(.accueil-gmao) .tabs .tab-gear-btn{grid-column:1/-1;justify-self:end;width:auto;padding:0 14px;height:36px;font-size:14px;font-weight:700} body:not(.accueil-gmao) .tabs .tab-gear-btn::after{content:" Paramètres";margin-left:6px;font:700 12.5px "Montserrat",system-ui,sans-serif} }
+body.ptu-ouvert{overflow:hidden}
+.ptu{position:fixed;inset:0;z-index:9000}
+.ptu-fond{position:absolute;inset:0;background:rgba(8,14,28,.45);animation:ptu-fondu .2s ease-out}
+.ptu-panneau{position:absolute;top:0;right:0;bottom:0;width:min(560px,100%);background:var(--bg,#f4f5f8);color:var(--text);box-shadow:-18px 0 40px rgba(0,0,0,.25);display:flex;flex-direction:column;animation:ptu-glisse .25s ease-out}
+.ptu-tete{display:flex;align-items:center;gap:12px;padding:16px 18px;background:linear-gradient(135deg,#0f2747,#1b2a41);color:#fff}
+.ptu-tete>div{flex:1;min-width:0}.ptu-tete small{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.75;font-weight:700}
+.ptu-tete h2{margin:2px 0 0;font-size:19px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ptu-x{border:0;background:rgba(255,255,255,.12);color:#fff;width:36px;height:36px;border-radius:10px;font-size:16px;cursor:pointer}
+.ptu-x:hover{background:rgba(255,255,255,.22)}
+.ptu-corps{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:14px;-webkit-overflow-scrolling:touch}
+.ptu-section{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:14px}
+.ptu-section>h3{margin:0 0 4px;font-size:15px;color:var(--gold)}
+.ptu-section>.hint{margin:0 0 10px}
+.ptu-section .prm-integre .prm-carte,.ptu-section .form-card{box-shadow:none}
+@keyframes ptu-glisse{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
+@keyframes ptu-fondu{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.ptu-panneau,.ptu-fond{animation:none}.tab-gear-btn:hover{transform:none}}

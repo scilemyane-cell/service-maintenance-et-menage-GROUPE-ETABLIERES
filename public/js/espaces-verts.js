@@ -158,11 +158,10 @@ async function envoyer() {
 function majStatut() { const el = conteneur?.querySelector(".ev-statut"); if (el) el.textContent = statut; }
 
 // ---------- Gestion de la liste des sites (responsables) ----------
+// Affichée dans la ⚙️ de la tuile Espaces verts (panneau Paramètres).
 function gestionSitesHTML() {
-  if (!ui.gererSites) return `<div><button type="button" class="nav-btn" data-ev-gerer>⚙️ Gérer la liste des sites</button></div>`;
   const dispo = tousNomsSites.filter(n => !sites.some(s => s.id === "mna-" + slug(n)));
   return `<div class="ev-gestion">
-    <b>⚙️ Sites du suivi espaces verts</b>
     <div class="hint">Ajoute ou retire un site : le changement est visible tout de suite par l'agent. Les passages déjà faits sont conservés.</div>
     <div class="ev-gest-liste">${sites.map(s => `<span class="ev-gest-site">🏡 ${esc(s.name)} <button type="button" class="del-btn" data-ev-retirer="${esc(s.id)}" title="Retirer de la liste">✕</button></span>`).join("") || `<span class="hint">Liste vide.</span>`}</div>
     <div class="ev-gest-ajout">
@@ -171,8 +170,14 @@ function gestionSitesHTML() {
       <button type="button" class="nav-btn" data-ev-ajouter>➕ Ajouter</button>
     </div>
     ${(cfgEV.masques || []).length ? `<div class="hint">Retirés : ${(cfgEV.masques || []).map(id => `<button type="button" class="ev-lien" data-ev-remettre="${esc(id)}">↩️ ${esc(id.replace(/^mna-/, "").replace(/-/g, " "))}</button>`).join(" ")}</div>` : ""}
-    <div><button type="button" class="nav-btn" data-ev-gerer>✔️ Terminé</button></div>
   </div>`;
+}
+let paramCont = null;
+function renderParam() { if (paramCont && document.contains(paramCont)) paramCont.innerHTML = gestionSitesHTML(); else paramCont = null; }
+export function mountParametresEV(container, u) {
+  paramCont = container; if (!user) user = u;
+  container.addEventListener("click", (e) => clicSites(e.target, container));
+  renderParam();
 }
 const sauverCfg = async (patch, msg) => {
   try { await setDoc(CFG_REF(), { ...patch, majLe: Date.now(), majPar: user?.nom || user?.email || "" }, { merge: true }); toast(msg, "success"); }
@@ -231,7 +236,6 @@ function vueChoix() {
       ${faitsJ.length ? `<div class="fj-piece finie"><div class="fj-piece-tete"><div class="fj-piece-nom">✅ Faits ce jour</div><div class="fj-piece-compte">${faitsJ.length}</div></div>${faitsJ.map(s => ligneSite(s, ui.jourEV)).join("")}</div>` : ""}
       ${enRetard.length ? `<div class="fj-piece pb-piece-retard"><div class="fj-piece-tete"><div class="fj-piece-nom">⚠️ En retard</div><div class="fj-piece-compte">${enRetard.length}</div></div>${enRetard.map(s => ligneSite(s, ui.jourEV)).join("")}</div>` : ""}
       <div class="fj-piece"><div class="fj-piece-tete"><div class="fj-piece-nom">🏡 Autres sites</div><div class="fj-piece-compte">${autres.length}</div></div>${autres.map(s => ligneSite(s, ui.jourEV)).join("") || `<div class="hint">—</div>`}</div>
-      ${ed ? gestionSitesHTML() : ""}
       <p class="hint">📝 « Faire » ouvre la feuille du site pour ce jour : tu coches les prestations et tu ajoutes les photos avant / après.</p>
     </div>`;
   } else if (ui.vueEV === "semaine") {
@@ -370,6 +374,7 @@ function vueSuivi() {
 }
 
 function render() {
+  renderParam();
   if (!conteneur) return;
   // Ne jamais redessiner sous les doigts de quelqu'un qui tape : on attend
   // qu'il quitte le champ.
@@ -387,6 +392,34 @@ function render() {
 }
 
 // ---------- Événements ----------
+// Ajouter / retirer / remettre un site du suivi (panneau ⚙️). Renvoie true si le clic est traité.
+async function clicSites(t, racine) {
+  if (t.closest("[data-ev-ajouter]")) {
+    const nom = (racine.querySelector(".ev-nv-site")?.value || "").trim().replace(/\s+/g, " ");
+
+    if (!nom) { toast("Indique le nom du site", "error"); return true; }
+    const id = "mna-" + slug(nom);
+    const masques = (cfgEV.masques || []).filter(x => x !== id);
+    if (sites.some(s => s.id === id)) { toast("Ce site est déjà dans la liste", "error"); return true; }
+    const deja = (cfgEV.ajoutes || []).some(a => "mna-" + slug(a.nom) === id);
+    const ajoutes = deja ? cfgEV.ajoutes : [...(cfgEV.ajoutes || []), { nom, ajouteLe: Date.now(), ajoutePar: user?.nom || user?.email || "" }];
+    document.activeElement?.blur?.();
+    await sauverCfg({ ajoutes, masques }, `« ${nom} » ajouté`); return true;
+  }
+  const retirer = t.closest("[data-ev-retirer]");
+  if (retirer) {
+    const id = retirer.dataset.evRetirer; const s = sites.find(x => x.id === id); if (!s) return true;
+    if (!await confirmDialog(`Retirer « ${s.name} » de la liste ? Ses passages déjà enregistrés sont conservés.`, { danger: true, texteValider: "Retirer" })) return true;
+    const ajoutes = (cfgEV.ajoutes || []).filter(a => "mna-" + slug(a.nom) !== id);
+    const masques = s.ajoute && ajoutes.length !== (cfgEV.ajoutes || []).length && !(sitesDossiers.length ? sitesDossiers : sitesAssos).some(x => x.id === id)
+      ? (cfgEV.masques || []) : [...new Set([...(cfgEV.masques || []), id])];
+    if (ui.siteChoisi === id) ui.siteChoisi = "";
+    await sauverCfg({ ajoutes, masques }, `« ${s.name} » retiré`); return true;
+  }
+  const remettre = t.closest("[data-ev-remettre]");
+  if (remettre) { await sauverCfg({ masques: (cfgEV.masques || []).filter(x => x !== remettre.dataset.evRemettre) }, "Site remis dans la liste"); return true; }
+  return false;
+}
 async function surClic(e) {
   const t = e.target;
   // Super Admin : effacer des passages (tests, erreurs), photos comprises.
@@ -406,30 +439,7 @@ async function surClic(e) {
   }
   const voir = t.closest("[data-voir]");
   if (voir) { const w = window.open(); if (w) w.document.write(`<title>Photo</title><body style="margin:0;background:#000"><img src="${srcSur(voir.src)}" style="max-width:100%;max-height:100vh;display:block;margin:auto">`); return; }
-  if (t.closest("[data-ev-gerer]")) { ui.gererSites = !ui.gererSites; render(); return; }
-  if (t.closest("[data-ev-ajouter]")) {
-    const nom = (conteneur.querySelector(".ev-nv-site")?.value || "").trim().replace(/\s+/g, " ");
-    if (!nom) { toast("Indique le nom du site", "error"); return; }
-    const id = "mna-" + slug(nom);
-    const masques = (cfgEV.masques || []).filter(x => x !== id);
-    if (sites.some(s => s.id === id)) { toast("Ce site est déjà dans la liste", "error"); return; }
-    const deja = (cfgEV.ajoutes || []).some(a => "mna-" + slug(a.nom) === id);
-    const ajoutes = deja ? cfgEV.ajoutes : [...(cfgEV.ajoutes || []), { nom, ajouteLe: Date.now(), ajoutePar: user?.nom || user?.email || "" }];
-    document.activeElement?.blur?.();
-    await sauverCfg({ ajoutes, masques }, `« ${nom} » ajouté`); return;
-  }
-  const retirer = t.closest("[data-ev-retirer]");
-  if (retirer) {
-    const id = retirer.dataset.evRetirer; const s = sites.find(x => x.id === id); if (!s) return;
-    if (!await confirmDialog(`Retirer « ${s.name} » de la liste ? Ses passages déjà enregistrés sont conservés.`, { danger: true, texteValider: "Retirer" })) return;
-    const ajoutes = (cfgEV.ajoutes || []).filter(a => "mna-" + slug(a.nom) !== id);
-    const masques = s.ajoute && ajoutes.length !== (cfgEV.ajoutes || []).length && !(sitesDossiers.length ? sitesDossiers : sitesAssos).some(x => x.id === id)
-      ? (cfgEV.masques || []) : [...new Set([...(cfgEV.masques || []), id])];
-    if (ui.siteChoisi === id) ui.siteChoisi = "";
-    await sauverCfg({ ajoutes, masques }, `« ${s.name} » retiré`); return;
-  }
-  const remettre = t.closest("[data-ev-remettre]");
-  if (remettre) { await sauverCfg({ masques: (cfgEV.masques || []).filter(x => x !== remettre.dataset.evRemettre) }, "Site remis dans la liste"); return; }
+  if (await clicSites(t, conteneur)) return;
   const evv = t.closest("[data-ev-v]"); if (evv) { ui.vueEV = evv.dataset.evV; render(); return; }
   const evj = t.closest("[data-ev-j]"); if (evj) { ui.jourEV = evj.dataset.evJ; render(); return; }
   const evs = t.closest("[data-ev-sem]"); if (evs) { ui.jourEV = plusJ(lundiEV(ui.jourEV || dateKey(new Date())), 7 * Number(evs.dataset.evSem)); render(); return; }
