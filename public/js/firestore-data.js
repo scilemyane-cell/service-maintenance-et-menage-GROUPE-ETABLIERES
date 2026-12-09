@@ -95,12 +95,15 @@ export async function addIntervention(record) {
   // intervention de façon lisible, notamment sur la note de frais
   // kilométrique qui y renvoie.
   const tournee = estTournee(record);
-  const compteurRef = doc(db, "config", tournee ? "compteur-tournees" : "compteur-interventions");
+  // Un seul document compteur (déjà ouvert en écriture à tous les comptes) : champ « dernier »
+  // pour l'astreinte (INT-…), champ « dernierTournees » pour les tournées (TRN-…).
+  const compteurRef = doc(db, "config", "compteur-interventions");
+  const champ = tournee ? "dernierTournees" : "dernier";
   const numero = await runTransaction(db, async (tx) => {
     const snap = await tx.get(compteurRef);
-    const dernier = snap.exists() ? (snap.data().dernier || 0) : 0;
+    const dernier = snap.exists() ? (snap.data()[champ] || 0) : 0;
     const suivant = dernier + 1;
-    tx.set(compteurRef, { dernier: suivant }, { merge: true });
+    tx.set(compteurRef, { [champ]: suivant }, { merge: true });
     return suivant;
   });
   // createdBy = toujours le compte réellement connecté (règle Firestore),
@@ -362,8 +365,7 @@ export async function renumeroterInterventions() {
     ops.slice(k, k + 400).forEach(([id, maj]) => b.update(doc(db, "interventions", id), maj));
     await b.commit();
   }
-  await setDoc(doc(db, "config", "compteur-interventions"), { dernier: ast.length }, { merge: true });
-  await setDoc(doc(db, "config", "compteur-tournees"), { dernier: trn.length }, { merge: true });
+  await setDoc(doc(db, "config", "compteur-interventions"), { dernier: ast.length, dernierTournees: trn.length }, { merge: true });
   await setDoc(marque, { fait: true, le: serverTimestamp(), par: auth.currentUser?.uid || "", astreinte: ast.length, tournees: trn.length, corbeille: tous.length - actifs.length });
   return { astreinte: ast.length, tournees: trn.length, corbeille: tous.length - actifs.length };
 }

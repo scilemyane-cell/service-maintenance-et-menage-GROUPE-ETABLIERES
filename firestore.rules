@@ -101,10 +101,6 @@ service cloud.firestore {
     match /config/compteur-interventions {
       allow read, write: if isSignedIn();
     }
-    // Compteur des tournées / passages du planning (TRN-…), séparé de l'astreinte.
-    match /config/compteur-tournees {
-      allow read, write: if isSignedIn();
-    }
     // Numérotation des demandes créées dans l'appli (SMM-001…).
     match /config/compteur-demandes-app {
       allow read, write: if isSignedIn();
