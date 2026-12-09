@@ -33,7 +33,7 @@ const CORRECTIONS = {
 
 // Champs à modifier pour une fiche (objet vide si rien à corriger).
 function majPour(i) {
-  const liste = CORRECTIONS[i.numero];
+  const liste = CORRECTIONS[i.ancienNumero || i.numero]; // numéros d'avant la renumérotation
   if (!liste || i.supprimeLe) return {};
   const maj = {};
   const val = (c) => (c in maj ? maj[c] : i[c]);

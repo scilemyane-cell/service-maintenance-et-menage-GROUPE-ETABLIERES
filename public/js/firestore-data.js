@@ -86,12 +86,16 @@ export function watchInterventionsACompleter(callback) {
     const l = []; snap.forEach(d => { if (!d.data().supprimeLe) l.push({ id: d.id, ...d.data() }); }); emettre(l);
   }, (err) => { console.error("watchInterventionsACompleter:", err); emettre([]); }), callback);
 }
+// Tournées et passages programmés du planning (récurrences, saisie depuis le planning) :
+// numérotés à part (TRN-…) pour que les interventions d'astreinte (INT-…) se suivent.
+export const estTournee = (r) => !!(r && (r.recurrenceId || r.origine === "planning"));
 export async function addIntervention(record) {
   // Numéro d'intervention séquentiel (ex. "INT-00042"), attribué de
   // façon atomique via un compteur partagé — pour identifier chaque
   // intervention de façon lisible, notamment sur la note de frais
   // kilométrique qui y renvoie.
-  const compteurRef = doc(db, "config", "compteur-interventions");
+  const tournee = estTournee(record);
+  const compteurRef = doc(db, "config", tournee ? "compteur-tournees" : "compteur-interventions");
   const numero = await runTransaction(db, async (tx) => {
     const snap = await tx.get(compteurRef);
     const dernier = snap.exists() ? (snap.data().dernier || 0) : 0;
@@ -101,7 +105,7 @@ export async function addIntervention(record) {
   });
   // createdBy = toujours le compte réellement connecté (règle Firestore),
   // y compris quand un responsable saisit depuis « Aperçu en tant que… ».
-  const num = `INT-${String(numero).padStart(5, "0")}`;
+  const num = `${tournee ? "TRN" : "INT"}-${String(numero).padStart(5, "0")}`;
   const ref = await addDoc(collection(db, "interventions"), { ...record, createdBy: auth.currentUser?.uid || record.createdBy, numero: num });
   return { id: ref.id, numero: num };
 }
@@ -322,4 +326,44 @@ export async function ajouterDemande(record) {
 }
 export async function supprimerDemande(id) {
   await deleteDoc(doc(db, "demandes", id));
+}
+
+// ---- Renumérotation unique (déc. 2026, demandée par Valentin) ----
+// Astreinte : INT-00001… dans l'ordre chronologique (date puis heure). Tournées / passages du
+// planning : TRN-00001… Les fiches à la corbeille gardent leur ancien numéro préfixé « ANC- ».
+// L'ancien numéro est gardé dans chaque fiche (ancienNumero) ; les liens « suite de… » et
+// « appui de… » sont mis à jour. Ne peut être lancée qu'une fois.
+export async function renumeroterInterventions() {
+  const marque = doc(db, "config", "renumerotation-interventions");
+  if ((await getDoc(marque)).exists()) throw new Error("La renumérotation a déjà été faite.");
+  const snap = await getDocs(collection(db, "interventions"));
+  const tous = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  const chiffres = (n) => parseInt(String(n || "").replace(/\D/g, ""), 10) || 0;
+  const ordre = (a, b) => (a.date || "").localeCompare(b.date || "")
+    || (a.heureAppel || a.heureDebut || "99:99").localeCompare(b.heureAppel || b.heureDebut || "99:99")
+    || chiffres(a.numero) - chiffres(b.numero);
+  const nouveau = new Map(); // id → numéro
+  const actifs = tous.filter(i => !i.supprimeLe);
+  const ast = actifs.filter(i => !estTournee(i)).sort(ordre);
+  const trn = actifs.filter(estTournee).sort(ordre);
+  ast.forEach((i, k) => nouveau.set(i.id, `INT-${String(k + 1).padStart(5, "0")}`));
+  trn.forEach((i, k) => nouveau.set(i.id, `TRN-${String(k + 1).padStart(5, "0")}`));
+  tous.filter(i => i.supprimeLe).forEach(i => nouveau.set(i.id, i.numero ? `ANC-${String(chiffres(i.numero)).padStart(5, "0")}` : ""));
+  const parAncien = new Map(tous.filter(i => i.numero).map(i => [i.numero, nouveau.get(i.id)]));
+  const ops = tous.map(i => {
+    const maj = { numero: nouveau.get(i.id) || "", ancienNumero: i.numero || "" };
+    if (i.appelOrigineNumero && parAncien.has(i.appelOrigineNumero)) maj.appelOrigineNumero = parAncien.get(i.appelOrigineNumero);
+    if (i.appuiDeNumero && parAncien.has(i.appuiDeNumero)) maj.appuiDeNumero = parAncien.get(i.appuiDeNumero);
+    if (typeof i.compteRendu === "string" && /intervention INT-\d{5}/.test(i.compteRendu)) maj.compteRendu = i.compteRendu.replace(/intervention (INT-\d{5})/g, (m, n) => `intervention ${parAncien.get(n) || n}`);
+    return [i.id, maj];
+  });
+  for (let k = 0; k < ops.length; k += 400) {
+    const b = writeBatch(db);
+    ops.slice(k, k + 400).forEach(([id, maj]) => b.update(doc(db, "interventions", id), maj));
+    await b.commit();
+  }
+  await setDoc(doc(db, "config", "compteur-interventions"), { dernier: ast.length }, { merge: true });
+  await setDoc(doc(db, "config", "compteur-tournees"), { dernier: trn.length }, { merge: true });
+  await setDoc(marque, { fait: true, le: serverTimestamp(), par: auth.currentUser?.uid || "", astreinte: ast.length, tournees: trn.length, corbeille: tous.length - actifs.length });
+  return { astreinte: ast.length, tournees: trn.length, corbeille: tous.length - actifs.length };
 }

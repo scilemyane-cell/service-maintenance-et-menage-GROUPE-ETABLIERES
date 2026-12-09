@@ -8,7 +8,7 @@ import {
 } from "./astreinte-logic.js";
 import {
   watchPeople, savePeople, watchAbsences, addAbsence, updateAbsence, deleteAbsence,
-  watchInterventions, addIntervention, updateIntervention, envoyerInterventionCorbeille,
+  watchInterventions, addIntervention, updateIntervention, envoyerInterventionCorbeille, renumeroterInterventions,
   watchRecurrences, addRecurrence, updateRecurrence, deleteRecurrence,
 } from "./firestore-data.js";
 import { watchTransferts, annulerTransfert } from "./transfert-data.js";
@@ -3308,7 +3308,7 @@ function renderInterventions(container, perms) {
     (!fl.tech || (fl.tech === "__aucun" ? !i.technicien : i.technicien === fl.tech)) &&
     (!fl.type || (i.type || "") === fl.type) &&
     (!debutPeriode || (i.date || "") >= debutPeriode) &&
-    (!q || normQ([i.numero, i.site, i.association, i.groupe, i.technicien, i.type, i.description, i.motifAppelN1, i.decisionN1, i.compteRendu].join(" ")).includes(q)));
+    (!q || normQ([i.numero, i.ancienNumero, i.site, i.association, i.groupe, i.technicien, i.type, i.description, i.motifAppelN1, i.decisionN1, i.compteRendu].join(" ")).includes(q)));
   const typesDispo = [...new Set(sorted.map(i => i.type).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr"));
   const somme = (l, k) => l.reduce((t, i) => t + (parseFloat(i[k]) || 0), 0);
   const MOIS_FR = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
@@ -3330,7 +3330,7 @@ function renderInterventions(container, perms) {
     <article class="ivc ${enDouble ? "double" : ""} ${aCompl ? "a-completer" : ""} ${i.sansDeplacement ? "tel" : ""}" style="--ivc:${couleur}">
       <div class="ivc-tete">
         <span class="ivc-date"><b>${esc(jour)} ${d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })}</b><small>${d.getFullYear()}</small></span>
-        <span class="iv-numero ${enDouble ? "double" : ""}">${esc(i.numero || "—")}</span>${enDouble ? `<span title="Numéro attribué à plusieurs interventions">⚠️</span>` : ""}
+        <span class="iv-numero ${enDouble ? "double" : ""}"${i.ancienNumero && i.ancienNumero !== i.numero ? ` title="Ancien N° ${esc(i.ancienNumero)}"` : ""}>${esc(i.numero || "—")}</span>${i.ancienNumero && i.ancienNumero !== i.numero ? `<small class="iv-ancien" style="opacity:.6;font-size:10px">anc. ${esc(i.ancienNumero)}</small>` : ""}${enDouble ? `<span title="Numéro attribué à plusieurs interventions">⚠️</span>` : ""}
         <span class="ivc-badges">
           ${i.sansDeplacement ? `<span class="ivc-b gris">📞 Par téléphone</span>` : `<span class="ivc-b bleu">🚗 Sur place</span>`}
           ${aCompl ? `<span class="ivc-b orange">🕒 Horaires à compléter</span>` : ""}
@@ -4040,17 +4040,17 @@ function renderSynthese(container) {
   ].filter(Boolean);
   // Journal des interventions réalisées avec leur compte rendu (pour la direction).
   const journal = [...f].sort((a, b) => (b.date + (b.heureAppel || b.heureDebut || "")).localeCompare(a.date + (a.heureAppel || a.heureDebut || ""))).map(i => ({
-    id: i.id, date: i.date, heure: i.heureAppel || i.heureDebut || "", numero: i.numero || "", site: nomPropre(i.site || ""), type: i.type || "",
+    id: i.id, date: i.date, heure: i.heureAppel || i.heureDebut || "", numero: i.numero || "", ancien: i.ancienNumero && i.ancienNumero !== i.numero ? i.ancienNumero : "", site: nomPropre(i.site || ""), type: i.type || "",
     n1: i.n1Contacte || "", tech: i.sansDeplacement ? "" : (i.technicien || ""), tel: !!i.sansDeplacement, suite: i.appelOrigineNumero || (i.appelOrigineId ? "appel précédent" : ""),
     horaires: !i.sansDeplacement && i.heureDebut ? `${i.heureDebut}${i.heureFin ? " – " + i.heureFin : ""}` : "", heures: parseFloat(i.heures) || 0,
     motif: i.motifAppelN1 || i.description || "", decision: i.decisionN1 || "", cr: i.compteRendu || "",
   }));
   const q = (ui.synthJournalQ || "").toLowerCase();
-  const journalF = journal.filter(j => !q || [j.numero, j.site, j.type, j.n1, j.tech, j.motif, j.decision, j.cr].join(" ").toLowerCase().includes(q));
+  const journalF = journal.filter(j => !q || [j.numero, j.ancien, j.site, j.type, j.n1, j.tech, j.motif, j.decision, j.cr].join(" ").toLowerCase().includes(q));
   const nJ = ui.synthJournalTout ? journalF.length : 15;
   const carteJ = (j) => `<div class="sy-j-carte ${j.tel ? "tel" : "dep"}">
       <div class="sy-j-tete"><b>${new Date(j.date + "T12:00").toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" })}${j.heure ? ` · ${esc(j.heure)}` : ""}</b>
-        <span class="sy-j-tag">${j.tel ? "☎️ Réglé par téléphone" : "🚗 Déplacement"}</span>${j.numero ? `<span class="sy-j-num">N° ${esc(j.numero)}</span>` : ""}</div>
+        <span class="sy-j-tag">${j.tel ? "☎️ Réglé par téléphone" : "🚗 Déplacement"}</span>${j.numero ? `<span class="sy-j-num">N° ${esc(j.numero)}${j.ancien ? ` <small style="opacity:.6">(anc. ${esc(j.ancien)})</small>` : ""}</span>` : ""}</div>
       <div class="sy-j-quoi">🏠 <b>${esc(j.site || "—")}</b>${j.type ? ` · ${esc(j.type)}` : ""}${j.suite ? ` <small>↳ suite de ${esc(j.suite)}</small>` : ""}</div>
       <div class="sy-j-qui">${j.n1 ? `📞 N1 : ${esc(j.n1)}` : ""}${j.tech ? ` · 👷 ${esc(j.tech)}` : ""}${j.horaires ? ` · 🕐 ${esc(j.horaires)}${j.heures ? ` (${fmtDureeH(j.heures)})` : ""}` : ""}</div>
       ${j.motif ? `<div class="sy-j-txt"><em>Motif</em>${esc(j.motif).replace(/\n/g, "<br>")}</div>` : ""}
@@ -4059,6 +4059,8 @@ function renderSynthese(container) {
     </div>`;
   // Correction d'orthographe ponctuelle des fiches (Super Admin, hors aperçu) : visible tant qu'il reste à corriger.
   const nbCorrections = mountedUser?.role === "super_admin" && !mountedUser.apercu ? correctionsEnAttente(toutes).length : 0;
+  // Renumérotation (une seule fois) : proposée tant que des tournées portent encore un numéro INT-.
+  const renumAFaire = mountedUser?.role === "super_admin" && !mountedUser.apercu && state.interventions.some(i => !i.supprimeLe && (i.recurrenceId || i.origine === "planning") && /^INT-/.test(i.numero || ""));
   const sel = (id, liste, val) => `<select id="${id}">${liste.map(x => `<option value="${esc(x)}" ${val === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>`;
 
   container.innerHTML = `
@@ -4076,6 +4078,7 @@ function renderSynthese(container) {
       </div>
     </div>
     ${nbCorrections ? `<div class="sy-carte" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-left:4px solid #e0a526"><span style="flex:1;min-width:220px">🧹 <b>${nbCorrections} fiche${nbCorrections > 1 ? "s" : ""} à corriger</b> (orthographe, doublons Ronald / Valoria, type de la fiche INT-00192). Les anciens textes sont gardés dans chaque fiche.</span><button class="add-btn" id="sy-corriger">Appliquer les corrections</button><span id="sy-corriger-statut"></span></div>` : ""}
+    ${renumAFaire ? `<div class="sy-carte" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-left:4px solid #2a78d6"><span style="flex:1;min-width:220px">🔢 <b>Renuméroter les interventions</b> : astreinte en INT-00001, 00002… dans l'ordre des dates, tournées du planning en TRN-… L'ancien numéro reste visible dans chaque fiche. <b>Action unique, sans retour arrière.</b></span><button class="add-btn" id="sy-renum">Renuméroter</button><span id="sy-renum-statut"></span></div>` : ""}
     <div class="sy-filtres">
       <div class="sy-periode">
         <div class="iv-chips">${[["mois", "Mois"], ["3mois", "3 derniers mois"], ["annee", "Année"], ["scolaire", "Année scolaire"], ["tout", "Tout"]].map(([k, l]) => `<button class="iv-chip ${ui.synthMode === k ? "on" : ""}" data-sy-mode="${k}">${l}</button>`).join("")}</div>
@@ -4138,6 +4141,16 @@ function renderSynthese(container) {
     </div>
   </div>`;
 
+  document.getElementById("sy-renum")?.addEventListener("click", async (e) => {
+    if (!confirm("Renuméroter toutes les interventions ?\n\nAstreinte : INT-00001, 00002… dans l'ordre des dates.\nTournées du planning : TRN-00001…\nL'ancien numéro reste dans chaque fiche.\n\nC'est définitif. Évite que quelqu'un saisisse une intervention pendant ce temps.")) return;
+    const b = e.currentTarget, st = document.getElementById("sy-renum-statut");
+    b.disabled = true; st.textContent = "⏳ Renumérotation en cours…";
+    try {
+      const r = await renumeroterInterventions();
+      window.toast?.(`✓ ${r.astreinte} interventions d'astreinte et ${r.tournees} tournées renumérotées`);
+      renderAll();
+    } catch (err) { b.disabled = false; st.innerHTML = `<span style="color:var(--red)">❌ ${esc(err.message || String(err))}</span>`; }
+  });
   document.getElementById("sy-corriger")?.addEventListener("click", async (e) => {
     const b = e.currentTarget, st = document.getElementById("sy-corriger-statut");
     b.disabled = true; st.textContent = "⏳ Correction en cours…";
