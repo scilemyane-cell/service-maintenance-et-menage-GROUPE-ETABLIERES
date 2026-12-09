@@ -343,7 +343,8 @@ function afficher(html, fenetre, nomFichier) {
 }
 
 // ---- Rapport direction — Astreinte (depuis Astreinte › Synthèse) ----
-export function ouvrirRapportAstreinte(c) {
+export function ouvrirRapportAstreinte(c) { afficher(htmlRapportAstreinte(c), c.fenetre, `rapport-astreinte-${c.debut}-${c.fin}.html`); }
+export function htmlRapportAstreinte(c) {
   const hm = (h) => `${Math.floor(h)} h ${String(Math.round((h % 1) * 60)).padStart(2, "0")}`;
   const aujourdhui = new Date().toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" });
   const liste = (g) => g.slice(0, 10).map(([k, l]) => [k, l.length]);
@@ -409,5 +410,5 @@ ${c.journal?.length ? `<section class="journal">
 </section>` : ""}
 <footer><span>Groupe Établières — Service Maintenance · Rapport édité le ${aujourdhui}${c.auteur ? ` par ${esc(c.auteur)}` : ""}</span><span>Source : application Service Maintenance et Ménage</span></footer>
 </div></body></html>`;
-  afficher(html, c.fenetre, `rapport-astreinte-${c.debut}-${c.fin}.html`);
+  return html;
 }

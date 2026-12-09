@@ -4070,7 +4070,7 @@ function renderSynthese(container) {
         <h2>Synthèse de l'<span>astreinte</span></h2>
         <p>${esc(libellePeriode)}${ui.synthN1 !== "Tous" ? ` · N1 : ${esc(ui.synthN1)}` : ""}${ui.filterTech !== "Tous" ? ` · ${esc(ui.filterTech)}` : ""}${ui.filterSite !== "Tous" ? ` · ${esc(nomPropre(ui.filterSite))}` : ""}</p>
       </div>
-      <button class="add-btn sy-rapport" id="sy-rapport">📑 Rapport direction (PDF)</button>
+      <span class="sy-rapport-boutons" style="display:flex;gap:8px;flex-wrap:wrap"><button class="add-btn sy-rapport" id="sy-rapport-pdf">📄 Rapport direction (PDF)</button><button class="nav-btn" id="sy-rapport" title="Ouvrir le rapport pour l'imprimer">🖨</button></span>
       <div class="sdw-kpis">
         <div><b>${appels.length}</b><small>📞 appels reçus</small></div>
         <div><b>${pct(parTel.length, appels.length)} %</b><small>☎️ réglés par téléphone</small></div>
@@ -4164,9 +4164,8 @@ function renderSynthese(container) {
   document.getElementById("sy-jtout")?.addEventListener("click", () => { ui.synthJournalTout = true; renderAll(); });
   document.getElementById("sy-jq")?.addEventListener("input", (e) => { ui.synthJournalQ = e.target.value; clearTimeout(ui._syjq); ui._syjq = setTimeout(() => { renderAll(); const i = document.getElementById("sy-jq"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 350); });
   container.querySelectorAll("[data-recap-prime]").forEach(b => b.addEventListener("click", () => ouvrirRecapPrime()));
-  document.getElementById("sy-rapport")?.addEventListener("click", async () => {
-    const fenetre = window.open("", "_blank");
-    if (fenetre) fenetre.document.write("<p style='font:16px system-ui;padding:20px'>Préparation du rapport…</p>");
+  // Données du rapport direction : communes au PDF direct et à l'ouverture pour impression.
+  const contexteRapport = async (fenetre) => {
     let logo = new URL("img/logo-etablieres.png", location.href).href;
     try { const b = await (await fetch(logo)).blob(); logo = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ok(logo); r.readAsDataURL(b); }); } catch { /* logo par URL */ }
     const debut = debutPeriode, fin = finPeriode;
@@ -4174,11 +4173,21 @@ function renderSynthese(container) {
     const repartition = personnes.map(nom => { const r = calculerRecapAstreinte(nom, debut, fin).tot; return { nom, n1: r.n1, n2: r.n2, jours: r.n1 + r.n2, we: r.we, ferie: r.ferie, appels: r.appels, depl: r.depl, heures: r.heures }; })
       .sort((x, y) => y.jours - x.jours || y.appels - x.appels);
     const filtresTxt = [ui.synthN1 !== "Tous" ? `N1 : ${ui.synthN1}` : "", ui.filterTech !== "Tous" ? `Technicien : ${ui.filterTech}` : "", ui.filterSite !== "Tous" ? `Site : ${nomPropre(ui.filterSite)}` : ""].filter(Boolean).join(" · ");
-    const { ouvrirRapportAstreinte } = await import("./rapport-direction.js");
-    ouvrirRapportAstreinte({ fenetre, logo, debut, fin, filtres: filtresTxt,
+    return { fenetre, logo, debut, fin, filtres: filtresTxt,
       periodeLibelle: libellePeriode,
       auteur: mountedUser?.nom || "", appels: appels.length, parTel: parTel.length, deplacements: deplacements.length, hSite, hNuit, primes, minTel, delaiMoy, nbDelais: delais.length,
-      insights, evo, parHeure, parJour, parN1, parSite, parType, parTech, nuitCount, weCount, avecHeure, aCompleter, repartition, journal: [...journal].reverse() });
+      insights, evo, parHeure, parJour, parN1, parSite, parType, parTech, nuitCount, weCount, avecHeure, aCompleter, repartition, journal: [...journal].reverse() };
+  };
+  document.getElementById("sy-rapport")?.addEventListener("click", async () => {
+    const fenetre = window.open("", "_blank");
+    if (fenetre) fenetre.document.write("<p style='font:16px system-ui;padding:20px'>Préparation du rapport…</p>");
+    const { ouvrirRapportAstreinte } = await import("./rapport-direction.js");
+    ouvrirRapportAstreinte(await contexteRapport(fenetre));
+  });
+  document.getElementById("sy-rapport-pdf")?.addEventListener("click", async (e) => {
+    const bouton = e.currentTarget;
+    const [{ htmlRapportAstreinte }, { telechargerPdfHtml }] = await Promise.all([import("./rapport-direction.js"), import("./rapport-pdf.js")]);
+    await telechargerPdfHtml(htmlRapportAstreinte(await contexteRapport(null)), bouton, libellePeriode, { titre: "Rapport d'astreinte", fichier: "Rapport astreinte" });
   });
   container.querySelectorAll("[data-sy-mode]").forEach(b => b.addEventListener("click", () => { ui.synthMode = b.dataset.syMode; renderAll(); }));
   container.querySelectorAll("[data-sy-pas]").forEach(b => b.addEventListener("click", () => {
