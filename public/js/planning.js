@@ -531,6 +531,21 @@ const SITES_CG01 = [
   ["Le Relais", "Le Bois blanc", "Les 3 Portes", "Chal/ Noirmoutier", "St Jean de Monts", "St Christophe"],
   ["Etablières", "DR", "SVDP", "Chal /St Gilles", "SG MAINTENANCE"],
 ];
+// Sites proposés selon l'association, comme sur le papier : chaque association a sa colonne
+// et sa propre case « SG MAINTENANCE » (ECOLE : 1re colonne, ARMONIA : 2e, AGROPOLIS : dernière).
+const SITES_PAR_ASSO = {
+  ECOLE: ["SG MAINTENANCE"],
+  ARMONIA: SITES_CG01[0],
+  AGROPOLIS: [...SITES_CG01[1], ...SITES_CG01[2], ...SITES_CG01[3]].filter((x, i, a) => a.indexOf(x) === i),
+};
+const selectSitePrincipal = (attr, nom, c) => {
+  const asso = String(c.association || "ECOLE").toUpperCase();
+  const liste = SITES_PAR_ASSO[asso] || [];
+  const actuel = liste.find(x => normSiteCg(x) === normSiteCg(c.sitePrincipal)) || "";
+  return `<select ${attr}="${esc(nom)}"><option value="">— Aucun —</option>${liste.map(x => `<option ${x === actuel ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>`;
+};
+// « NOM Prénom » de la note de frais : nom de famille (fiche Coordonnées) + prénom du planning.
+const nomPrenomNoteFrais = (nom, c) => c.nomFamille ? `${c.nomFamille.toUpperCase()} ${nom}` : (c.nomComplet || nom);
 const normSiteCg = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/^(residence|res\.?)\s+/, "").replace(/[^a-z0-9]/g, "");
 const TARIF_KM = 0.447; // taux officiel CG01 (0,447 €/km)
 // Le technicien est remboursé pour le trajet domicile ↔ service
@@ -650,6 +665,7 @@ function renderFicheTechnicien(nom, roles, c) {
       <div class="fiche-tech-section">
         <p class="fiche-tech-eyebrow">Coordonnées</p>
         <div class="form-grid">
+          <label>Nom de famille (pour la note de frais)<input data-fiche-nomfamille="${esc(nom)}" value="${esc(c.nomFamille || '')}" placeholder="ex. CHEVALIER"></label>
           <div class="tel-liste" data-tels="${esc(nom)}"><span class="tel-titre">Téléphones</span>
             ${(telsDe(c).length ? telsDe(c) : [{ type: "pro", numero: "" }]).map((t, i) => `<div class="tel-ligne" data-tel-i="${i}">
               <select data-tel-type>${Object.entries(TYPES_TEL).map(([k, v]) => `<option value="${k}" ${t.type === k ? "selected" : ""}>${v}</option>`).join("")}</select>
@@ -685,7 +701,7 @@ function renderFicheTechnicien(nom, roles, c) {
               ${Object.entries(STATUTS_NOTE_FRAIS).map(([k, v]) => `<option value="${k}" ${(c.statut || "salarie_prive") === k ? "selected" : ""}>${v}</option>`).join("")}
             </select>
           </label>
-          <label>Site principal (coché sur la note de frais)<input data-fiche-siteprincipal="${esc(nom)}" value="${esc(c.sitePrincipal || '')}" list="cg01-sites" placeholder="ex. SG MAINTENANCE"><datalist id="cg01-sites">${[...new Set(SITES_CG01.flat())].map(x => `<option value="${esc(x)}">`).join("")}</datalist></label>
+          <label>Site principal (coché sur la note de frais, dans la colonne de l'association)${selectSitePrincipal("data-fiche-siteprincipal", nom, c)}</label>
         </div>
         <label class="fiche-opt"><input type="checkbox" data-fiche-forfait="${esc(nom)}" ${c.forfaitJours ? "checked" : ""}> <span><b>Forfait jours</b> — interventions d'astreinte payées une fois par an, en août (pas de relevé à valider chaque mois)</span></label>
         <label class="fiche-opt"><input type="checkbox" data-fiche-vehicule="${esc(nom)}" ${c.vehiculeService ? "checked" : ""}> <span><b>Véhicule de l'entreprise</b> — se déplace avec un véhicule de service : pas de remboursement km</span></label>
@@ -733,7 +749,14 @@ function attacherFicheTechnicienListeners() {
   }));
   mountedContainer.querySelectorAll("[data-fiche-association]").forEach(sel => sel.addEventListener("change", async () => {
     const nom = sel.dataset.ficheAssociation;
-    await saveCoordonnee(nom, { ...(state.coordonnees[nom] || {}), association: sel.value });
+    const co = state.coordonnees[nom] || {};
+    const garde = (SITES_PAR_ASSO[sel.value] || []).some(x => normSiteCg(x) === normSiteCg(co.sitePrincipal));
+    const n = { ...co, association: sel.value, sitePrincipal: garde ? co.sitePrincipal : "" };
+    await saveCoordonnee(nom, n); state.coordonnees[nom] = n; renderAll();
+  }));
+  mountedContainer.querySelectorAll("[data-fiche-nomfamille]").forEach(inp => inp.addEventListener("change", async () => {
+    const nom = inp.dataset.ficheNomfamille;
+    await saveCoordonnee(nom, { ...(state.coordonnees[nom] || {}), nomFamille: inp.value.trim() });
   }));
   mountedContainer.querySelectorAll("[data-fiche-uid]").forEach(sel => sel.addEventListener("change", async () => {
     const nom = sel.dataset.ficheUid;
@@ -933,10 +956,12 @@ function imprimerNoteDeFrais(nom, mois, lignes) {
   const txt = (x, y, t, w, extra = "") => `<span class="cg-t" style="${pos(x, y)};width:${(w / W * 100).toFixed(3)}%;${extra}">${t}</span>`;
   const asso = String(c.association || "ECOLE").toUpperCase();
   const statut = c.statut || "salarie_prive";
-  const nomComplet = c.nomComplet || (() => { const u = (state.utilisateurs || []).find(x => x.uid && x.uid === c.uid); return u?.nom ? u.nom.replace(/\b\p{L}/gu, m => m.toUpperCase()) : nom; })();
+  const nomComplet = c.nomFamille ? nomPrenomNoteFrais(nom, c) : c.nomComplet || (() => { const u = (state.utilisateurs || []).find(x => x.uid && x.uid === c.uid); return u?.nom ? u.nom.replace(/\b\p{L}/gu, m => m.toUpperCase()) : nom; })();
   // Cases à cocher : position (x, y) de chaque case sur le formulaire.
   const CASES_ASSO = { ECOLE: [93, 139], ARMONIA: [172, 139], AGROPOLIS: [379, 139] };
-  const CASES_STATUT = { salarie_prive: 174, salarie_public: 190, etudiant: 206, intervenant: 222, intervenant_benevole: 238, sg_maintenance: 254 };
+  const CASES_STATUT = { salarie_prive: 174, salarie_public: 190, etudiant: 206, intervenant: 222, intervenant_benevole: 238 };
+  // Une case « SG MAINTENANCE » par association : celle de l'association du technicien.
+  const CASE_SG = { ECOLE: [23, 254], ARMONIA: [164, 254], AGROPOLIS: [483, 254] }[asso] || [23, 254];
   const CASES_SITES = [
     [164, [["Centre équestre", 174], ["Rés. Valoria", 190], ["Accueil groupes", 206], ["EDP LRSY", 222], ["EDP FLC", 238], ["SG MAINTENANCE", 254]]],
     [306, [["Agro RS", 174], ["CS", 190], ["La Yole", 206], ["Les Prêles", 222], ["Le Cap", 238], ["Le Mail", 254]]],
@@ -945,6 +970,7 @@ function imprimerNoteDeFrais(nom, mois, lignes) {
   ];
   const siteCoche = normSiteCg(c.sitePrincipal);
   let caseSite = null;
+  if (siteCoche === normSiteCg("SG MAINTENANCE") || statut === "sg_maintenance") caseSite = CASE_SG;
   for (const [x, l] of CASES_SITES) for (const [n, y] of l) if (!caseSite && siteCoche && normSiteCg(n) === siteCoche) caseSite = [x, y];
   // Tableau : colonnes du formulaire, zone des lignes de 327 à 528 pt.
   const COLS = [21.6, 106.9, 218.2, 304.9, 414.7, 474.8, 567.7];
@@ -4428,10 +4454,10 @@ function rafraichirParamAstreinte(force = false) {
         <div style="border-top:1px solid var(--border);padding:10px 0;display:grid;gap:6px">
           <b>${esc(nom)}</b>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;font-size:12px">
-            <label>NOM Prénom (note de frais)<input data-pf-nomcomplet="${esc(nom)}" value="${esc(c.nomComplet || "")}" placeholder="ex. CHEVALIER Ronald"></label>
+            <label>Nom de famille<input data-pf-nomfamille="${esc(nom)}" value="${esc(c.nomFamille || "")}" placeholder="ex. CHEVALIER"></label>
             <label>Association<select data-pf-asso="${esc(nom)}">${["ECOLE", "AGROPOLIS", "ARMONIA"].map(a => `<option ${(c.association || "ECOLE") === a ? "selected" : ""}>${a}</option>`).join("")}</select></label>
             <label>Statut<select data-pf-statut="${esc(nom)}">${Object.entries(STATUTS_NOTE_FRAIS).map(([k, v]) => `<option value="${k}" ${(c.statut || "salarie_prive") === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
-            <label>Site principal<input data-pf-site="${esc(nom)}" list="cg01-sites-p" value="${esc(c.sitePrincipal || "")}"></label>
+            <label>Site principal${selectSitePrincipal("data-pf-site", nom, c)}</label>
           </div>
           <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px">
             <label><input type="checkbox" data-pf-forfait="${esc(nom)}" ${c.forfaitJours ? "checked" : ""}> Forfait jours</label>
@@ -4443,8 +4469,13 @@ function rafraichirParamAstreinte(force = false) {
       try { const n = { ...(state.coordonnees[nom] || {}), ...champs }; await saveCoordonnee(nom, n); state.coordonnees[nom] = n; window.toast?.(`✓ ${nom} enregistré`); }
       catch (e) { window.toast?.("❌ Non enregistré : " + (e?.message || e)); }
     };
-    paramFrais.querySelectorAll("[data-pf-nomcomplet]").forEach(x => x.onchange = () => sauver(x.dataset.pfNomcomplet, { nomComplet: x.value.trim() }));
-    paramFrais.querySelectorAll("[data-pf-asso]").forEach(x => x.onchange = () => sauver(x.dataset.pfAsso, { association: x.value }));
+    paramFrais.querySelectorAll("[data-pf-nomfamille]").forEach(x => x.onchange = () => sauver(x.dataset.pfNomfamille, { nomFamille: x.value.trim() }));
+    paramFrais.querySelectorAll("[data-pf-asso]").forEach(x => x.onchange = async () => {
+      const co = state.coordonnees[x.dataset.pfAsso] || {};
+      const garde = (SITES_PAR_ASSO[x.value] || []).some(y => normSiteCg(y) === normSiteCg(co.sitePrincipal));
+      await sauver(x.dataset.pfAsso, { association: x.value, sitePrincipal: garde ? co.sitePrincipal : "" });
+      rafraichirParamAstreinte(true);
+    });
     paramFrais.querySelectorAll("[data-pf-statut]").forEach(x => x.onchange = () => sauver(x.dataset.pfStatut, { statut: x.value }));
     paramFrais.querySelectorAll("[data-pf-site]").forEach(x => x.onchange = () => sauver(x.dataset.pfSite, { sitePrincipal: x.value.trim() }));
     paramFrais.querySelectorAll("[data-pf-forfait]").forEach(x => x.onchange = () => sauver(x.dataset.pfForfait, { forfaitJours: x.checked }));
