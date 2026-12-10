@@ -2105,7 +2105,9 @@ function renderPlanningAbsences(allPeople, perms) {
     const k = dateKey(d), we = d.getDay() === 0 || d.getDay() === 6, ferie = HOLIDAYS.get?.(k);
     const a = state.absences.find(x => x.person === p && x.start <= k && x.end >= k && compteCeJour(x, d));
     const cls = ["pa-j", we ? "we" : "", ferie ? "ferie" : "", k === kAuj ? "auj" : ""].filter(Boolean).join(" ");
-    if (!a || we || ferie) return `<td class="${cls}" ${ferie ? `title="${esc(ferie)}"` : ""}></td>`;
+    // Case libre : cliquer (ou glisser sur plusieurs jours) pour créer une absence.
+    const libre = perms.canManageAbsences ? ` data-pa-p="${esc(p)}" data-pa-k="${k}"` : "";
+    if (!a || we || ferie) return `<td class="${cls}${perms.canManageAbsences && !a ? " pa-libre" : ""}" ${ferie ? `title="${esc(ferie)}"` : ""}${!a ? libre : ""}></td>`;
     const t = TYPES_ABS_PLAN[a.type] || TYPES_ABS_PLAN.arret;
     const titre = `${p} — ${a.type === "rtt" ? libelleRtt(p) : t.l} du ${fmtShort(new Date(a.start))} au ${fmtShort(new Date(a.end))}${a.note ? " · " + a.note : ""}`;
     return `<td class="${cls} abs" style="background:${t.c};color:${t.t}" title="${esc(titre)}" ${perms.canManageAbsences ? `data-edit-abs="${a.id}"` : ""}>${t.i}</td>`;
@@ -2129,6 +2131,9 @@ function renderPlanningAbsences(allPeople, perms) {
       .pa-t .ferie{background:repeating-linear-gradient(45deg,var(--panel-alt) 0 4px,transparent 4px 8px)!important}
       .pa-t .auj{box-shadow:inset 2px 0 0 var(--gold),inset -2px 0 0 var(--gold)}
       .pa-t .abs{font-weight:800;font-size:12px;${perms.canManageAbsences ? "cursor:pointer;" : ""}}
+      .pa-t .pa-libre{cursor:cell;user-select:none}
+      .pa-t .pa-libre:hover{background:rgba(217,178,76,.18)!important}
+      .pa-t .pa-libre.pa-sel{background:rgba(217,178,76,.55)!important;box-shadow:inset 0 0 0 2px var(--gold)}
       .pa-leg{display:flex;flex-wrap:wrap;gap:8px 18px;padding:10px 16px;font-size:12px;color:var(--text-dim)}
       .pa-leg i{display:inline-block;width:16px;height:16px;border-radius:4px;vertical-align:-3px;margin-right:6px;font-style:normal;text-align:center;font-size:10px;line-height:16px;font-weight:800}
     </style>
@@ -2138,7 +2143,7 @@ function renderPlanningAbsences(allPeople, perms) {
         <button class="nav-btn" data-pa-mois="-1">◀</button>
         <b>📅 ${esc(nomMois)}</b>
         <button class="nav-btn" data-pa-mois="1">▶</button>
-        <span class="hint" style="margin-left:auto">Planning des absences (6 semaines) — à comparer avec Eurécia${perms.canManageAbsences ? " · clic sur une absence pour la corriger" : ""}</span>
+        <span class="hint" style="margin-left:auto">Planning des absences (6 semaines) — à comparer avec Eurécia${perms.canManageAbsences ? " · clic sur une case vide (ou glisser sur plusieurs jours) pour ajouter une absence · clic sur une absence pour la corriger" : ""}</span>
       </div>
       <div class="pa-wrap"><table class="pa-t">
         <thead>
@@ -2338,6 +2343,68 @@ function renderAbsences(container, perms) {
       ui.absForm = { person: ui.absForm.person, start: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10), end: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10), type: "conge", note: "" };
       renderAll();
     });
+    // Création directe depuis le planning : clic sur une case vide, ou glisser sur plusieurs jours de la même ligne.
+    let selPa = null; // { p, k0, k1 }
+    const peindre = () => container.querySelectorAll(".pa-libre").forEach(td => {
+      const k = td.dataset.paK;
+      td.classList.toggle("pa-sel", !!selPa && td.dataset.paP === selPa.p && k >= (selPa.k0 < selPa.k1 ? selPa.k0 : selPa.k1) && k <= (selPa.k0 < selPa.k1 ? selPa.k1 : selPa.k0));
+    });
+    container.querySelector(".pa-t")?.addEventListener("pointerdown", (e) => {
+      const td = e.target.closest(".pa-libre"); if (!td || e.button > 0) return;
+      // Écran tactile : un simple appui ouvre la création sur ce jour (le glisser sert à faire défiler le planning).
+      if (e.pointerType === "touch") {
+        const x0 = e.clientX, y0 = e.clientY;
+        const fin = (ev) => { td.removeEventListener("pointerup", fin); if (ev.type === "pointerup" && Math.abs(ev.clientX - x0) < 10 && Math.abs(ev.clientY - y0) < 10) ouvrirNouvelleAbsence(td.dataset.paP, td.dataset.paK, td.dataset.paK); };
+        td.addEventListener("pointerup", fin); td.addEventListener("pointercancel", fin, { once: true });
+        return;
+      }
+      e.preventDefault();
+      selPa = { p: td.dataset.paP, k0: td.dataset.paK, k1: td.dataset.paK }; peindre();
+      const bouger = (ev) => {
+        const sous = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.("[data-pa-k]");
+        if (sous && sous.dataset.paP === selPa.p && sous.dataset.paK !== selPa.k1) { selPa.k1 = sous.dataset.paK; peindre(); }
+      };
+      const lacher = () => {
+        document.removeEventListener("pointermove", bouger); document.removeEventListener("pointerup", lacher); document.removeEventListener("pointercancel", lacher);
+        const { p, k0, k1 } = selPa; selPa = null;
+        ouvrirNouvelleAbsence(p, k0 < k1 ? k0 : k1, k0 < k1 ? k1 : k0, () => peindre());
+      };
+      document.addEventListener("pointermove", bouger); document.addEventListener("pointerup", lacher); document.addEventListener("pointercancel", lacher);
+    });
+    const ouvrirNouvelleAbsence = (personne, du, au, surFin) => {
+      const fond = document.createElement("div"); fond.className = "cd-fond"; fond.style.zIndex = "1400";
+      const lab = "display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:13px";
+      let type = "conge";
+      fond.innerHTML = `<div class="cd-fenetre" style="max-width:460px"><div class="cd-fenetre-tete"><div><b>➕ Nouvelle absence</b><small>${esc(personne)}</small></div><button class="cd-x" data-x>✕</button></div>
+        <div class="stack" style="gap:10px">
+          <div style="display:flex;flex-wrap:wrap;gap:6px">${Object.entries(TYPES_ABS_PLAN).map(([k, t]) => `<button type="button" class="nav-btn" data-na-type="${k}" style="border-width:2px;${k === type ? `border-color:${t.t};background:${t.c};color:${t.t}` : ""}">${t.i} ${k === "rtt" ? esc(libelleRtt(personne)) : t.l}</button>`).join("")}</div>
+          <div style="display:flex;gap:10px"><label style="flex:1;${lab}">Du<input type="date" data-f="start" value="${du}"></label><label style="flex:1;${lab}">Au<input type="date" data-f="end" value="${au}"></label></div>
+          <label style="${lab}">Note<input data-f="note" placeholder="optionnel"></label>
+          <p class="hint" data-na-mtt hidden style="margin:0">Mi-temps thérapeutique : précise les jours non travaillés dans le formulaire en bas de page, ou modifie l'absence après l'avoir créée.</p>
+          <div style="display:flex;gap:8px;justify-content:flex-end"><button class="nav-btn" data-x>Annuler</button><button class="add-btn" data-ok>💾 Enregistrer</button></div>
+        </div></div>`;
+      document.body.append(fond);
+      const fermer = () => { fond.remove(); surFin?.(); };
+      fond.querySelectorAll("[data-x]").forEach(b => b.onclick = fermer);
+      fond.addEventListener("click", e => { if (e.target === fond) fermer(); });
+      fond.querySelectorAll("[data-na-type]").forEach(b => b.onclick = () => {
+        type = b.dataset.naType;
+        fond.querySelectorAll("[data-na-type]").forEach(x => { const t = TYPES_ABS_PLAN[x.dataset.naType]; const on = x === b; x.style.borderColor = on ? t.t : ""; x.style.background = on ? t.c : ""; x.style.color = on ? t.t : ""; });
+        fond.querySelector("[data-na-mtt]").hidden = type !== "mtt";
+      });
+      fond.querySelector("[data-ok]").onclick = async (e) => {
+        const v = (f) => fond.querySelector(`[data-f="${f}"]`).value;
+        const start = v("start"), end = v("end");
+        if (!isPlausibleDate(start) || !isPlausibleDate(end)) { window.toast("Une des dates semble incorrecte — vérifie-la."); return; }
+        if (end < start) { window.toast("La date de fin doit être après la date de début."); return; }
+        e.currentTarget.disabled = true;
+        try {
+          await addAbsence({ person: personne, type, start, end, note: v("note"), ...(type === "mtt" ? { joursOff: [] } : {}) });
+          window.toast?.(`✓ Absence ajoutée pour ${personne}`, "success");
+          fond.remove(); renderAll();
+        } catch (err) { e.currentTarget.disabled = false; window.toast("❌ Absence non enregistrée : " + (err?.message || err)); }
+      };
+    };
     container.querySelectorAll("[data-edit-abs]").forEach(btn => {
       btn.addEventListener("click", () => {
         const a = state.absences.find(x => x.id === btn.dataset.editAbs);
