@@ -2,6 +2,7 @@
 // pour les techniciens sur le terrain (téléphone) : on choisit un site, on
 // voit ses demandes en cartes, et on les traite en un geste (statut, date
 // d'intervention, intervenant, commentaire, « ✓ Réalisé aujourd'hui »).
+import { redessinDonnees, memeDonnees } from "./rendu-differe.js";
 import { compteCeJour, joursAbsence } from "./absences-util.js";
 import { esc } from "./astreinte-logic.js";
 import { ouvrirImpressionSite } from "./demandes-impression.js";
@@ -21,7 +22,7 @@ import { srcSur } from "./src-securise.js";
 const phr = { data: PHRASES_DEFAUT, abonne: false, rerender: null };
 function suivrePhrases() {
   if (phr.abonne) return; phr.abonne = true;
-  watchPhrasesDemandes((d) => { phr.data = d; phr.rerender?.(); });
+  watchPhrasesDemandes((d) => { if (memeDonnees("sds-phrases", d)) return; phr.data = d; phr.rerender?.(); });
 }
 // Puces cliquables ; l'éditeur peut enregistrer le texte courant (💾) ou retirer une phrase (✕).
 function phrasesHTML(type, editeur) {
@@ -60,7 +61,7 @@ function brancherPhrases(racine, cible, mode, apresSaisie) {
 const aff = { data: {}, abonne: false, rerender: null };
 function suivreAffectations() {
   if (aff.abonne) return; aff.abonne = true;
-  watchAffectationsSites((d) => { aff.data = d || {}; aff.rerender?.(); });
+  watchAffectationsSites((d) => { if (memeDonnees("sds-aff", d)) return; aff.data = d || {}; aff.rerender?.(); });
 }
 // ---------- Techniciens absents aujourd'hui ----------
 // Les demandes d'un technicien absent deviennent visibles par toute l'équipe (pour les traiter pendant son absence).
@@ -68,8 +69,8 @@ function suivreAffectations() {
 const abs = { liste: [], coord: {}, abonne: false };
 function suivreAbsences() {
   if (abs.abonne) return; abs.abonne = true;
-  watchAbsences((l) => { abs.liste = l || []; aff.rerender?.(); });
-  watchCoordonnees((c) => { abs.coord = c || {}; aff.rerender?.(); });
+  watchAbsences((l) => { if (memeDonnees("sds-abs", l)) return; abs.liste = l || []; aff.rerender?.(); });
+  watchCoordonnees((c) => { if (memeDonnees("sds-coord", c)) return; abs.coord = c || {}; aff.rerender?.(); });
 }
 const normNom = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 function personnesDuCompte(u) {
@@ -541,10 +542,12 @@ export function renderParSite(container, lignes, { toggleHTML, onToggle, perms, 
   if (!lignes) { container.innerHTML = `<div class="stack">${toggleHTML}<div class="hint">Chargement des demandes…</div></div>`; onToggle(); return; }
   const toutesLignes = lignes;
   const rerender = () => renderParSite(container, toutesLignes, { toggleHTML, onToggle, perms, maj, utilisateur, uid, utilisateurs, apres, favLectureSeule, rafraichir, quitterFocus, libelleRetour });
-  fav.rerender = () => { if (container.isConnected && !st.site) rerender(); };
-  aff.rerender = () => { if (container.isConnected) rerender(); };
-  ent.rerender = () => { if (container.isConnected && perms.isEditor) rerender(); };
-  phr.rerender = () => { if (container.isConnected && st.site) rerender(); };
+  // Redessins venus des données : différés tant qu'on fait défiler ou qu'on est descendu (rendu-differe.js).
+  const differe = () => redessinDonnees("suivi-sites", rerender, container);
+  fav.rerender = () => { if (container.isConnected && !st.site) differe(); };
+  aff.rerender = () => { if (container.isConnected) differe(); };
+  ent.rerender = () => { if (container.isConnected && perms.isEditor) differe(); };
+  phr.rerender = () => { if (container.isConnected && st.site) differe(); };
   // Personnes à qui l'on peut confier un site : techniciens d'abord, puis superviseurs / admins.
   const ORDRE_ROLE = { technicien: 0, n1: 1, admin: 2, super_admin: 3 };
   const accesTerrain = (u) => ["menage", "mi_temps"].includes(u.role) && (u.permissions || {})["suivi-demandes"] === "write";

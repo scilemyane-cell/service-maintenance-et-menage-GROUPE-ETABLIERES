@@ -1,5 +1,6 @@
 import { differerSiSaisieDate } from "./saisie-dates.js";
 import { capturerAncre, restaurerAncre } from "./ancre-scroll.js";
+import { redessinDonnees, redessinFait, memeDonnees } from "./rendu-differe.js";
 // Tableau de bord "Suivi des demandes d'intervention" — reprend le fichier
 // Excel externe (hors appli, "SG_Suivi_Demandes_GroupeEtablieres") que les
 // demandeurs continuent de remplir. Depuis cette version, la vue "Tableau"
@@ -195,8 +196,21 @@ export function mountSuiviDemandesTab(container, user) {
   // Quota : copie des demandes gardée sur l'appareil, seules les demandes
   // modifiées depuis la dernière visite sont relues (cache-delta.js).
   mountedContainer = container;
-  unsub = watchDemandes((liste) => { state.demandes = liste; renvoyerEnregistrementsRefuses(liste); render(container); });
-  if (!unsubUsers) unsubUsers = watchUsers((l) => { utilisateurs = l.filter(u => !u.supprimeLe && voitSuivi(u)); if (state.demandes) render(container); });
+  // Mises à jour venues des données (collègue, serveur) : redessin seulement si quelque chose a changé,
+  // et jamais sous les yeux de quelqu'un qui fait défiler ou lit plus bas (rendu-differe.js).
+  unsub = watchDemandes((liste) => {
+    renvoyerEnregistrementsRefuses(liste);
+    const premier = !state.demandes;
+    if (memeDonnees("suivi-demandes", liste) && !premier) return;
+    state.demandes = liste;
+    if (premier) render(container); else redessinDonnees("suivi", () => render(container), container);
+  });
+  if (!unsubUsers) unsubUsers = watchUsers((l) => {
+    const u = l.filter(x => !x.supprimeLe && voitSuivi(x));
+    if (memeDonnees("suivi-utilisateurs", u)) return;
+    utilisateurs = u;
+    if (state.demandes && mountedContainer) redessinDonnees("suivi", () => render(mountedContainer), mountedContainer);
+  });
 }
 
 // Bloc « 📌 Mes actions » en tête de l'onglet, quelle que soit la vue.
@@ -488,6 +502,7 @@ async function toutesLesDemandesPourOutil() {
   return await lireToutesDemandes(); // outils manuels : relecture complète volontaire
 }
 function render(container) {
+  redessinFait("suivi");
   if (differerSiSaisieDate(container, () => render(container))) return;
   const ancre = capturerAncre(container);
   const r = renderVue(container);
