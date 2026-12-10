@@ -171,6 +171,7 @@ let mountedUser = null;
 function cleanup() {
   unsubs.forEach(u => u());
   unsubs = [];
+  document.getElementById("ast-maj-pastille")?.remove();
   if (clearCountdown) { clearCountdown(); clearCountdown = null; }
   if (renderAllTimer) { clearTimeout(renderAllTimer); renderAllTimer = null; }
 }
@@ -218,15 +219,19 @@ function startListeners(container, user, tab) {
     if (!ui.absForm.person) ui.absForm.person = p.n1[0] || "";
     scheduleRenderAll();
   }));
-  unsubs.push(watchAbsences((a) => { state.absences = a; scheduleRenderAll(); }));
-  unsubs.push(watchInterventions((i) => { state.interventions = i; scheduleRenderAll(); }));
-  unsubs.push(watchTransferts((t) => { state.transferts = t; scheduleRenderAll(); }));
-  unsubs.push(watchCoordonnees((c) => { state.coordonnees = c; scheduleRenderAll(); }));
-  if (tab === "coordonnees" || tab === "interventions") unsubs.push(watchUsers((u) => { state.utilisateurs = u; scheduleRenderAll(); }));
-  unsubs.push(watchAssociations((a) => { state.associations = a; scheduleRenderAll(); }));
-  unsubs.push(watchSitesDossiers((d) => { state.dossiersSites = d; scheduleRenderAll(); }));
-  unsubs.push(watchReleves((r) => { state.releves = r; scheduleRenderAll(); }));
-  unsubs.push(watchRecurrences((r) => { state.recurrences = r; scheduleRenderAll(); }));
+  // Firestore renvoie souvent les mêmes données (cache puis serveur, écriture en attente puis confirmée) :
+  // on ne redessine que si le contenu a vraiment changé.
+  const sigs = {};
+  const maj = (cle) => (v) => { let sig; try { sig = JSON.stringify(v); } catch { sig = Math.random(); } if (sig === sigs[cle]) return; sigs[cle] = sig; state[cle] = v; scheduleRenderAll(); };
+  unsubs.push(watchAbsences(maj("absences")));
+  unsubs.push(watchInterventions(maj("interventions")));
+  unsubs.push(watchTransferts(maj("transferts")));
+  unsubs.push(watchCoordonnees(maj("coordonnees")));
+  if (tab === "coordonnees" || tab === "interventions") unsubs.push(watchUsers(maj("utilisateurs")));
+  unsubs.push(watchAssociations(maj("associations")));
+  unsubs.push(watchSitesDossiers(maj("dossiersSites")));
+  unsubs.push(watchReleves(maj("releves")));
+  unsubs.push(watchRecurrences(maj("recurrences")));
 }
 
 // Cet onglet écoute 8 flux Firestore indépendants (people, absences,
@@ -268,9 +273,24 @@ function renderSiLibre() {
     return;
   }
   if (saisieEnCoursPlanning()) { renderEnAttente = true; return; }
+  // Descendu dans la page : on ne redessine pas sous les yeux de la personne (l'écran sauterait).
+  // Une pastille propose d'actualiser ; elle se fait seule en remontant en haut, ou à la prochaine action.
+  if (window.scrollY > 250 && mountedContainer && document.contains(mountedContainer)) { renderEnAttente = true; afficherPastilleMaj(); return; }
   renderEnAttente = false;
+  retirerPastilleMaj();
   renderAll();
 }
+function afficherPastilleMaj() {
+  if (document.getElementById("ast-maj-pastille")) return;
+  const b = document.createElement("button");
+  b.id = "ast-maj-pastille"; b.type = "button";
+  b.textContent = "🔄 Nouvelles mises à jour — actualiser";
+  b.style.cssText = "position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:1200;border:0;border-radius:999px;padding:10px 18px;background:#1b2a41;color:#fff;font:700 13px system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.28);cursor:pointer";
+  b.onclick = () => { renderEnAttente = false; retirerPastilleMaj(); renderAll(); };
+  document.body.appendChild(b);
+}
+function retirerPastilleMaj() { document.getElementById("ast-maj-pastille")?.remove(); }
+window.addEventListener("scroll", () => { if (renderEnAttente && window.scrollY <= 250) { clearTimeout(attenteDefilement); attenteDefilement = setTimeout(renderSiLibre, 300); } }, { passive: true });
 document.addEventListener("focusout", () => {
   setTimeout(() => { if (renderEnAttente && !saisieEnCoursPlanning()) renderSiLibre(); }, 120);
 });
@@ -368,6 +388,7 @@ export function mountVueEquipeTab(container, user) { startListeners(container, u
 
 function renderAll() {
   if (!mountedContainer || !mountedUser) return;
+  if (!document.contains(mountedContainer)) retirerPastilleMaj(); else { renderEnAttente = false; retirerPastilleMaj(); }
   if (differerSiSaisieDate(mountedContainer, renderAll)) return;
   if (!document.contains(mountedContainer)) { cleanup(); return; } // l'utilisateur a changé d'écran, on arrête d'écouter
   const perms = permissions(mountedUser);
