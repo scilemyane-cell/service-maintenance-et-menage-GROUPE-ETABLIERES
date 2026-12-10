@@ -974,9 +974,19 @@ function imprimerNoteDeFrais(nom, mois, lignes) {
   for (const [x, l] of CASES_SITES) for (const [n, y] of l) if (!caseSite && siteCoche && normSiteCg(n) === siteCoche) caseSite = [x, y];
   // Tableau : colonnes du formulaire, zone des lignes de 327 à 528 pt.
   const COLS = [21.6, 106.9, 218.2, 304.9, 414.7, 474.8, 567.7];
-  const HAUT = 329, PAS = 12.4, PAR_PAGE = 16;
-  const pages = []; for (let k = 0; k < Math.max(1, lignes.length); k += PAR_PAGE) pages.push(lignes.slice(k, k + PAR_PAGE));
-  const cell = (ci, y, t, centre = false) => txt(COLS[ci] + 2.5, y, t, COLS[ci + 1] - COLS[ci] - 5, centre ? "text-align:center" : "");
+  // Texte complet (retour à la ligne dans la cellule, plus de « … ») : chaque ligne du tableau
+  // prend la hauteur de sa cellule la plus longue ; on passe à la page suivante quand la zone est pleine.
+  const HAUT = 329, BAS = 527, INTERL = 8.6, ECART = 3;
+  const largeur = (ci) => COLS[ci + 1] - COLS[ci] - 5;
+  const nbLignes = (t, ci) => Math.max(1, Math.ceil(String(t || "").length * 3.55 / largeur(ci)));
+  const contenu = (l) => [new Date(l.date).toLocaleDateString("fr-FR"), l.lieuDepart, l.villeDestination, `${l.numeros ? l.numeros + " " : ""}${l.nature || ""}`, String(l.km), l.fraisAnnexes];
+  const pages = [[]]; let yCour = HAUT;
+  for (const l of lignes) {
+    const h = Math.max(...contenu(l).map((t, ci) => nbLignes(t, ci))) * INTERL;
+    if (yCour + h > BAS && pages[pages.length - 1].length) { pages.push([]); yCour = HAUT; }
+    pages[pages.length - 1].push({ l, y: yCour }); yCour += h + ECART;
+  }
+  const cell = (ci, y, t, centre = false) => txt(COLS[ci] + 2.5, y, t, largeur(ci), (centre ? "text-align:center;" : "") + "white-space:normal;overflow-wrap:anywhere;text-overflow:clip;font-size:7.5pt;line-height:" + INTERL + "pt");
   const html = pages.map((pl, pi) => `
     <div class="print-fiche cg01-page">
       <img src="img/cg01-note-frais.jpg" alt="">
@@ -984,7 +994,7 @@ function imprimerNoteDeFrais(nom, mois, lignes) {
       ${CASES_ASSO[asso] ? croix(...CASES_ASSO[asso]) : ""}
       ${CASES_STATUT[statut] ? croix(23, CASES_STATUT[statut]) : ""}
       ${caseSite ? croix(...caseSite) : ""}
-      ${pl.map((l, i) => { const y = HAUT + i * PAS; return cell(0, y, new Date(l.date).toLocaleDateString("fr-FR"), true) + cell(1, y, esc(l.lieuDepart)) + cell(2, y, esc(l.villeDestination)) + cell(3, y, (l.numeros ? `<b>${esc(l.numeros)}</b> ` : "") + esc(l.nature)) + cell(4, y, esc(String(l.km)), true) + cell(5, y, esc(l.fraisAnnexes)); }).join("")}
+      ${pl.map(({ l, y }) => { return cell(0, y, new Date(l.date).toLocaleDateString("fr-FR"), true) + cell(1, y, esc(l.lieuDepart)) + cell(2, y, esc(l.villeDestination)) + cell(3, y, (l.numeros ? `<b>${esc(l.numeros)}</b> ` : "") + esc(l.nature)) + cell(4, y, esc(String(l.km)), true) + cell(5, y, esc(l.fraisAnnexes)); }).join("")}
       ${pi === pages.length - 1 ? cell(4, 533, `<b>${totalKm.toFixed(1).replace(".", ",")} km</b>`, true) : txt(305, 533, `<i>suite page ${pi + 2}</i>`, 108)}
     </div>`).join("");
 
