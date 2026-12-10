@@ -2129,7 +2129,7 @@ function renderPlanningAbsences(allPeople, perms) {
     if (!a || we || ferie) return `<td class="${cls}${perms.canManageAbsences && !a ? " pa-libre" : ""}" ${ferie ? `title="${esc(ferie)}"` : ""}${!a ? libre : ""}></td>`;
     const t = TYPES_ABS_PLAN[a.type] || TYPES_ABS_PLAN.arret;
     const titre = `${p} — ${a.type === "rtt" ? libelleRtt(p) : t.l} du ${fmtShort(new Date(a.start))} au ${fmtShort(new Date(a.end))}${a.note ? " · " + a.note : ""}`;
-    return `<td class="${cls.replace(" we", "")} abs${enConflit(p, k) ? " pa-conflit" : ""}" style="background:${t.c};color:${t.t}" title="${esc(titre)}" ${perms.canManageAbsences ? `data-edit-abs="${a.id}"` : ""}>${t.i}</td>`;
+    return `<td class="${cls.replace(" we", "")} abs${enConflit(p, k) ? " pa-conflit" : ""}" style="background:${t.c};color:${t.t}" title="${esc(titre)}" ${perms.canManageAbsences ? `data-edit-abs="${a.id}" data-abs-jour="${k}"` : ""}>${t.i}</td>`;
   };
   return `
     <style>
@@ -2437,6 +2437,7 @@ function renderAbsences(container, perms) {
       btn.addEventListener("click", () => {
         const a = state.absences.find(x => x.id === btn.dataset.editAbs);
         if (!a) return;
+        const jourClic = btn.dataset.absJour || ""; // jour cliqué dans le planning (pour « Retirer ce jour »)
         // Fenêtre de modification (le formulaire du haut était hors de vue
         // depuis le bas de la liste : on avait l'impression que rien ne se passait).
         const fond = document.createElement("div"); fond.className = "cd-fond"; fond.style.zIndex = "1400";
@@ -2447,13 +2448,35 @@ function renderAbsences(container, perms) {
             <div style="display:flex;gap:10px"><label style="flex:1;display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:13px">Du<input type="date" data-f="start" value="${esc(a.start)}"></label><label style="flex:1;display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:13px">Au<input type="date" data-f="end" value="${esc(a.end)}"></label></div>
             <label style="display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:13px">Note<input data-f="note" value="${esc(a.note || "")}" placeholder="optionnel"></label>
             <div class="mtt-jours" ${a.type === "mtt" ? "" : "hidden"} style="grid-column:1/-1;font-size:12.5px"><div><b style="display:block;margin-bottom:6px">🩺 Jours NON travaillés <small style="font-weight:400;color:var(--text-dim)">(compté absent ces jours-là ; les autres jours il est présent à mi-temps — pas d'astreinte sur toute la période)</small></b><div style="display:flex;flex-wrap:wrap;gap:6px 14px">${JOURS_MTT.map(([n, l]) => `<label style="display:inline-flex;flex-direction:row;align-items:center;gap:5px;font-weight:600;margin:0"><input type="checkbox" style="width:auto;margin:0" data-mj="${n}" ${(a.joursOff || []).map(Number).includes(n) ? "checked" : ""}> ${l}</label>`).join("")}</div></div><div><b style="display:block;margin-bottom:6px">🕒 Heures de présence les jours travaillés</b><div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">de <input type="time" style="width:auto" data-mh="hDebut" value="${esc(a.hDebut || "")}"> à <input type="time" style="width:auto" data-mh="hFin" value="${esc(a.hFin || "")}"> <span style="color:var(--text-dim)">+ (facultatif) de</span> <input type="time" style="width:auto" data-mh="hDebut2" value="${esc(a.hDebut2 || "")}"> à <input type="time" style="width:auto" data-mh="hFin2" value="${esc(a.hFin2 || "")}"></div></div></div>
-            <div style="display:flex;gap:8px;justify-content:flex-end"><button class="nav-btn" data-x>Annuler</button><button class="add-btn" data-ok>💾 Enregistrer</button></div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">${jourClic ? `<button class="nav-btn" data-retirer-jour style="border-color:#c8102e;color:#c8102e">✂️ Retirer le ${jourClic.slice(8, 10)}/${jourClic.slice(5, 7)} seulement</button>` : ""}<button class="nav-btn" data-suppr-abs style="color:#c8102e">🗑 Supprimer toute l'absence</button><span style="flex:1"></span><button class="nav-btn" data-x>Annuler</button><button class="add-btn" data-ok>💾 Enregistrer</button></div>
           </div></div>`;
         document.body.append(fond);
         const fermer = () => fond.remove();
         fond.querySelectorAll("[data-x]").forEach(b => b.onclick = fermer);
         fond.addEventListener("click", e => { if (e.target === fond) fermer(); });
         fond.querySelector('[data-f="type"]').onchange = (e) => { fond.querySelector(".mtt-jours").hidden = e.target.value !== "mtt"; };
+        // Retirer un seul jour : raccourcit l'absence, ou la coupe en deux si le jour est au milieu.
+        fond.querySelector("[data-retirer-jour]")?.addEventListener("click", async (ev) => {
+          const b = ev.currentTarget; b.disabled = true;
+          const jour = (k, n) => { const d = new Date(k + "T12:00"); d.setDate(d.getDate() + n); return dateKey(d); };
+          try {
+            if (a.start === jourClic && a.end === jourClic) await deleteAbsence(a.id);
+            else if (a.start === jourClic) await updateAbsence(a.id, { start: jour(jourClic, 1) });
+            else if (a.end === jourClic) await updateAbsence(a.id, { end: jour(jourClic, -1) });
+            else {
+              const { id, ...reste } = a;
+              await updateAbsence(a.id, { end: jour(jourClic, -1) });
+              await addAbsence({ ...reste, start: jour(jourClic, 1), end: a.end });
+            }
+            fermer(); window.toast?.(`✓ ${a.person} : ${jourClic.slice(8, 10)}/${jourClic.slice(5, 7)} retiré de l'absence`);
+          } catch (err) { b.disabled = false; alert("Modification impossible : " + (err?.message || err)); }
+        });
+        fond.querySelector("[data-suppr-abs]")?.addEventListener("click", async (ev) => {
+          if (!(await window.confirmDialog?.(`Supprimer toute l'absence de ${a.person} du ${fmtShort(new Date(a.start))} au ${fmtShort(new Date(a.end))} ?`) ?? confirm("Supprimer toute l'absence ?"))) return;
+          ev.currentTarget.disabled = true;
+          try { await deleteAbsence(a.id); fermer(); window.toast?.("✓ Absence supprimée"); }
+          catch (err) { ev.currentTarget.disabled = false; alert("Suppression impossible : " + (err?.message || err)); }
+        });
         fond.querySelector("[data-ok]").onclick = async (ev) => {
           const v = (k) => fond.querySelector(`[data-f="${k}"]`).value.trim();
           const maj = { person: v("person"), type: v("type"), start: v("start"), end: v("end"), note: v("note"), joursOff: v("type") === "mtt" ? [...fond.querySelectorAll("[data-mj]:checked")].map(x => +x.dataset.mj) : [], ...Object.fromEntries([...fond.querySelectorAll("[data-mh]")].map(i => [i.dataset.mh, v("type") === "mtt" ? i.value : ""])) };
