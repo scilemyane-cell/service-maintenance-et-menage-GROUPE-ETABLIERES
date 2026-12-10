@@ -924,82 +924,43 @@ function imprimerNoteDeFrais(nom, mois, lignes) {
   const nomMois = new Date(annee, moisNum - 1, 1).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
   const coche = (condition) => condition ? "☒" : "☐";
 
-  // Formulaire CG01 mis à jour le 15/10/2026 : identique pour tout le monde (Ecole, Agropolis, Armonia).
-  const cel = "border:1px solid #444;padding:5px";
+  // Formulaire officiel CG01 (MAJ 15/10/2026) : la page imprimée est le document lui-même
+  // (image du formulaire Word, mise en page inchangée) ; l'appli ne fait qu'écrire dessus,
+  // aux emplacements prévus. Coordonnées en points (page A4 = 595,3 × 841,9 pt).
+  const W = 595.3, H = 841.9;
+  const pos = (x, y) => `left:${(x / W * 100).toFixed(3)}%;top:${(y / H * 100).toFixed(3)}%`;
+  const croix = (x, y) => `<span class="cg-x" style="${pos(x + 1.3, y + 1.4)}">✕</span>`;
+  const txt = (x, y, t, w, extra = "") => `<span class="cg-t" style="${pos(x, y)};width:${(w / W * 100).toFixed(3)}%;${extra}">${t}</span>`;
   const asso = String(c.association || "ECOLE").toUpperCase();
   const statut = c.statut || "salarie_prive";
+  const nomComplet = c.nomComplet || (() => { const u = (state.utilisateurs || []).find(x => x.uid && x.uid === c.uid); return u?.nom ? u.nom.replace(/\b\p{L}/gu, m => m.toUpperCase()) : nom; })();
+  // Cases à cocher : position (x, y) de chaque case sur le formulaire.
+  const CASES_ASSO = { ECOLE: [93, 139], ARMONIA: [172, 139], AGROPOLIS: [379, 139] };
+  const CASES_STATUT = { salarie_prive: 174, salarie_public: 190, etudiant: 206, intervenant: 222, intervenant_benevole: 238, sg_maintenance: 254 };
+  const CASES_SITES = [
+    [164, [["Centre équestre", 174], ["Rés. Valoria", 190], ["Accueil groupes", 206], ["EDP LRSY", 222], ["EDP FLC", 238], ["SG MAINTENANCE", 254]]],
+    [306, [["Agro RS", 174], ["CS", 190], ["La Yole", 206], ["Les Prêles", 222], ["Le Cap", 238], ["Le Mail", 254]]],
+    [377, [["Le Relais", 174], ["Le Bois blanc", 190], ["Les 3 Portes", 206], ["Chal/ Noirmoutier", 222], ["St Jean de Monts", 238], ["St Christophe", 254]]],
+    [483, [["Etablières", 174], ["DR", 190], ["SVDP", 206], ["Chal /St Gilles", 222], ["SG MAINTENANCE", 254]]],
+  ];
   const siteCoche = normSiteCg(c.sitePrincipal);
-  let dejaCoche = false; // « SG MAINTENANCE » figure plusieurs fois : une seule case cochée
-  const caseSite = (x) => { const on = !!siteCoche && !dejaCoche && normSiteCg(x) === siteCoche; if (on) dejaCoche = true; return `<div>${coche(on)} ${esc(x)}</div>`; };
-  const colStatut = [["salarie_prive", "Salarié droit privé"], ["salarie_public", "Salarié droit public"], ["etudiant", "Etudiant"], ["intervenant", "Intervenant facturation"], ["intervenant_benevole", "Intervenant bénévole"], ["sg_maintenance", "SG MAINTENANCE"]];
-  const html = `
-    <div class="print-fiche" style="background:#fff;color:#111;padding:18px 22px;font-family:Calibri,Arial,sans-serif;font-size:11.5px">
-      <div style="display:grid;grid-template-columns:90px 1fr;gap:12px;align-items:start;border:1px solid #444;padding:6px 10px">
-        <img src="img/logo-etablieres.png" alt="Groupe Établières" style="width:80px">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 12px;font-size:9.5px;line-height:1.35">
-          <div><b>Date création :</b> Novembre 2013<br><b>Date MAJ :</b> 15/10/2026<br><b>Type :</b> Formulaire</div>
-          <div><b>Codification : CG 01</b><br>Rattachement : CG - Compta/Gestion</div>
-          <div style="grid-column:1/-1"><b>Destinataires :</b> Collaborateurs association ECOLE, AGROPOLIS, ARMONIA et étudiants.<br><b>Annexe rattachée :</b> ☒ Oui &nbsp;CG01 Note remboursement frais · CG01 Distances kilométriques inter-sites</div>
-        </div>
-      </div>
-      <h2 style="text-align:center;margin:10px 0;font-size:15px;background:#e6e6e6;padding:6px">NOTE DE FRAIS DE DEPLACEMENTS – ECOLE AGROPOLIS ARMONIA</h2>
-      <p style="margin:0 0 6px"><b>NOM Prénom :</b> ${esc(nom)} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <b>Mois :</b> ${esc(nomMois)}</p>
-      <p style="margin:0 0 6px"><b>Association :</b> &nbsp; ${coche(asso === "ECOLE")} ECOLE &nbsp;&nbsp; ${coche(asso === "ARMONIA")} ARMONIA &nbsp;&nbsp; ${coche(asso === "AGROPOLIS")} AGROPOLIS</p>
-      <p style="margin:0 0 2px"><b>Statut :</b></p>
-      <div style="display:grid;grid-template-columns:1.25fr 1fr 0.8fr 1fr 1fr;gap:1px 10px;font-size:10.5px;line-height:1.45">
-        <div>${colStatut.map(([k, l]) => `<div>${coche(statut === k)} ${l}</div>`).join("")}</div>
-        ${SITES_CG01.map(col => `<div>${col.map(caseSite).join("")}</div>`).join("")}
-      </div>
-      <p style="margin:8px 0;text-align:center;font-weight:700;font-size:10.5px;color:#333">Merci de compléter toutes les colonnes afin que votre demande soit traitée dans les meilleurs délais.</p>
-
-      <table style="width:100%;border-collapse:collapse;font-size:11px">
-        <thead><tr>
-          <th style="${cel};background:#eee">DATE</th>
-          <th style="${cel};background:#eee">Lieu départ</th>
-          <th style="${cel};background:#eee">Ville de destination</th>
-          <th style="${cel};background:#eee">Nature la mission /<br>MNA concerné</th>
-          <th style="${cel};background:#eee">Nbr Km<br>A/R</th>
-          <th style="${cel};background:#eee">Frais annexes *<br><span style="font-weight:400;font-size:9px">(Péages, restaurant, parking…)</span></th>
-        </tr></thead>
-        <tbody>
-          ${lignes.map(l => `
-            <tr>
-              <td style="${cel}">${new Date(l.date).toLocaleDateString("fr-FR")}</td>
-              <td style="${cel}">${esc(l.lieuDepart)}</td>
-              <td style="${cel}">${esc(l.villeDestination)}</td>
-              <td style="${cel}">${l.numeros ? `<b>${esc(l.numeros)}</b> — ` : ""}${esc(l.nature)}</td>
-              <td style="${cel};text-align:center">${l.km}</td>
-              <td style="${cel}">${esc(l.fraisAnnexes)}</td>
-            </tr>
-          `).join("")}
-        </tbody>
-        <tfoot>
-          <tr style="font-weight:700">
-            <td colspan="3" style="border:0;padding:5px;font-weight:400;font-size:10px;vertical-align:top">*<b>Frais annexes :</b> joindre les justificatifs. En cas de repas, indiquer nom et nombre de personnes.</td>
-            <td style="${cel}">TOTAUX</td>
-            <td style="${cel};text-align:center">${totalKm.toFixed(1)} km</td>
-            <td style="${cel}"></td>
-          </tr>
-        </tfoot>
-      </table>
-
-      <p style="font-size:10px;margin:10px 0 4px;font-style:italic">Dans le cas d'un remboursement par virement, merci de cocher la case ci-dessous et de joindre un RIB :</p>
-      <p style="font-size:10px;margin:0 0 3px">☐ Je souhaite que le remboursement de mes frais générés dans le cadre de ma mission soit effectué par virement.</p>
-      <p style="font-size:10px;margin:0"><b>Je joins à la présente autorisation un RIB</b> et j'accepte donc de communiquer mes coordonnées bancaires afin d'obtenir le remboursement de mes déplacements et frais par virement bancaire pour toutes mes interventions auprès de l'association ainsi que pour mes prochaines interventions sauf avis contraire de ma part.</p>
-
-      <div style="display:flex;justify-content:space-between;margin-top:14px;gap:16px">
-        <div style="width:48%;border:1px solid #444;padding:8px;font-size:11px;text-align:center;min-height:80px">
-          <b>SIGNATURE DU MANAGER</b><br><u><b>Avant</b></u> transmission au siège<br><br><br>
-          <i>Tarif de remboursement du km : ${TARIF_KM.toFixed(3)} €</i>
-        </div>
-        <div style="width:48%;border:1px solid #444;background:#e6e6e6;padding:8px;font-size:11px;text-align:center;min-height:80px">
-          <b>SIGNATURE DU DEMANDEUR</b>
-        </div>
-      </div>
-      <p style="font-size:9.5px;margin-top:10px">ℹ️ Le nombre de kms déclarés doit s'appuyer sur le trajet le plus court proposé par MAPPY entre la ville de la résidence administrative du salarié (lieu de travail habituel) et la ville de déplacement. C'est sur cette base que se fera le remboursement. Un forfait est appliqué lors des déplacements entre les sites (CG11)</p>
-      <p style="font-size:9.5px;text-align:center;margin:6px 0 0;color:#444">Document interne – Groupe Etablières</p>
-    </div>
-  `;
+  let caseSite = null;
+  for (const [x, l] of CASES_SITES) for (const [n, y] of l) if (!caseSite && siteCoche && normSiteCg(n) === siteCoche) caseSite = [x, y];
+  // Tableau : colonnes du formulaire, zone des lignes de 327 à 528 pt.
+  const COLS = [21.6, 106.9, 218.2, 304.9, 414.7, 474.8, 567.7];
+  const HAUT = 329, PAS = 12.4, PAR_PAGE = 16;
+  const pages = []; for (let k = 0; k < Math.max(1, lignes.length); k += PAR_PAGE) pages.push(lignes.slice(k, k + PAR_PAGE));
+  const cell = (ci, y, t, centre = false) => txt(COLS[ci] + 2.5, y, t, COLS[ci + 1] - COLS[ci] - 5, centre ? "text-align:center" : "");
+  const html = pages.map((pl, pi) => `
+    <div class="print-fiche cg01-page">
+      <img src="img/cg01-note-frais.jpg" alt="">
+      ${txt(96, 118, esc(nomComplet), 182)}${txt(339, 118, esc(nomMois), 182)}
+      ${CASES_ASSO[asso] ? croix(...CASES_ASSO[asso]) : ""}
+      ${CASES_STATUT[statut] ? croix(23, CASES_STATUT[statut]) : ""}
+      ${caseSite ? croix(...caseSite) : ""}
+      ${pl.map((l, i) => { const y = HAUT + i * PAS; return cell(0, y, new Date(l.date).toLocaleDateString("fr-FR"), true) + cell(1, y, esc(l.lieuDepart)) + cell(2, y, esc(l.villeDestination)) + cell(3, y, (l.numeros ? `<b>${esc(l.numeros)}</b> ` : "") + esc(l.nature)) + cell(4, y, esc(String(l.km)), true) + cell(5, y, esc(l.fraisAnnexes)); }).join("")}
+      ${pi === pages.length - 1 ? cell(4, 533, `<b>${totalKm.toFixed(1).replace(".", ",")} km</b>`, true) : txt(305, 533, `<i>suite page ${pi + 2}</i>`, 108)}
+    </div>`).join("");
 
   const printRoot = document.createElement("div");
   printRoot.id = "note-frais-print-root";
@@ -4459,6 +4420,7 @@ function rafraichirParamAstreinte(force = false) {
         <div style="border-top:1px solid var(--border);padding:10px 0;display:grid;gap:6px">
           <b>${esc(nom)}</b>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;font-size:12px">
+            <label>NOM Prénom (note de frais)<input data-pf-nomcomplet="${esc(nom)}" value="${esc(c.nomComplet || "")}" placeholder="ex. CHEVALIER Ronald"></label>
             <label>Association<select data-pf-asso="${esc(nom)}">${["ECOLE", "AGROPOLIS", "ARMONIA"].map(a => `<option ${(c.association || "ECOLE") === a ? "selected" : ""}>${a}</option>`).join("")}</select></label>
             <label>Statut<select data-pf-statut="${esc(nom)}">${Object.entries(STATUTS_NOTE_FRAIS).map(([k, v]) => `<option value="${k}" ${(c.statut || "salarie_prive") === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
             <label>Site principal<input data-pf-site="${esc(nom)}" list="cg01-sites-p" value="${esc(c.sitePrincipal || "")}"></label>
@@ -4473,6 +4435,7 @@ function rafraichirParamAstreinte(force = false) {
       try { const n = { ...(state.coordonnees[nom] || {}), ...champs }; await saveCoordonnee(nom, n); state.coordonnees[nom] = n; window.toast?.(`✓ ${nom} enregistré`); }
       catch (e) { window.toast?.("❌ Non enregistré : " + (e?.message || e)); }
     };
+    paramFrais.querySelectorAll("[data-pf-nomcomplet]").forEach(x => x.onchange = () => sauver(x.dataset.pfNomcomplet, { nomComplet: x.value.trim() }));
     paramFrais.querySelectorAll("[data-pf-asso]").forEach(x => x.onchange = () => sauver(x.dataset.pfAsso, { association: x.value }));
     paramFrais.querySelectorAll("[data-pf-statut]").forEach(x => x.onchange = () => sauver(x.dataset.pfStatut, { statut: x.value }));
     paramFrais.querySelectorAll("[data-pf-site]").forEach(x => x.onchange = () => sauver(x.dataset.pfSite, { sitePrincipal: x.value.trim() }));
