@@ -2095,8 +2095,25 @@ function renderPlanningAbsences(allPeople, perms) {
   const debut = new Date(ui.absPlanMois + "T12:00");
   const jours = Array.from({ length: 42 }, (_, k) => addDays(debut, k));
   const k0 = dateKey(jours[0]), k1 = dateKey(jours[jours.length - 1]), kAuj = dateKey(auj);
-  const personnes = [...new Set([...allPeople, ...state.absences.filter(a => a.end >= k0 && a.start <= k1).map(a => a.person).filter(Boolean)])]
-    .sort((a, b) => a.localeCompare(b, "fr"));
+  // Ordre de l'équipe (N1 puis N2), binômes côte à côte et encadrés ; les autres personnes ensuite.
+  const binomes = state.people.binomes || {};
+  const PASTELS_B = ["#FCE8D6", "#DCEEE4", "#E3E6FB", "#FBE3EC", "#FFF3C4", "#DDF0F5", "#EEE1F7", "#E9F0DA"];
+  const groupes = []; const vu = new Set();
+  allPeople.forEach(p => {
+    if (vu.has(p)) return; vu.add(p);
+    const q = binomes[p];
+    if (q && q !== p && allPeople.includes(q) && !vu.has(q)) { vu.add(q); groupes.push([p, q]); } else groupes.push([p]);
+  });
+  const autres = [...new Set(state.absences.filter(a => a.end >= k0 && a.start <= k1).map(a => a.person).filter(Boolean))].filter(p => !vu.has(p)).sort((a, b) => a.localeCompare(b, "fr"));
+  autres.forEach(p => groupes.push([p]));
+  const absentCeJour = (p, d) => { const k = dateKey(d); return state.absences.some(x => x.person === p && x.start <= k && x.end >= k && compteCeJour(x, d)); };
+  // Jours où les deux membres d'un binôme sont absents en même temps (interdit) : signalés.
+  const conflits = [];
+  groupes.filter(g => g.length === 2).forEach(([a, b]) => {
+    const j = jours.filter(d => d.getDay() !== 0 && !HOLIDAYS.get?.(dateKey(d)) && absentCeJour(a, d) && absentCeJour(b, d));
+    if (j.length) conflits.push({ a, b, jours: j.map(dateKey) });
+  });
+  const enConflit = (p, k) => conflits.some(c => (c.a === p || c.b === p) && c.jours.includes(k));
   const semIso = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() + 3 - ((d.getDay() + 6) % 7))); const j1 = new Date(Date.UTC(t.getUTCFullYear(), 0, 4)); return 1 + Math.round(((t - j1) / 864e5 - 3 + ((j1.getUTCDay() + 6) % 7)) / 7); };
   const semaines = []; jours.forEach(d => { const s = semIso(d), g = semaines[semaines.length - 1]; if (g && g.s === s) g.n++; else semaines.push({ s, n: 1, d }); });
   const LETTRES = ["D", "L", "M", "M", "J", "V", "S"];
@@ -2112,7 +2129,7 @@ function renderPlanningAbsences(allPeople, perms) {
     if (!a || we || ferie) return `<td class="${cls}${perms.canManageAbsences && !a ? " pa-libre" : ""}" ${ferie ? `title="${esc(ferie)}"` : ""}${!a ? libre : ""}></td>`;
     const t = TYPES_ABS_PLAN[a.type] || TYPES_ABS_PLAN.arret;
     const titre = `${p} — ${a.type === "rtt" ? libelleRtt(p) : t.l} du ${fmtShort(new Date(a.start))} au ${fmtShort(new Date(a.end))}${a.note ? " · " + a.note : ""}`;
-    return `<td class="${cls.replace(" we", "")} abs" style="background:${t.c};color:${t.t}" title="${esc(titre)}" ${perms.canManageAbsences ? `data-edit-abs="${a.id}"` : ""}>${t.i}</td>`;
+    return `<td class="${cls.replace(" we", "")} abs${enConflit(p, k) ? " pa-conflit" : ""}" style="background:${t.c};color:${t.t}" title="${esc(titre)}" ${perms.canManageAbsences ? `data-edit-abs="${a.id}"` : ""}>${t.i}</td>`;
   };
   return `
     <style>
@@ -2134,6 +2151,14 @@ function renderPlanningAbsences(allPeople, perms) {
       .pa-t .auj{box-shadow:inset 2px 0 0 var(--gold),inset -2px 0 0 var(--gold)}
       .pa-t .abs{font-weight:800;font-size:12px;${perms.canManageAbsences ? "cursor:pointer;" : ""}}
       .pa-t .pa-libre{cursor:cell;user-select:none}
+      .pa-t tbody.pa-groupe tr:first-child td{border-top:3px solid var(--border)}
+      .pa-t tbody.pa-binome tr:first-child td{border-top:3px solid #b9c2d3}
+      .pa-t tbody.pa-binome .pa-nom{background:var(--pa-b);color:#1b2a41;box-shadow:inset 4px 0 0 #1b2a41}
+      .pa-t tbody.pa-binome tr td.pa-j:not(.abs):not(.we):not(.ferie){background:color-mix(in srgb,var(--pa-b) 35%,transparent)}
+      .pa-t .pa-btag{float:right;margin-left:8px;font-size:9px;font-weight:800;letter-spacing:.05em;color:#1b2a41;opacity:.6;text-transform:uppercase}
+      .pa-t .pa-pt{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:0}
+      .pa-t .pa-conflit{box-shadow:inset 0 0 0 3px #c8102e!important}
+      .pa-alerte{margin:0 16px 10px;padding:10px 12px;border-radius:10px;background:#fbebeb;color:#8a1c1c;font-size:12.5px;border-left:4px solid #c8102e}
       .pa-t .pa-libre:hover{background:rgba(217,178,76,.18)!important}
       .pa-t .pa-libre.pa-sel{background:rgba(217,178,76,.55)!important;box-shadow:inset 0 0 0 2px var(--gold)}
       .pa-leg{display:flex;flex-wrap:wrap;gap:8px 18px;padding:10px 16px;font-size:12px;color:var(--text-dim)}
@@ -2147,12 +2172,13 @@ function renderPlanningAbsences(allPeople, perms) {
         <button class="nav-btn" data-pa-mois="1">▶</button>
         <span class="hint" style="margin-left:auto">Planning des absences (6 semaines) — à comparer avec Eurécia · samedis posables en congé${perms.canManageAbsences ? " · clic sur une case vide (ou glisser sur plusieurs jours) pour ajouter une absence · clic sur une absence pour la corriger" : ""}</span>
       </div>
+      ${conflits.length ? `<div class="pa-alerte">⚠️ <b>Binôme absent en même temps</b> : ${conflits.map(c => `${esc(c.a)} et ${esc(c.b)} (${c.jours.map(k => k.slice(8, 10) + "/" + k.slice(5, 7)).join(", ")})`).join(" · ")}. Les deux membres d'un binôme ne peuvent pas être en congé sur la même période.</div>` : ""}
       <div class="pa-wrap"><table class="pa-t">
         <thead>
           <tr><th class="pa-nom" rowspan="2"></th>${semaines.map(g => `<th class="pa-sem" colspan="${g.n}">${esc(g.d.toLocaleDateString("fr-FR", { month: "short" }))} - s ${g.s}</th>`).join("")}</tr>
           <tr>${jours.map(d => `<th class="pa-jt ${d.getDay() === 0 || d.getDay() === 6 ? "we" : ""} ${dateKey(d) === kAuj ? "auj" : ""}">${LETTRES[d.getDay()]}<b>${d.getDate()}</b></th>`).join("")}</tr>
         </thead>
-        <tbody>${personnes.map(p => `<tr><td class="pa-nom">${esc(p)}</td>${jours.map(d => cellule(p, d)).join("")}</tr>`).join("")}</tbody>
+        ${groupes.map((g, gi) => `<tbody class="pa-groupe ${g.length === 2 ? "pa-binome" : ""}" style="--pa-b:${g.length === 2 ? PASTELS_B[gi % PASTELS_B.length] : "transparent"}">${g.map((p, i) => `<tr><td class="pa-nom">${g.length === 2 && i === 0 ? `<span class="pa-btag">binôme</span>` : ""}<i class="pa-pt" style="background:${colorForPerson(p, state.people)}"></i>${esc(p)}</td>${jours.map(d => cellule(p, d)).join("")}</tr>`).join("")}</tbody>`).join("")}
       </table></div>
       <div class="pa-leg">${Object.entries(TYPES_ABS_PLAN).map(([k, t]) => `<span><i style="background:${t.c};color:${t.t}">${t.i}</i>${k === "rtt" ? "RTT / repos" : t.l}</span>`).join("")}<span><i style="background:var(--panel-alt)"></i>Week-end / férié</span></div>
     </div>`;
