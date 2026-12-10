@@ -252,7 +252,21 @@ function saisieEnCoursPlanning() {
   const a = document.activeElement;
   return !!(a && mountedContainer && mountedContainer.contains(a) && ["INPUT", "TEXTAREA", "SELECT"].includes(a.tagName) && a.type !== "checkbox");
 }
+// Pas de redessin pendant que la personne fait défiler l'écran : sur tablette,
+// remplacer la page en plein défilement coupe l'élan et fait « sauter » l'écran
+// (ex. un collègue qui modifie une intervention au même moment). On attend
+// qu'elle ait arrêté de défiler depuis un instant.
+let dernierDefilement = 0, attenteDefilement = null;
+const noterDefilement = () => { dernierDefilement = Date.now(); };
+["scroll", "wheel", "touchmove"].forEach(ev => window.addEventListener(ev, noterDefilement, { passive: true, capture: true }));
 function renderSiLibre() {
+  const depuis = Date.now() - dernierDefilement;
+  if (depuis < 1200) {
+    renderEnAttente = true;
+    clearTimeout(attenteDefilement);
+    attenteDefilement = setTimeout(renderSiLibre, 1200 - depuis + 50);
+    return;
+  }
   if (saisieEnCoursPlanning()) { renderEnAttente = true; return; }
   renderEnAttente = false;
   renderAll();
@@ -3449,7 +3463,7 @@ function renderInterventions(container, perms) {
         ${repos.violee ? "⚠️ Repos 11 h non respecté —" : "🛌 Reprise à partir du"} <b>${fmtHeureJour(repos.reposJusqua)}</b>
       </span>` : "";
     return `
-    <article class="ivc ${enDouble ? "double" : ""} ${aCompl ? "a-completer" : ""} ${i.sansDeplacement ? "tel" : ""}" style="--ivc:${couleur}">
+    <article class="ivc ${enDouble ? "double" : ""} ${aCompl ? "a-completer" : ""} ${i.sansDeplacement ? "tel" : ""}" data-id="${i.id}" style="--ivc:${couleur}">
       <div class="ivc-tete">
         <span class="ivc-date"><b>${esc(jour)} ${d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })}</b><small>${d.getFullYear()}</small></span>
         <span class="iv-numero ${enDouble ? "double" : ""}"${i.ancienNumero && i.ancienNumero !== i.numero ? ` title="Ancien N° ${esc(i.ancienNumero)}"` : ""}>${esc(i.numero || "—")}</span>${i.ancienNumero && i.ancienNumero !== i.numero ? `<small class="iv-ancien" style="opacity:.6;font-size:10px">anc. ${esc(i.ancienNumero)}</small>` : ""}${enDouble ? `<span title="Numéro attribué à plusieurs interventions">⚠️</span>` : ""}
