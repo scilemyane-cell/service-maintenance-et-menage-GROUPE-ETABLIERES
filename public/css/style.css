@@ -5184,3 +5184,11 @@ body.ptu-ouvert{overflow:hidden}
 @keyframes ptu-glisse{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
 @keyframes ptu-fondu{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.ptu-panneau,.ptu-fond{animation:none}.tab-gear-btn:hover{transform:none}}
+
+/* Note de frais CG01 : une page A4 portrait, sans le reste de l'appli */
+@page note-frais{ size:A4 portrait; margin:10mm; @bottom-center{ content:none; } }
+@media print{
+  body.impr-note-frais > *:not(#note-frais-print-root){ display:none !important; }
+  body.impr-note-frais #note-frais-print-root{ display:block !important; page:note-frais; }
+  body.impr-note-frais #note-frais-print-root .print-fiche{ padding:0 !important; }
+}

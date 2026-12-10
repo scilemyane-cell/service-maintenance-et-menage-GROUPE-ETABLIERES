@@ -1001,8 +1001,13 @@ function imprimerNoteDeFrais(nom, mois, lignes) {
   printRoot.className = "print-only";
   printRoot.innerHTML = html;
   document.body.appendChild(printRoot);
+  // Impression d'une seule page : le reste de l'appli est retiré de la mise en page (pas seulement
+  // rendu invisible, sinon toute la hauteur de l'écran part en pages blanches), format A4 portrait.
+  document.body.classList.add("impr-note-frais");
+  const fin = () => { document.body.classList.remove("impr-note-frais"); printRoot.remove(); window.removeEventListener("afterprint", fin); };
+  window.addEventListener("afterprint", fin);
   window.print();
-  setTimeout(() => printRoot.remove(), 1000);
+  setTimeout(() => { if (document.body.classList.contains("impr-note-frais")) fin(); }, 60000);
   ui.noteFraisPreview = null;
   renderAll();
 }
