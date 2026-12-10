@@ -972,8 +972,16 @@ function imprimerNoteDeFrais(nom, mois, lignes) {
   document.body.classList.add("impr-note-frais");
   const fin = () => { document.body.classList.remove("impr-note-frais"); printRoot.remove(); window.removeEventListener("afterprint", fin); };
   window.addEventListener("afterprint", fin);
-  window.print();
-  setTimeout(() => { if (document.body.classList.contains("impr-note-frais")) fin(); }, 60000);
+  // Le formulaire officiel est une image : on attend qu'elle soit chargée avant d'imprimer,
+  // sinon la page sort blanche (seules les croix et le texte apparaissent).
+  const images = [...printRoot.querySelectorAll("img")];
+  Promise.all(images.map(im => (im.complete && im.naturalWidth) ? null : new Promise(ok => { im.onload = im.onerror = ok; setTimeout(ok, 8000); })))
+    .then(() => Promise.all(images.map(im => im.decode?.().catch(() => {}))))
+    .then(() => {
+      if (images.some(im => !im.naturalWidth)) { fin(); alert("Le formulaire officiel (image) n'a pas pu être chargé. Vérifie la connexion puis recommence."); return; }
+      requestAnimationFrame(() => setTimeout(() => window.print(), 50));
+    });
+  setTimeout(() => { if (document.body.classList.contains("impr-note-frais")) fin(); }, 120000);
   ui.noteFraisPreview = null;
   renderAll();
 }
