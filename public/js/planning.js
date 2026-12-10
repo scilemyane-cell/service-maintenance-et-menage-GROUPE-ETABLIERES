@@ -302,6 +302,7 @@ export function mountSyntheseTab(container, user) { startListeners(container, us
 export function mountTransfertsTab(container, user) { startListeners(container, user, "transferts"); }
 export function mountCoordonneesTab(container, user) { startListeners(container, user, "coordonnees"); }
 export function mountArchiveRelevesTab(container, user) { startListeners(container, user, "archive-releves"); }
+export function mountClotureFraisTab(container, user) { startListeners(container, user, "cloture-frais"); }
 // "Mon planning" : le planning individuel de la personne connectée
 // uniquement (lecture seule), pour les agents hors gestion — ex. le
 // technicien espaces verts qui n'est pas dans le roulement d'astreinte.
@@ -396,6 +397,7 @@ function renderAll() {
   if (ui.subtab === "interventions" && !perms.canSeeInterventionsTab) { mountedContainer.innerHTML = `<div class="placeholder-card">Accès non autorisé.</div>`; return; }
   if (ui.subtab === "synthese" && !perms.canSeeSynthese) { mountedContainer.innerHTML = `<div class="placeholder-card">Accès non autorisé.</div>`; return; }
   if (ui.subtab === "transferts" && !perms.canSeeTransfertsTab) { mountedContainer.innerHTML = `<div class="placeholder-card">Accès non autorisé.</div>`; return; }
+  if (ui.subtab === "cloture-frais" && !perms.isEditor && !perms.canSeeArchiveReleves) { mountedContainer.innerHTML = `<div class="placeholder-card">Accès non autorisé.</div>`; return; }
   if (ui.subtab === "archive-releves" && !perms.canSeeArchiveReleves) { mountedContainer.innerHTML = `<div class="placeholder-card">Accès non autorisé.</div>`; return; }
 
   mountedContainer.classList.add("ast", "sdw");
@@ -403,6 +405,7 @@ function renderAll() {
   try { renderOnglet(perms); } finally { restaurerAncre(mountedContainer, ancre); }
 }
 function renderOnglet(perms) {
+  try { rafraichirParamAstreinte(); } catch (e) { console.error(e); }
   if (ui.subtab === "calendrier") renderCalendar(mountedContainer, perms);
   else if (ui.subtab === "absences") renderAbsences(mountedContainer, perms);
   else if (ui.subtab === "interventions") renderInterventions(mountedContainer, perms);
@@ -410,6 +413,7 @@ function renderOnglet(perms) {
   else if (ui.subtab === "transferts") renderTransferts(mountedContainer, mountedUser);
   else if (ui.subtab === "coordonnees") renderCoordonnees(mountedContainer, perms);
   else if (ui.subtab === "archive-releves") renderArchiveReleves(mountedContainer, mountedUser);
+  else if (ui.subtab === "cloture-frais") renderClotureFrais(mountedContainer, perms);
   else if (ui.subtab === "planning-individuel") renderPlanningIndividuel(mountedContainer, perms);
   else if (ui.subtab === "vue-equipe") { ui.planningVueMulti = true; renderPlanningIndividuel(mountedContainer, perms); }
   else if (ui.subtab === "mon-planning") renderMonPlanning(mountedContainer);
@@ -435,6 +439,7 @@ function ajouterBandeauAstreinte() {
     transferts: ["Transferts de ", "ligne", "Historique des confirmations de transfert du téléphone d'astreinte", [k(state.transferts.length, "confirmations")]],
     coordonnees: ["", "Coordonnées", "Cadres et techniciens : téléphone, e-mail, compte de l'appli", [k(personnes.length, "personnes"), k(Object.values(state.coordonnees || {}).filter(c => c && c.uid).length, "reliées à un compte")]],
     "archive-releves": ["Archive des ", "relevés", "Relevés d'heures supplémentaires validés", [k((state.releves || []).length, "relevés archivés")]],
+    "cloture-frais": ["Clôture & ", "frais", "Chaque mois : relevés d'heures, remboursements km, notes de frais", [k((state.releves || []).length, "relevés archivés")]],
     "planning-individuel": ["Planning ", "individuel", "Planning de chaque personne, interventions et récurrences", [k(personnes.length, "personnes"), k((state.recurrences || []).length, "récurrences")]],
     "mon-planning": ["Mon ", "planning", "Tes interventions et absences à venir", []],
   }[ui.subtab];
@@ -2034,7 +2039,7 @@ function renderCalendar(container, perms) {
       </div>
       <p style="font-size:11px;color:var(--text-dim);margin:-6px 0 0">ℹ️ N1/N2 = nombre réel de jours d'astreinte assurés. Le "total pondéré" sert à équilibrer le roulement : un jour de weekend compte pour 1,5 jour et un jour férié pour 2 jours (plus contraignants), donc deux personnes avec le même nombre de jours N1+N2 peuvent avoir un total pondéré différent selon qu'elles sont tombées sur plus ou moins de weekends/fériés.</p>
 
-      ${perms.canEditNames ? renderNomsEditor() : ""}
+      ${perms.canEditNames ? `<p class="hint" style="margin:0">⚙️ Roulement N1 / N2, dates de début et heure de prise de poste : roue ⚙️ en haut à droite de la tuile.</p>` : ""}
 
       <div class="cal-card">
         <div class="cal-nav">
@@ -2089,7 +2094,7 @@ function renderCalendar(container, perms) {
   `;
 
   if (perms.canEditNames) {
-    attacherNomsEditorListeners(container);
+    /* éditeur des noms : dans la ⚙️ de la tuile */
   }
   document.getElementById("cal-prev").addEventListener("click", () => { ui.calMonth--; if (ui.calMonth < 0) { ui.calMonth = 11; ui.calYear--; } renderAll(); });
   document.getElementById("cal-next").addEventListener("click", () => { ui.calMonth++; if (ui.calMonth > 11) { ui.calMonth = 0; ui.calYear++; } renderAll(); });
@@ -3051,8 +3056,29 @@ function bornesMois(mois) {
   const fin = new Date(a, m, 0);
   return { start: `${mois}-01`, end: `${mois}-${String(fin.getDate()).padStart(2, "0")}` };
 }
+// Mois proposé à la clôture : toujours le mois TERMINÉ (le mois en cours ne se clôture pas).
+// Écouteurs du panneau « Clôture du mois » (onglet Clôture & frais).
+function attacherClotureListeners() {
+  document.getElementById("cloture-fermer")?.addEventListener("click", () => { ui.cloture = null; renderAll(); });
+  document.getElementById("cloture-ouvrir")?.addEventListener("click", () => { ui.cloture = moisClotureParDefaut(); renderAll(); });
+  mountedContainer.querySelectorAll("[data-clo-mois]").forEach(b => b.addEventListener("click", () => {
+    const [a, m] = ui.cloture.split("-").map(Number); const d = new Date(a, m - 1 + Number(b.dataset.cloMois), 1);
+    ui.cloture = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; renderAll();
+  }));
+  mountedContainer.querySelectorAll("[data-clo-releve]").forEach(b => b.addEventListener("click", () => ouvrirReleveCloture(b.dataset.cloReleve, ui.cloture, b.dataset.cloAn ? bornesAnForfait(ui.cloture) : null)));
+  mountedContainer.querySelectorAll("[data-recap-prime]").forEach(b => b.addEventListener("click", () => ouvrirRecapPrime(b.dataset.recapPrime)));
+  mountedContainer.querySelectorAll("[data-clo-km]").forEach(b => b.addEventListener("click", () => ouvrirKmCloture(b.dataset.cloKm, ui.cloture)));
+  mountedContainer.querySelectorAll("[data-clo-forfait]").forEach(b => b.addEventListener("click", async () => {
+    const nom = b.dataset.cloForfait, c = state.coordonnees[nom] || {}, oui = !c.forfaitJours;
+    if (!(await window.confirmDialog(oui ? `Passer ${nom} en forfait jours ? Ses interventions d'astreinte ne seront plus à valider chaque mois : un relevé annuel (septembre → août) sera à valider en août, pour paiement.` : `Remettre ${nom} en relevé d'heures mensuel ?`))) return;
+    b.disabled = true;
+    try { await saveCoordonnee(nom, { ...c, forfaitJours: oui }); state.coordonnees[nom] = { ...c, forfaitJours: oui }; renderAll(); window.toast?.(oui ? `📅 ${nom} : forfait jours (payé en août)` : `${nom} : relevé mensuel`); }
+    catch (e) { b.disabled = false; alert("Non enregistré : " + (e?.message || e)); }
+  }));
+  if (ui.defilerCloture) { ui.defilerCloture = false; setTimeout(() => document.getElementById("iv-cloture")?.scrollIntoView({ behavior: "smooth", block: "start" }), 120); }
+}
 function moisClotureParDefaut() {
-  const d = new Date(); if (d.getDate() <= 10) d.setMonth(d.getMonth() - 1, 1);
+  const d = new Date(); d.setMonth(d.getMonth() - 1, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 const eurosFr = (v) => v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
@@ -3432,7 +3458,6 @@ function renderInterventions(container, perms) {
     ui.completerId = window.ouvrirCompleterId; window.ouvrirCompleterId = null; defilerVersCompleter = true; if (perms.canLogIntervention) ui.ivOnglet = "mes";
   }
   // Arrivée depuis l'alerte « clôture du mois » de l'accueil (admins).
-  if (window.__clotureMois) { ui.cloture = window.__clotureMois; window.__clotureMois = null; ui.ivOnglet = "realisees"; defilerVersCompleter = false; ui.defilerCloture = true; }
   if (!ui.editingId && ui.form.heureAppel === undefined) ui.form.heureAppel = "";
   const intervenants = [...state.people.n1, ...state.people.n2];
   const sorted = [...state.interventions].sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -3700,8 +3725,7 @@ function renderInterventions(container, perms) {
       ${completerHorsListe ? completerHorairesHTML(completerHorsListe) : ""}
       ${formHTML}
 `;
-  const clotureHTML = !perms.isEditor ? "" : ui.cloture ? clotureMoisHTML(ui.cloture)
-    : `<button class="clo-entree" id="cloture-ouvrir">🗓️ <b>Clôture du mois</b><span>Relevés d'heures et remboursements km, intervenant par intervenant</span><em>Ouvrir ›</em></button>`;
+  const clotureHTML = perms.isEditor ? `<button class="clo-entree" data-aller-cloture>💶 <b>Clôture du mois & notes de frais</b><span>Relevés d'heures, remboursements km, archive : onglet « Clôture & frais »</span><em>Ouvrir ›</em></button>` : "";
   const vueRealisees = `
       ${clotureHTML}
       <div class="ivf">
@@ -4081,28 +4105,12 @@ function renderInterventions(container, perms) {
         statusEl.innerHTML = `<span style="color:var(--red)">❌ ${esc(e.message || String(e))}</span>`;
       }
     });
+    mountedContainer.querySelector("[data-aller-cloture]")?.addEventListener("click", () => { window.ouvrirSousOnglet = "cloture-frais"; window.__ouvrirCategorie?.("astreinte"); });
     mountedContainer.querySelectorAll("[data-note-frais-ligne]").forEach(btn => btn.addEventListener("click", () => {
       const interv = state.interventions.find(x => x.id === btn.dataset.noteFraisLigne);
       if (!interv) return;
       ouvrirApercuNoteFrais(interv.technicien, interv.date.slice(0, 7), interv.id);
     }));
-    document.getElementById("cloture-fermer")?.addEventListener("click", () => { ui.cloture = null; renderAll(); });
-    document.getElementById("cloture-ouvrir")?.addEventListener("click", () => { ui.cloture = moisClotureParDefaut(); renderAll(); });
-    mountedContainer.querySelectorAll("[data-clo-mois]").forEach(b => b.addEventListener("click", () => {
-      const [a, m] = ui.cloture.split("-").map(Number); const d = new Date(a, m - 1 + Number(b.dataset.cloMois), 1);
-      ui.cloture = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; renderAll();
-    }));
-    mountedContainer.querySelectorAll("[data-clo-releve]").forEach(b => b.addEventListener("click", () => ouvrirReleveCloture(b.dataset.cloReleve, ui.cloture, b.dataset.cloAn ? bornesAnForfait(ui.cloture) : null)));
-    mountedContainer.querySelectorAll("[data-recap-prime]").forEach(b => b.addEventListener("click", () => ouvrirRecapPrime(b.dataset.recapPrime)));
-    mountedContainer.querySelectorAll("[data-clo-km]").forEach(b => b.addEventListener("click", () => ouvrirKmCloture(b.dataset.cloKm, ui.cloture)));
-    mountedContainer.querySelectorAll("[data-clo-forfait]").forEach(b => b.addEventListener("click", async () => {
-      const nom = b.dataset.cloForfait, c = state.coordonnees[nom] || {}, oui = !c.forfaitJours;
-      if (!(await window.confirmDialog(oui ? `Passer ${nom} en forfait jours ? Ses interventions d'astreinte ne seront plus à valider chaque mois : un relevé annuel (septembre → août) sera à valider en août, pour paiement.` : `Remettre ${nom} en relevé d'heures mensuel ?`))) return;
-      b.disabled = true;
-      try { await saveCoordonnee(nom, { ...c, forfaitJours: oui }); state.coordonnees[nom] = { ...c, forfaitJours: oui }; renderAll(); window.toast?.(oui ? `📅 ${nom} : forfait jours (payé en août)` : `${nom} : relevé mensuel`); }
-      catch (e) { b.disabled = false; alert("Non enregistré : " + (e?.message || e)); }
-    }));
-    if (ui.defilerCloture) { ui.defilerCloture = false; setTimeout(() => document.getElementById("iv-cloture")?.scrollIntoView({ behavior: "smooth", block: "start" }), 120); }
     attacherApercuNoteFraisListeners();
   }
 }
@@ -4392,4 +4400,84 @@ function renderSynthese(container) {
   document.getElementById("sy-n1").addEventListener("change", (e) => { ui.synthN1 = e.target.value; renderAll(); });
   document.getElementById("filter-tech").addEventListener("change", (e) => { ui.filterTech = e.target.value; renderAll(); });
   document.getElementById("filter-site").addEventListener("change", (e) => { ui.filterSite = e.target.value; renderAll(); });
+}
+
+
+// =================================================================
+// Onglet « Clôture & frais » : tout le travail du mois au même endroit
+// (clôture du mois terminé, relevés d'heures, notes de frais km par
+// personne, archive des relevés validés).
+// =================================================================
+function renderClotureFrais(container, perms) {
+  if (window.__clotureMois) { ui.cloture = window.__clotureMois; window.__clotureMois = null; }
+  if (!ui.cloture) ui.cloture = moisClotureParDefaut();
+  const personnes = [...new Set([...(state.people.n1 || []), ...(state.people.n2 || []), ...state.interventions.filter(i => !i.supprimeLe && i.technicien && !(i.recurrenceId || i.origine === "planning")).map(i => i.technicien)])]
+    .filter(Boolean).filter(n => !(state.coordonnees[n] || {}).vehiculeService);
+  const apercu = ui.noteFraisPreview && !ui.noteFraisPreview.declencheePar ? renderApercuNoteFrais() : "";
+  container.innerHTML = `
+    <div class="stack">
+      ${perms.isEditor ? clotureMoisHTML(ui.cloture) : ""}
+      ${perms.isEditor ? `<section class="form-card" id="cf-notes">
+        <h3 style="margin:0 0 4px">🖨️ Notes de frais km</h3>
+        <p class="hint" style="margin:0 0 10px">Formulaire CG01. Choisis le mois puis la personne. Statut, association et site principal se règlent dans la ⚙️ de la tuile (ou Équipe › Coordonnées, ce sont les mêmes réglages).</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <input type="month" id="cf-mois" value="${esc(ui.noteFraisMois)}">
+          ${personnes.map(n => `<button class="nav-btn" data-cf-note="${esc(n)}">🧾 ${esc(n)}</button>`).join("") || `<span class="hint">Aucune personne.</span>`}
+        </div>
+        ${apercu}
+      </section>` : ""}
+      <section class="form-card"><h3 style="margin:0 0 8px">🗄️ Archive des relevés validés</h3><div id="cf-archive"></div></section>
+    </div>`;
+  if (perms.canSeeArchiveReleves || perms.isEditor) renderArchiveReleves(container.querySelector("#cf-archive"), mountedUser);
+  container.querySelector("#cf-mois")?.addEventListener("change", (e) => { if (e.target.value) ui.noteFraisMois = e.target.value; });
+  container.querySelectorAll("[data-cf-note]").forEach(b => b.addEventListener("click", () => {
+    const mois = container.querySelector("#cf-mois")?.value || ui.noteFraisMois;
+    ui.noteFraisMois = mois;
+    ouvrirApercuNoteFrais(b.dataset.cfNote, mois);
+  }));
+  if (perms.isEditor) { attacherClotureListeners(); attacherApercuNoteFraisListeners(); }
+}
+
+// ⚙️ de la tuile Astreinte : roulement N1/N2 + heure de prise de poste, et
+// réglages de note de frais par personne. Mêmes données que Équipe › Coordonnées :
+// une modification d'un côté se retrouve de l'autre.
+let paramRoulement = null, paramFrais = null;
+export function mountParametresAstreinteRoulement(c) { paramRoulement = c; rafraichirParamAstreinte(true); }
+export function mountParametresAstreinteFrais(c) { paramFrais = c; rafraichirParamAstreinte(true); }
+function rafraichirParamAstreinte(force = false) {
+  const actif = (c) => c && document.contains(c) && (force || !c.contains(document.activeElement));
+  if (actif(paramRoulement)) {
+    paramRoulement.innerHTML = renderNomsEditor().replace('<details class="names-editor"', '<details open class="names-editor"');
+    attacherNomsEditorListeners(paramRoulement, () => {});
+  }
+  if (actif(paramFrais)) {
+    const noms = [...new Set([...(state.people.n1 || []), ...(state.people.n2 || [])])];
+    const sites = [...new Set(SITES_CG01.flat())];
+    paramFrais.innerHTML = `
+      <datalist id="cg01-sites-p">${sites.map(x => `<option value="${esc(x)}">`).join("")}</datalist>
+      ${noms.map(nom => { const c = state.coordonnees[nom] || {}; return `
+        <div style="border-top:1px solid var(--border);padding:10px 0;display:grid;gap:6px">
+          <b>${esc(nom)}</b>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;font-size:12px">
+            <label>Association<select data-pf-asso="${esc(nom)}">${["ECOLE", "AGROPOLIS", "ARMONIA"].map(a => `<option ${(c.association || "ECOLE") === a ? "selected" : ""}>${a}</option>`).join("")}</select></label>
+            <label>Statut<select data-pf-statut="${esc(nom)}">${Object.entries(STATUTS_NOTE_FRAIS).map(([k, v]) => `<option value="${k}" ${(c.statut || "salarie_prive") === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+            <label>Site principal<input data-pf-site="${esc(nom)}" list="cg01-sites-p" value="${esc(c.sitePrincipal || "")}"></label>
+          </div>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px">
+            <label><input type="checkbox" data-pf-forfait="${esc(nom)}" ${c.forfaitJours ? "checked" : ""}> Forfait jours</label>
+            <label><input type="checkbox" data-pf-vehic="${esc(nom)}" ${c.vehiculeService ? "checked" : ""}> Véhicule de l'entreprise (pas de km)</label>
+          </div>
+        </div>`; }).join("")}
+      <button class="nav-btn" data-pf-fiche style="margin-top:8px">📞 Fiche complète (adresse, km par site) › Équipe › Coordonnées</button>`;
+    const sauver = async (nom, champs) => {
+      try { const n = { ...(state.coordonnees[nom] || {}), ...champs }; await saveCoordonnee(nom, n); state.coordonnees[nom] = n; window.toast?.(`✓ ${nom} enregistré`); }
+      catch (e) { window.toast?.("❌ Non enregistré : " + (e?.message || e)); }
+    };
+    paramFrais.querySelectorAll("[data-pf-asso]").forEach(x => x.onchange = () => sauver(x.dataset.pfAsso, { association: x.value }));
+    paramFrais.querySelectorAll("[data-pf-statut]").forEach(x => x.onchange = () => sauver(x.dataset.pfStatut, { statut: x.value }));
+    paramFrais.querySelectorAll("[data-pf-site]").forEach(x => x.onchange = () => sauver(x.dataset.pfSite, { sitePrincipal: x.value.trim() }));
+    paramFrais.querySelectorAll("[data-pf-forfait]").forEach(x => x.onchange = () => sauver(x.dataset.pfForfait, { forfaitJours: x.checked }));
+    paramFrais.querySelectorAll("[data-pf-vehic]").forEach(x => x.onchange = () => sauver(x.dataset.pfVehic, { vehiculeService: x.checked }));
+    paramFrais.querySelector("[data-pf-fiche]")?.addEventListener("click", () => { window.ouvrirSousOnglet = "coordonnees"; window.__ouvrirCategorie?.("equipe"); });
+  }
 }

@@ -58,6 +58,7 @@
   const mountTableauDirect = aLaDemande(() => import("./tableau-direct.js"), "mountTableauDirect");
   const mountVueEquipeTab = aLaDemande(charger_planning, "mountVueEquipeTab");
   const mountArchiveRelevesTab = aLaDemande(charger_planning, "mountArchiveRelevesTab");
+  const mountClotureFraisTab = aLaDemande(charger_planning, "mountClotureFraisTab");
   const mountPlanningIndividuelTab = aLaDemande(charger_planning, "mountPlanningIndividuelTab");
   const mountMonPlanningTab = aLaDemande(charger_planning, "mountMonPlanningTab");
   const charger_site_dossier = () => import("./site-dossier.js");
@@ -493,7 +494,7 @@
           { id: "interventions",  label: "Interventions",  icon: "🔧", roles: [...GESTION,"technicien"], mount: mountInterventionsTab },
           { id: "synthese",       label: "Synthèse",       icon: "📊", roles: [...GESTION,"direction"],  mount: mountSyntheseTab },
           { id: "transferts",     label: "Historique transferts", icon: "🔄", roles: [...GESTION,"direction"], mount: mountTransfertsTab },
-          { id: "archive-releves", label: "Archive relevés", icon: "🗄️", roles: [...GESTION,"direction"], mount: mountArchiveRelevesTab },
+          { id: "cloture-frais", label: "Clôture & frais", icon: "💶", roles: [...GESTION,"direction"], mount: mountClotureFraisTab },
         ],
       },
       // Équipe & absences : sorti de l'Astreinte, car les absences servent à toute l'appli.
@@ -1152,6 +1153,7 @@
       }
       setTimeout(prechargerModules, 600);
       const ouvrirCategorie = (catId, dossierIdAOuvrir) => {
+        window.__ouvrirCategorie = ouvrirCategorie;
         currentCategory = catId;
         const cat = allCategories(currentUser).find(c => c.id === catId);
         const subs = categorySubtabsFor(cat, currentUser);
@@ -1160,6 +1162,7 @@
         if (dossierIdAOuvrir) window.siteDossierDeepLinkId = dossierIdAOuvrir;
         render(); window.scrollTo(0, 0);
       };
+      window.__ouvrirCategorie = ouvrirCategorie;
       // Version TEST : nouvel accueil (refonte) ; « Ancien accueil » pour revenir.
       const enTest = location.pathname.startsWith("/beta");
       let refonteOff = false; try { refonteOff = localStorage.getItem("refonte-off") === "1"; } catch { /* */ }

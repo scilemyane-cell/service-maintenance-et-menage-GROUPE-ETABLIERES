@@ -14,7 +14,13 @@ const REGISTRE = {
     sections: [section("🏡 Sites du suivi", "Sites visités par l'agent espaces verts.", (c, u) => import("./espaces-verts.js").then(m => m.mountParametresEV(c, u)))],
     listes: ["ev.taches"],
   },
-  "astreinte": { listes: ["planning.types"] },
+  "astreinte": {
+    sections: [
+      section("👥 Roulement N1 / N2 et prise de poste", "Personnes du roulement, régime, date de début, heure de prise de poste (repos de 11 h).", (c) => import("./planning.js").then(m => m.mountParametresAstreinteRoulement(c))),
+      section("🧾 Notes de frais : réglages par personne", "Mêmes réglages que Équipe › Coordonnées : modifiés ici, ils changent là-bas aussi.", (c) => import("./planning.js").then(m => m.mountParametresAstreinteFrais(c))),
+    ],
+    listes: ["planning.types"],
+  },
   "planning-individuel": { listes: ["planning.types"] },
   "cles": { listes: ["cles.types", "plan.tableaux"] },
   "masterlock": { listes: ["masterlock.categories"] },

@@ -893,7 +893,7 @@ function render() {
       const aValider = interventionsToutes.filter(i => !i.supprimeLe && !(i.recurrenceId || i.origine === "planning") && !i.transmis && i.technicien && (i.date || "").startsWith(mois) && (cm === 8 || !forfait(i.technicien))).length;
       const nomMois = new Date(ca, cm - 1, 1).toLocaleDateString("fr-FR", { month: "long" });
       if (aValider && mountedUser.role === "admin") bandeauAstreinte = { mois, titre: `Clôture de ${nomMois} : heures d'astreinte à valider`, detail: `${aValider} intervention${aValider > 1 ? "s" : ""} à valider — relevés d'heures et remboursements km` };
-      if (aValider) { notifs.push({ cat: "astreinte", sub: "interventions", mois, icone: "🗓️", texte: `Clôture de ${nomMois} : ${aValider} intervention${aValider > 1 ? "s" : ""} d'astreinte à valider — relevés d'heures et notes de frais km à imprimer`, niveau: "rouge" }); break; }
+      if (aValider) { notifs.push({ cat: "astreinte", sub: "cloture-frais", mois, icone: "🗓️", texte: `Clôture de ${nomMois} : ${aValider} intervention${aValider > 1 ? "s" : ""} d'astreinte à valider — relevés d'heures et notes de frais km à imprimer`, niveau: "rouge" }); break; }
     }
     // Rappel permanent pour les administrateurs : heures d'astreinte du mois en cours
     // (déplacements avec intervenant, hors tournées du planning).
@@ -906,7 +906,7 @@ function render() {
       const nomMoisC = d.toLocaleDateString("fr-FR", { month: "long" });
       // Mois en cours : simple information (il ne se clôture qu'une fois terminé).
       void nonValidees;
-      notifs.push({ cat: "astreinte", sub: "interventions", icone: "🕒", niveau: "vert",
+      notifs.push({ cat: "astreinte", sub: "cloture-frais", icone: "🕒", niveau: "vert",
         texte: l.length ? `Astreinte de ${nomMoisC} (en cours) : ${hm(somme("heures"))}${somme("heuresNuit") ? ` (dont nuit ${hm(somme("heuresNuit"))})` : ""} sur ${l.length} déplacement${l.length > 1 ? "s" : ""} — à clôturer début ${new Date(d.getFullYear(), d.getMonth() + 1, 1).toLocaleDateString("fr-FR", { month: "long" })}` : `Astreinte de ${nomMoisC} (en cours) : aucun déplacement pour l'instant` });
     }
   }
@@ -935,7 +935,7 @@ function render() {
         <span class="gh-bc-txt"><b>${esc(bandeauReprise.titre)}</b><small>${esc(bandeauReprise.detail)}</small></span>
       </div>` : ""}
       ${bandeauAstreinte ? `
-      <button class="gh-bandeau-completer" data-notif-cat="astreinte" data-notif-sub="interventions" data-notif-mois="${bandeauAstreinte.mois}">
+      <button class="gh-bandeau-completer" data-notif-cat="astreinte" data-notif-sub="cloture-frais" data-notif-mois="${bandeauAstreinte.mois}">
         <span class="gh-bc-ico">🗓️</span>
         <span class="gh-bc-txt"><b>${esc(bandeauAstreinte.titre)}</b><small>${esc(bandeauAstreinte.detail)}</small></span>
         <span class="gh-bc-go">Valider →</span>
