@@ -819,8 +819,10 @@ function calculerLignesNoteFrais(nom, mois, touteLHistoire = false) {
     if (!parJour.has(i.date)) parJour.set(i.date, []);
     parJour.get(i.date).push(i);
   });
+  // Nom du site sans son adresse mail (ex. « Etablieres (secretariat-lycee@…) » → « Etablieres »).
+  const sansMail = (x) => String(x || "").replace(/\s*\([^()]*@[^()]*\)/g, "").replace(/\s*[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "").trim();
   return [...parJour.keys()].sort().map(jour => {
-    const interventionsJour = parJour.get(jour);
+    const interventionsJour = parJour.get(jour).map(i => ({ ...i, site: sansMail(i.site) }));
     return {
       date: jour,
       lieuDepart: c.adresseDomicile || "—",
@@ -886,7 +888,7 @@ function renderApercuNoteFrais() {
       </div>
       <p class="hint" style="margin:8px 0 0">Total : ${totalKm.toFixed(1)} km sur ${nbIncluses} journée(s) sélectionnée(s) (sur ${lignes.length})</p>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-        <button class="add-btn" id="note-frais-imprimer" ${nbIncluses === 0 ? 'disabled style="opacity:.5"' : ''} style="font-size:12px">🖨️ Imprimer (${nbIncluses})</button>
+        <button class="add-btn" id="note-frais-pdf" ${nbIncluses === 0 ? 'disabled style="opacity:.5"' : ''} style="font-size:12px">📄 Export PDF</button><button class="nav-btn" id="note-frais-imprimer" ${nbIncluses === 0 ? 'disabled style="opacity:.5"' : ''} style="font-size:12px" title="Imprimer">🖨 (${nbIncluses})</button>
         <button class="nav-btn" id="note-frais-marquer-rembourse" ${nbIncluses === 0 ? 'disabled style="opacity:.5"' : ''} style="font-size:12px;border-color:var(--teal);color:var(--teal)" title="À utiliser une fois le remboursement obtenu, pour ne plus faire réapparaître ces journées la prochaine fois">✓ Marquer remboursement demandé</button>
         <button class="nav-btn" id="note-frais-annuler" style="font-size:12px">Annuler</button>
       </div>
@@ -915,6 +917,10 @@ function attacherApercuNoteFraisListeners() {
     ouvrirApercuNoteFrais(nom, mois, declencheePar, e.target.checked);
   });
   document.getElementById("note-frais-annuler")?.addEventListener("click", () => { ui.noteFraisPreview = null; renderAll(); });
+  document.getElementById("note-frais-pdf")?.addEventListener("click", (e) => {
+    const { nom, mois, lignes } = ui.noteFraisPreview;
+    imprimerNoteDeFrais(nom, mois, lignes.filter(l => l.incluse), { pdf: e.currentTarget });
+  });
   document.getElementById("note-frais-imprimer")?.addEventListener("click", () => {
     const { nom, mois, lignes } = ui.noteFraisPreview;
     imprimerNoteDeFrais(nom, mois, lignes.filter(l => l.incluse));
@@ -940,7 +946,7 @@ function attacherApercuNoteFraisListeners() {
 // groupe Établières — imprimable/enregistrable en PDF via la boîte de
 // dialogue d'impression du navigateur. Part des lignes de l'aperçu
 // (éventuellement corrigées à la main) plutôt que de tout recalculer.
-function imprimerNoteDeFrais(nom, mois, lignes) {
+function imprimerNoteDeFrais(nom, mois, lignes, { pdf = null } = {}) {
   const c = state.coordonnees[nom] || {};
   const [annee, moisNum] = mois.split("-").map(Number);
   const totalKm = lignes.reduce((s, l) => s + (parseFloat(l.km) || 0), 0);
@@ -998,6 +1004,7 @@ function imprimerNoteDeFrais(nom, mois, lignes) {
       ${pi === pages.length - 1 ? cell(4, 533, `<b>${totalKm.toFixed(1).replace(".", ",")} km</b>`, true) : txt(305, 533, `<i>suite page ${pi + 2}</i>`, 108)}
     </div>`).join("");
 
+  if (pdf) return telechargerNoteFraisPdf(html, pdf, `Note de frais - ${nomComplet} - ${nomMois}`);
   const printRoot = document.createElement("div");
   printRoot.id = "note-frais-print-root";
   printRoot.className = "print-only";
@@ -1020,6 +1027,33 @@ function imprimerNoteDeFrais(nom, mois, lignes) {
   setTimeout(() => { if (document.body.classList.contains("impr-note-frais")) fin(); }, 120000);
   ui.noteFraisPreview = null;
   renderAll();
+}
+
+// Export PDF direct de la note de frais (comme les rapports) : chaque page du formulaire
+// est capturée telle qu'elle s'imprime, puis posée pleine page sur un A4.
+async function telechargerNoteFraisPdf(html, bouton, fichier) {
+  const lib = bouton?.textContent; if (bouton) { bouton.disabled = true; bouton.textContent = "⏳ Création du PDF…"; }
+  const racine = document.createElement("div");
+  racine.style.cssText = "position:fixed;left:0;top:0;width:210mm;opacity:0.01;pointer-events:none;z-index:-1;background:#fff";
+  racine.innerHTML = html;
+  document.body.appendChild(racine);
+  try {
+    const images = [...racine.querySelectorAll("img")];
+    await Promise.all(images.map(im => (im.complete && im.naturalWidth) ? null : new Promise(ok => { im.onload = im.onerror = ok; setTimeout(ok, 8000); })));
+    if (images.some(im => !im.naturalWidth)) throw new Error("formulaire officiel non chargé");
+    await new Promise(r => setTimeout(r, 150));
+    const html2pdf = await window.chargerLib?.("html2pdf"); if (!html2pdf) throw new Error("Librairie PDF non chargée");
+    const html2canvas = await window.chargerLib?.("html2canvas"); if (!html2canvas) throw new Error("Librairie de capture non chargée");
+    const doc = await html2pdf().set({ jsPDF: { unit: "mm", format: "a4", orientation: "portrait" } }).from("<div></div>", "string").toPdf().get("pdf");
+    const pages = [...racine.querySelectorAll(".cg01-page")];
+    for (let k = 0; k < pages.length; k++) {
+      const canvas = await html2canvas(pages[k], { scale: 2, useCORS: true, backgroundColor: "#ffffff", logging: false, onclone: (d) => d.querySelectorAll("div").forEach(n => { if (n.style.opacity === "0.01") n.style.opacity = "1"; }) });
+      if (k) doc.addPage();
+      doc.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, 210, 296);
+    }
+    doc.save(`${fichier.replace(/[^\p{L}\p{N} -]/gu, "").replace(/\s+/g, " ").trim()}.pdf`);
+  } catch (err) { console.error(err); window.toast?.("❌ PDF impossible : " + (err?.message || err)); }
+  finally { racine.remove(); if (bouton) { bouton.disabled = false; bouton.textContent = lib; } }
 }
 
 // =================================================================
@@ -3325,7 +3359,7 @@ function ouvrirKmCloture(nom, mois) {
           <input class="clo-j-frais" data-j-frais="${i}" value="${esc(l.fraisAnnexes)}" placeholder="Frais annexes (péage, repas…)" ${l.incluse ? "" : "disabled"}>
         </div>`; }).join("")}</div>`;
     zone.insertAdjacentHTML("beforeend", `<label class="clo-km-hist"><input type="checkbox" data-j-hist ${historique ? "checked" : ""}> Ajouter les jours des mois précédents pas encore remboursés</label>`);
-    actions.innerHTML = lignes.length ? `<button class="nav-btn" data-ov-vehic title="Aucun remboursement : les jours affichés disparaissent de la note de frais">🚐 Véhicule de l'entreprise</button><button class="add-btn" data-ov-print ${inc.length ? "" : "disabled"}>🖨️ Imprimer la note de frais</button>
+    actions.innerHTML = lignes.length ? `<button class="nav-btn" data-ov-vehic title="Aucun remboursement : les jours affichés disparaissent de la note de frais">🚐 Véhicule de l'entreprise</button><button class="add-btn" data-ov-pdf ${inc.length ? "" : "disabled"}>📄 Export PDF</button><button class="nav-btn" data-ov-print ${inc.length ? "" : "disabled"} title="Imprimer la note de frais">🖨</button>
       <button class="add-btn clo-vert" data-ov-fait ${inc.length ? "" : "disabled"} title="Une fois la note transmise : ces jours ne réapparaîtront plus">✓ Remboursement demandé</button>` : "";
     zone.querySelectorAll("[data-j-inc]").forEach(cb => cb.addEventListener("change", () => { lignes[+cb.dataset.jInc].incluse = cb.checked; rendre(); }));
     // Km : mis à jour en direct (sans redessiner, pour ne pas perdre la saisie).
@@ -3346,6 +3380,7 @@ function ouvrirKmCloture(nom, mois) {
     zone.querySelectorAll("[data-j-frais]").forEach(inp => inp.addEventListener("input", () => { lignes[+inp.dataset.jFrais].fraisAnnexes = inp.value; }));
     zone.querySelector("[data-j-hist]")?.addEventListener("change", (e) => { historique = e.target.checked; lignes = calculerLignesNoteFrais(nom, mois, historique); rendre(); });
     actions.querySelector("[data-ov-print]")?.addEventListener("click", () => imprimerNoteDeFrais(nom, mois, lignes.filter(l => l.incluse)));
+    actions.querySelector("[data-ov-pdf]")?.addEventListener("click", (e) => imprimerNoteDeFrais(nom, mois, lignes.filter(l => l.incluse), { pdf: e.currentTarget }));
     actions.querySelector("[data-ov-vehic]")?.addEventListener("click", async (e) => {
       const bouton = e.currentTarget;
       const ids = lignes.filter(l => l.incluse).flatMap(l => l.interventionIds || []);
