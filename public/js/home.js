@@ -475,11 +475,11 @@ let modeEditionFavoris = false;
 // Clôture du mois (admins) : du 25 au 7 du mois suivant, rappel de valider
 // les heures d'astreinte du mois tant qu'il reste des interventions non validées.
 let interventionsToutes = [];
-function moisACloturer() {
+// Mois qu'on peut clôturer : seulement les mois TERMINÉS (le mois en cours ne se clôture jamais),
+// les 3 derniers, du plus ancien au plus récent.
+function moisClotures() {
   const d = new Date(), f = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}`;
-  if (d.getDate() >= 25) return f(d);
-  if (d.getDate() <= 7) return f(new Date(d.getFullYear(), d.getMonth() - 1, 1));
-  return null;
+  return [3, 2, 1].map(n => f(new Date(d.getFullYear(), d.getMonth() - n, 1)));
 }
 // ---- Bandeau « urgences » (tout le monde) ----
 // Demandes Critiques encore ouvertes + Urgentes arrivées depuis 3 jours.
@@ -802,7 +802,8 @@ function render() {
     // Clôture du mois (admins) : seulement le mois concerné.
     // Administrateurs : aussi le mois en cours, pour le rappel des heures d'astreinte du mois.
     const d0 = new Date(), moisCourant = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, "0")}`;
-    const mois = estAdmin ? (moisACloturer() || (mountedUser.role === "admin" ? moisCourant : null)) : null;
+    const mois = estAdmin ? moisClotures()[0] : null; // depuis 3 mois : clôtures en retard + mois en cours
+    void moisCourant;
     const u2 = mois ? watchInterventionsDepuis(`${mois}-01`, (l) => { interventionsToutes = l; scheduleRender(); }) : null;
     aCompleterUnsub = () => { u1(); u2 && u2(); };
   }
@@ -883,8 +884,8 @@ function render() {
   }
   let bandeauAstreinte = null; // bandeau jaune de rappel (administrateurs) : heures d'astreinte à valider
   if (["admin", "super_admin"].includes(mountedUser.role)) {
-    const mois = moisACloturer();
-    if (mois) {
+    // Premier mois terminé qui a encore des interventions d'astreinte à valider.
+    for (const mois of moisClotures()) {
       const [ca, cm] = mois.split("-").map(Number);
       // Même calcul que l'écran « Clôture » : seulement les interventions avec un intervenant (pas les appels réglés
       // par téléphone), et pas celles des intervenants au forfait jours (payés en août, relevé annuel).
@@ -892,7 +893,7 @@ function render() {
       const aValider = interventionsToutes.filter(i => !i.supprimeLe && !(i.recurrenceId || i.origine === "planning") && !i.transmis && i.technicien && (i.date || "").startsWith(mois) && (cm === 8 || !forfait(i.technicien))).length;
       const nomMois = new Date(ca, cm - 1, 1).toLocaleDateString("fr-FR", { month: "long" });
       if (aValider && mountedUser.role === "admin") bandeauAstreinte = { mois, titre: `Clôture de ${nomMois} : heures d'astreinte à valider`, detail: `${aValider} intervention${aValider > 1 ? "s" : ""} à valider — relevés d'heures et remboursements km` };
-      if (aValider) notifs.push({ cat: "astreinte", sub: "interventions", mois, icone: "🗓️", texte: `Clôture de ${nomMois} : ${aValider} intervention${aValider > 1 ? "s" : ""} d'astreinte à valider — relevés d'heures et notes de frais km à imprimer`, niveau: "rouge" });
+      if (aValider) { notifs.push({ cat: "astreinte", sub: "interventions", mois, icone: "🗓️", texte: `Clôture de ${nomMois} : ${aValider} intervention${aValider > 1 ? "s" : ""} d'astreinte à valider — relevés d'heures et notes de frais km à imprimer`, niveau: "rouge" }); break; }
     }
     // Rappel permanent pour les administrateurs : heures d'astreinte du mois en cours
     // (déplacements avec intervenant, hors tournées du planning).
@@ -903,9 +904,10 @@ function render() {
       const hm = (h) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`; };
       const nonValidees = l.filter(i => !i.transmis).length;
       const nomMoisC = d.toLocaleDateString("fr-FR", { month: "long" });
-      if (nonValidees && !bandeauAstreinte) bandeauAstreinte = { mois: moisCourant, titre: `Heures d'astreinte de ${nomMoisC} à valider`, detail: `${hm(somme("heures"))}${somme("heuresNuit") ? ` (dont nuit ${hm(somme("heuresNuit"))})` : ""} sur ${l.length} déplacement${l.length > 1 ? "s" : ""} · ${nonValidees} à valider` };
-      notifs.push({ cat: "astreinte", sub: "interventions", icone: "🕒", niveau: nonValidees ? "orange" : "vert",
-        texte: l.length ? `Heures d'astreinte de ${nomMoisC} : ${hm(somme("heures"))}${somme("heuresNuit") ? ` (dont nuit ${hm(somme("heuresNuit"))})` : ""} sur ${l.length} déplacement${l.length > 1 ? "s" : ""}${nonValidees ? ` · ${nonValidees} à valider` : " · tout est validé"}` : `Heures d'astreinte de ${nomMoisC} : aucun déplacement pour l'instant` });
+      // Mois en cours : simple information (il ne se clôture qu'une fois terminé).
+      void nonValidees;
+      notifs.push({ cat: "astreinte", sub: "interventions", icone: "🕒", niveau: "vert",
+        texte: l.length ? `Astreinte de ${nomMoisC} (en cours) : ${hm(somme("heures"))}${somme("heuresNuit") ? ` (dont nuit ${hm(somme("heuresNuit"))})` : ""} sur ${l.length} déplacement${l.length > 1 ? "s" : ""} — à clôturer début ${new Date(d.getFullYear(), d.getMonth() + 1, 1).toLocaleDateString("fr-FR", { month: "long" })}` : `Astreinte de ${nomMoisC} (en cours) : aucun déplacement pour l'instant` });
     }
   }
   if (comDemandes.length && !modulesMasquesPour(mountedUser).includes("suivi-demandes")) {
