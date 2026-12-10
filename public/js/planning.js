@@ -517,8 +517,16 @@ function renderArchiveReleves(container, user) {
 const STATUTS_NOTE_FRAIS = {
   salarie_prive: "Salarié droit privé", salarie_public: "Salarié droit public",
   etudiant: "Étudiants", intervenant: "Intervenant facturation",
-  intervenant_benevole: "Intervenant bénévole",
+  intervenant_benevole: "Intervenant bénévole", sg_maintenance: "SG Maintenance",
 };
+// Sites à cocher du formulaire CG01 (mise à jour du 15/10/2026), colonne par colonne comme sur le papier.
+const SITES_CG01 = [
+  ["Centre équestre", "Rés. Valoria", "Accueil groupes", "EDP LRSY", "EDP FLC", "SG MAINTENANCE"],
+  ["Agro RS", "CS", "La Yole", "Les Prêles", "Le Cap", "Le Mail"],
+  ["Le Relais", "Le Bois blanc", "Les 3 Portes", "Chal/ Noirmoutier", "St Jean de Monts", "St Christophe"],
+  ["Etablières", "DR", "SVDP", "Chal /St Gilles", "SG MAINTENANCE"],
+];
+const normSiteCg = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/^(residence|res\.?)\s+/, "").replace(/[^a-z0-9]/g, "");
 const TARIF_KM = 0.447; // taux officiel CG01 (0,447 €/km)
 // Le technicien est remboursé pour le trajet domicile ↔ service
 // technique (puis prend un véhicule de service pour se rendre sur le
@@ -672,7 +680,7 @@ function renderFicheTechnicien(nom, roles, c) {
               ${Object.entries(STATUTS_NOTE_FRAIS).map(([k, v]) => `<option value="${k}" ${(c.statut || "salarie_prive") === k ? "selected" : ""}>${v}</option>`).join("")}
             </select>
           </label>
-          <label>Site principal (informatif)<input data-fiche-siteprincipal="${esc(nom)}" value="${esc(c.sitePrincipal || '')}" placeholder="ex. Service technique"></label>
+          <label>Site principal (coché sur la note de frais)<input data-fiche-siteprincipal="${esc(nom)}" value="${esc(c.sitePrincipal || '')}" list="cg01-sites" placeholder="ex. SG MAINTENANCE"><datalist id="cg01-sites">${[...new Set(SITES_CG01.flat())].map(x => `<option value="${esc(x)}">`).join("")}</datalist></label>
         </div>
         <label class="fiche-opt"><input type="checkbox" data-fiche-forfait="${esc(nom)}" ${c.forfaitJours ? "checked" : ""}> <span><b>Forfait jours</b> — interventions d'astreinte payées une fois par an, en août (pas de relevé à valider chaque mois)</span></label>
         <label class="fiche-opt"><input type="checkbox" data-fiche-vehicule="${esc(nom)}" ${c.vehiculeService ? "checked" : ""}> <span><b>Véhicule de l'entreprise</b> — se déplace avec un véhicule de service : pas de remboursement km</span></label>
@@ -911,73 +919,80 @@ function imprimerNoteDeFrais(nom, mois, lignes) {
   const nomMois = new Date(annee, moisNum - 1, 1).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
   const coche = (condition) => condition ? "☒" : "☐";
 
+  // Formulaire CG01 mis à jour le 15/10/2026 : identique pour tout le monde (Ecole, Agropolis, Armonia).
+  const cel = "border:1px solid #444;padding:5px";
+  const asso = String(c.association || "ECOLE").toUpperCase();
+  const statut = c.statut || "salarie_prive";
+  const siteCoche = normSiteCg(c.sitePrincipal);
+  let dejaCoche = false; // « SG MAINTENANCE » figure plusieurs fois : une seule case cochée
+  const caseSite = (x) => { const on = !!siteCoche && !dejaCoche && normSiteCg(x) === siteCoche; if (on) dejaCoche = true; return `<div>${coche(on)} ${esc(x)}</div>`; };
+  const colStatut = [["salarie_prive", "Salarié droit privé"], ["salarie_public", "Salarié droit public"], ["etudiant", "Etudiant"], ["intervenant", "Intervenant facturation"], ["intervenant_benevole", "Intervenant bénévole"], ["sg_maintenance", "SG MAINTENANCE"]];
   const html = `
-    <div class="print-fiche" style="background:#fff;color:#111;padding:20px;font-family:Calibri,Arial,sans-serif;font-size:12px">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #333;padding-bottom:8px;margin-bottom:10px">
-        <div style="display:flex;align-items:center;gap:10px">
-          <img src="img/logo-etablieres.png" alt="Groupe Établières" style="height:38px">
-          <div style="font-size:11px;line-height:1.3">Association ECOLE<br>Association AGROPOLIS<br>Association ARMONIA</div>
-        </div>
-        <div style="font-size:10px;text-align:right;line-height:1.4">
-          <b>Codification : CG 01</b><br>Rattachement : CG - Compta/Gestion
+    <div class="print-fiche" style="background:#fff;color:#111;padding:18px 22px;font-family:Calibri,Arial,sans-serif;font-size:11.5px">
+      <div style="display:grid;grid-template-columns:90px 1fr;gap:12px;align-items:start;border:1px solid #444;padding:6px 10px">
+        <img src="img/logo-etablieres.png" alt="Groupe Établières" style="width:80px">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 12px;font-size:9.5px;line-height:1.35">
+          <div><b>Date création :</b> Novembre 2013<br><b>Date MAJ :</b> 15/10/2026<br><b>Type :</b> Formulaire</div>
+          <div><b>Codification : CG 01</b><br>Rattachement : CG - Compta/Gestion</div>
+          <div style="grid-column:1/-1"><b>Destinataires :</b> Collaborateurs association ECOLE, AGROPOLIS, ARMONIA et étudiants.<br><b>Annexe rattachée :</b> ☒ Oui &nbsp;CG01 Note remboursement frais · CG01 Distances kilométriques inter-sites</div>
         </div>
       </div>
-      <h2 style="text-align:center;margin:0 0 10px;font-size:16px;background:#eee;padding:6px">NOTE DE FRAIS DE DEPLACEMENTS – ECOLE &amp; AGROPOLIS &amp; ARMONIA</h2>
-      <p style="margin:0 0 10px;font-style:italic">Merci de compléter toutes les colonnes afin que votre demande soit traitée dans les meilleurs délais.</p>
-      <p style="margin:0 0 4px"><b>NOM Prénom :</b> ${esc(nom)} &nbsp;&nbsp;&nbsp;&nbsp; <b>Mois :</b> ${esc(nomMois)}</p>
-      <p style="margin:0 0 4px"><b>Association :</b> ${coche(!c.association || c.association === "ECOLE")} ECOLE &nbsp; ${coche(c.association === "AGROPOLIS")} AGROPOLIS &nbsp; ${coche(c.association === "ARMONIA")} ARMONIA</p>
-      <p style="margin:0 0 4px"><b>Statut :</b>
-        ${coche((c.statut || "salarie_prive") === "salarie_prive")} Salarié droit privé &nbsp;
-        ${coche(c.statut === "salarie_public")} Salarié droit public &nbsp;
-        ${coche(c.statut === "etudiant")} Étudiants &nbsp;
-        ${coche(c.statut === "intervenant")} Intervenant facturation &nbsp;
-        ${coche(c.statut === "intervenant_benevole")} Intervenant bénévole
-      </p>
-      <p style="margin:0 0 10px"><b>Site principal :</b> ${esc(c.sitePrincipal || "—")}</p>
+      <h2 style="text-align:center;margin:10px 0;font-size:15px;background:#e6e6e6;padding:6px">NOTE DE FRAIS DE DEPLACEMENTS – ECOLE AGROPOLIS ARMONIA</h2>
+      <p style="margin:0 0 6px"><b>NOM Prénom :</b> ${esc(nom)} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <b>Mois :</b> ${esc(nomMois)}</p>
+      <p style="margin:0 0 6px"><b>Association :</b> &nbsp; ${coche(asso === "ECOLE")} ECOLE &nbsp;&nbsp; ${coche(asso === "ARMONIA")} ARMONIA &nbsp;&nbsp; ${coche(asso === "AGROPOLIS")} AGROPOLIS</p>
+      <p style="margin:0 0 2px"><b>Statut :</b></p>
+      <div style="display:grid;grid-template-columns:1.25fr 1fr 0.8fr 1fr 1fr;gap:1px 10px;font-size:10.5px;line-height:1.45">
+        <div>${colStatut.map(([k, l]) => `<div>${coche(statut === k)} ${l}</div>`).join("")}</div>
+        ${SITES_CG01.map(col => `<div>${col.map(caseSite).join("")}</div>`).join("")}
+      </div>
+      <p style="margin:8px 0;text-align:center;font-weight:700;font-size:10.5px;color:#333">Merci de compléter toutes les colonnes afin que votre demande soit traitée dans les meilleurs délais.</p>
 
       <table style="width:100%;border-collapse:collapse;font-size:11px">
         <thead><tr>
-          <th style="border:1px solid #999;padding:5px;background:#eee">DATE</th>
-          <th style="border:1px solid #999;padding:5px;background:#eee">Lieu départ</th>
-          <th style="border:1px solid #999;padding:5px;background:#eee">Ville de destination</th>
-          <th style="border:1px solid #999;padding:5px;background:#eee">Nature la mission</th>
-          <th style="border:1px solid #999;padding:5px;background:#eee">Nbr Km A/R</th>
-          <th style="border:1px solid #999;padding:5px;background:#eee">Frais annexes *<br><span style="font-weight:400;font-size:9px">(Péages, restaurant, parking…)</span></th>
+          <th style="${cel};background:#eee">DATE</th>
+          <th style="${cel};background:#eee">Lieu départ</th>
+          <th style="${cel};background:#eee">Ville de destination</th>
+          <th style="${cel};background:#eee">Nature la mission /<br>MNA concerné</th>
+          <th style="${cel};background:#eee">Nbr Km<br>A/R</th>
+          <th style="${cel};background:#eee">Frais annexes *<br><span style="font-weight:400;font-size:9px">(Péages, restaurant, parking…)</span></th>
         </tr></thead>
         <tbody>
           ${lignes.map(l => `
             <tr>
-              <td style="border:1px solid #999;padding:5px">${new Date(l.date).toLocaleDateString("fr-FR")}</td>
-              <td style="border:1px solid #999;padding:5px">${esc(l.lieuDepart)}</td>
-              <td style="border:1px solid #999;padding:5px">${esc(l.villeDestination)}</td>
-              <td style="border:1px solid #999;padding:5px">${l.numeros ? `<b>${esc(l.numeros)}</b> — ` : ""}${esc(l.nature)}</td>
-              <td style="border:1px solid #999;padding:5px;text-align:center">${l.km}</td>
-              <td style="border:1px solid #999;padding:5px">${esc(l.fraisAnnexes)}</td>
+              <td style="${cel}">${new Date(l.date).toLocaleDateString("fr-FR")}</td>
+              <td style="${cel}">${esc(l.lieuDepart)}</td>
+              <td style="${cel}">${esc(l.villeDestination)}</td>
+              <td style="${cel}">${l.numeros ? `<b>${esc(l.numeros)}</b> — ` : ""}${esc(l.nature)}</td>
+              <td style="${cel};text-align:center">${l.km}</td>
+              <td style="${cel}">${esc(l.fraisAnnexes)}</td>
             </tr>
           `).join("")}
         </tbody>
         <tfoot>
           <tr style="font-weight:700">
-            <td colspan="4" style="border:1px solid #999;padding:5px;text-align:right">TOTAUX</td>
-            <td style="border:1px solid #999;padding:5px;text-align:center">${totalKm.toFixed(1)} km</td>
-            <td style="border:1px solid #999;padding:5px"></td>
+            <td colspan="3" style="border:0;padding:5px;font-weight:400;font-size:10px;vertical-align:top">*<b>Frais annexes :</b> joindre les justificatifs. En cas de repas, indiquer nom et nombre de personnes.</td>
+            <td style="${cel}">TOTAUX</td>
+            <td style="${cel};text-align:center">${totalKm.toFixed(1)} km</td>
+            <td style="${cel}"></td>
           </tr>
         </tfoot>
       </table>
 
-      <div style="display:flex;justify-content:space-between;margin-top:18px;gap:16px">
-        <div style="width:48%;border:1px solid #999;padding:8px;font-size:11px">
-          <b>SIGNATURE DU RESPONSABLE HIERARCHIQUE</b><br><span style="font-size:10px">Avant transmission au siège</span><br><br>
-          Tarif de remboursement du km : ${TARIF_KM.toFixed(3).replace(".", ",")} €
+      <p style="font-size:10px;margin:10px 0 4px;font-style:italic">Dans le cas d'un remboursement par virement, merci de cocher la case ci-dessous et de joindre un RIB :</p>
+      <p style="font-size:10px;margin:0 0 3px">☐ Je souhaite que le remboursement de mes frais générés dans le cadre de ma mission soit effectué par virement.</p>
+      <p style="font-size:10px;margin:0"><b>Je joins à la présente autorisation un RIB</b> et j'accepte donc de communiquer mes coordonnées bancaires afin d'obtenir le remboursement de mes déplacements et frais par virement bancaire pour toutes mes interventions auprès de l'association ainsi que pour mes prochaines interventions sauf avis contraire de ma part.</p>
+
+      <div style="display:flex;justify-content:space-between;margin-top:14px;gap:16px">
+        <div style="width:48%;border:1px solid #444;padding:8px;font-size:11px;text-align:center;min-height:80px">
+          <b>SIGNATURE DU MANAGER</b><br><u><b>Avant</b></u> transmission au siège<br><br><br>
+          <i>Tarif de remboursement du km : ${TARIF_KM.toFixed(3)} €</i>
         </div>
-        <div style="width:48%;border:1px solid #999;padding:8px;font-size:11px;text-align:center">
+        <div style="width:48%;border:1px solid #444;background:#e6e6e6;padding:8px;font-size:11px;text-align:center;min-height:80px">
           <b>SIGNATURE DU DEMANDEUR</b>
         </div>
       </div>
-      <p style="font-size:10px;margin:10px 0 0">*Frais annexes : joindre les justificatifs. En cas de repas, indiquer nom et nombre de personnes.</p>
-      <p style="font-size:10px;margin:10px 0 4px">Dans le cas d'un remboursement par virement, merci de cocher la case ci-dessous et de joindre un RIB :</p>
-      <p style="font-size:10px;margin:0">☐ Je souhaite que le remboursement de mes frais générés dans le cadre de ma mission soit effectué par virement. Je joins à la présente autorisation un RIB et j'accepte donc de communiquer mes coordonnées bancaires afin d'obtenir le remboursement de mes déplacements et frais par virement bancaire pour toutes mes interventions auprès de l'association ainsi que pour mes prochaines interventions sauf avis contraire de ma part.</p>
-      <p style="font-size:9px;color:#666;margin-top:12px">Le nombre de kms déclarés doit s'appuyer sur le trajet le plus court proposé par MAPPY entre la ville de la résidence administrative du salarié (lieu de travail habituel) et la ville de déplacement. C'est sur cette base que se fera le remboursement. Un forfait est appliqué lors des déplacements entre les sites (CG11).</p>
+      <p style="font-size:9.5px;margin-top:10px">ℹ️ Le nombre de kms déclarés doit s'appuyer sur le trajet le plus court proposé par MAPPY entre la ville de la résidence administrative du salarié (lieu de travail habituel) et la ville de déplacement. C'est sur cette base que se fera le remboursement. Un forfait est appliqué lors des déplacements entre les sites (CG11)</p>
+      <p style="font-size:9.5px;text-align:center;margin:6px 0 0;color:#444">Document interne – Groupe Etablières</p>
     </div>
   `;
 

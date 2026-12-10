@@ -361,7 +361,7 @@ function editionHTML() {
   return `<section class="ea-bloc ea-edit">
     <h2>✏️ Pense-bête — ajouter un rappel</h2>
     <form class="ea-form">
-      <input name="texte" required maxlength="140" placeholder="Ex. Passage du contrôleur SSI au lycée, livraison de gaz…">
+      <textarea name="texte" required maxlength="500" rows="2" oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'" placeholder="Ex. Passage du contrôleur SSI au lycée, livraison de gaz…"></textarea>
       <input name="date" type="date">
       <label><input type="checkbox" name="important"> ⭐ Important</label>
       <button>➕ Ajouter</button>
@@ -481,7 +481,7 @@ const STYLE_V2 = `<style>
   .eb-abs-n{display:flex;flex-wrap:wrap;gap:8px}.eb-abs-n b{font-size:28px;font-weight:800;background:#0d1526;border:1px solid #334155;border-radius:10px;padding:2px 12px}
   .eb-abs-vide{font-size:26px;font-weight:700;color:#86efac;margin-top:6px}
   .eb-jour-c{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
-  .eb-jour .eb-m b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .eb-jour .eb-m b{white-space:pre-wrap;overflow-wrap:anywhere}
   .eb-rot-t{margin:6px 0 8px;font-size:17px;font-weight:800;letter-spacing:.08em;color:#64748b;text-transform:uppercase}
   .eb-rot{display:grid}.eb-page{grid-area:1/1;opacity:0;transform:translateX(60px);transition:opacity .9s ease,transform .9s cubic-bezier(.2,.8,.2,1);pointer-events:none}
   .eb-page.on{opacity:1;transform:none;pointer-events:auto}
@@ -535,7 +535,7 @@ const STYLE_V2 = `<style>
   .eb-tech b{text-align:right;font-size:32px}
   .eb-sem{margin-top:14px;font-size:21px;color:#94a3b8}.eb-sem b{color:#fff}.eb-sem span{display:block;color:#86efac;margin-top:4px}
   .eb-m{display:flex;flex-direction:column;padding:10px 14px;border-radius:12px;background:#0d1526;margin-bottom:10px;border-left:6px solid #475569}
-  .eb-m span{font-size:18px;color:#94a3b8;font-weight:700}.eb-m span::first-letter{text-transform:uppercase}.eb-m b{font-size:25px;font-weight:600}
+  .eb-m span{font-size:18px;color:#94a3b8;font-weight:700}.eb-m span::first-letter{text-transform:uppercase}.eb-m b{font-size:25px;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere}
   .eb-m.auj{border-left-color:#f97316}.eb-m.auj span{color:#fdba74}.eb-m.dem{border-left-color:#eab308}.eb-m.retard{border-left-color:#ef4444}.eb-m.imp b{color:#fde68a}
   .eb-n{padding:10px 0;border-bottom:1px solid #1e2a44;font-size:24px}.eb-n span{color:#94a3b8}.eb-n p{margin:3px 0 0;font-size:21px;color:#cbd5e1;line-height:1.3}.eb-n small{color:#64748b;font-size:17px}
   .eb-dim{color:#64748b;font-size:22px}
@@ -598,7 +598,7 @@ const STYLE = `<style>
   .ea-m.auj{border-left-color:#e04848;background:#2a1720}.ea-m.dem{border-left-color:#f0a020}.ea-m.semaine{border-left-color:#3b7be0}.ea-m.retard{border-left-color:#e04848;opacity:.85}
   .ea-m.important .ea-m-t{font-weight:800}
   .ea-m-q{font-size:.78em;color:var(--ea-dim)}.ea-m.auj .ea-m-q{color:#ff9b9b;font-weight:800}
-  .ea-m-t{font-size:1.1em}
+  .ea-m-t{font-size:1.1em;white-space:pre-wrap;overflow-wrap:anywhere}
   .ea-ast-l{display:flex;align-items:baseline;gap:12px;font-size:1.15em;padding:4px 0}.ea-ast-l span{font-size:.75em;font-weight:800;background:#3b7be0;border-radius:6px;padding:1px 8px}.ea-ast-l em{font-style:normal;color:#ffd27a;margin-left:auto}
   .ea-n{display:flex;flex-direction:column;gap:2px;padding:7px 0;border-bottom:1px solid var(--ea-bord);font-size:.92em}.ea-n:last-child{border-bottom:none}
   .ea-n-l1{display:flex;align-items:baseline;gap:8px;white-space:nowrap;overflow:hidden}.ea-n-l1 b{flex:none;max-width:75%;overflow:hidden;text-overflow:ellipsis}.ea-n-l1 .ea-num{flex:none}.ea-n-loc{color:var(--ea-dim);overflow:hidden;text-overflow:ellipsis}
@@ -623,13 +623,13 @@ const STYLE = `<style>
   .ea-edit{position:absolute;top:150px;left:34px;right:34px;z-index:5;max-height:860px;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.6);font-size:20px}
   .ea-edit-liste div{font-size:18px!important}
   .ea-form{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-  .ea-form input[name=texte]{flex:1;min-width:240px}
+  .ea-form [name=texte]{flex:1;min-width:240px;resize:vertical;font:inherit;line-height:1.35}
   .ea-form input{background:#0b1220;color:var(--ea-txt);border:1px solid var(--ea-bord);border-radius:8px;padding:9px 10px;font:inherit;font-size:20px}
   .ea-form label{font-size:14px;display:flex;gap:6px;align-items:center}
   .ea-form button,.ea-edit-liste button{background:#1baf7a;color:#fff;border:none;border-radius:8px;padding:9px 14px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
   .ea-edit-liste{margin-top:12px;display:flex;flex-direction:column;gap:6px}
   .ea-edit-liste div{display:grid;grid-template-columns:110px 1fr auto auto;gap:10px;align-items:center;font-size:14px;padding:6px 0;border-bottom:1px solid var(--ea-bord)}
-  .ea-edit-liste span,.ea-edit-liste small{color:var(--ea-dim)}.ea-edit-liste button{background:none;padding:4px}
+  .ea-edit-liste span,.ea-edit-liste small{color:var(--ea-dim)}.ea-edit-liste b{white-space:pre-wrap;overflow-wrap:anywhere}.ea-edit-liste button{background:none;padding:4px}
   .ea-aide{color:var(--ea-dim);font-size:13px;margin:10px 0 0}
 </style>`;
 
@@ -643,7 +643,7 @@ function pbRender() {
   const tri = [...pbMemos].sort((a, b) => (a.date ? 0 : 1) - (b.date ? 0 : 1) || String(a.date || "").localeCompare(String(b.date || "")));
   const passes = tri.filter(m => m.date && joursEntre(auj, m.date) < -1), actifs = tri.filter(m => !passes.includes(m));
   const ligne = (m) => pbEdit === m.id ? `<form class="pb-l pb-form" data-pb-maj="${esc(m.id)}">
-      <input name="texte" value="${esc(m.texte)}" required maxlength="140"><input name="date" type="date" value="${esc(m.date || "")}">
+      <textarea name="texte" required maxlength="500" rows="2" oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'">${esc(m.texte)}</textarea><input name="date" type="date" value="${esc(m.date || "")}">
       <label><input type="checkbox" name="important" ${m.important ? "checked" : ""}> ⭐</label>
       <button class="add-btn">💾 Enregistrer</button><button type="button" class="nav-btn" data-pb-annuler>Annuler</button></form>`
     : `<div class="pb-l ${m.date && joursEntre(auj, m.date) < 0 ? "passe" : ""}">
@@ -654,7 +654,8 @@ function pbRender() {
     .pb{max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
     .pb-form{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
     .pb-tele{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-    .pb-form input[name=texte]{flex:1;min-width:220px}
+    .pb-form [name=texte]{flex:1;min-width:220px;resize:vertical;line-height:1.35;padding:9px 10px;border-radius:8px;border:1px solid var(--border);background:var(--panel-alt);color:var(--text);font:inherit}
+    .pb-l b{white-space:pre-wrap;overflow-wrap:anywhere}
     .pb-form input{padding:9px 10px;border-radius:8px;border:1px solid var(--border);background:var(--panel-alt);color:var(--text);font:inherit}
     .pb-l{display:grid;grid-template-columns:200px minmax(0,1fr) auto auto auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)}
     .pb-l.pb-form{display:flex}
@@ -665,7 +666,7 @@ function pbRender() {
   </style><div class="pb">
     <div class="form-card"><h3 style="margin:0 0 6px">📌 Pense-bête de l'atelier</h3>
       <p class="hint" style="margin:0 0 10px">Ce que tu ajoutes ici s'affiche tout de suite sur la télé de l'atelier. Un rappel daté disparaît de la télé le lendemain de sa date.</p>
-      <form class="pb-form" data-pb-ajout><input name="texte" required maxlength="140" placeholder="Ex. Passage du contrôleur SSI au lycée"><input name="date" type="date"><label><input type="checkbox" name="important"> ⭐ Important</label><button class="add-btn">➕ Ajouter</button></form></div>
+      <form class="pb-form" data-pb-ajout><textarea name="texte" required maxlength="500" rows="2" oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'" placeholder="Ex. Passage du contrôleur SSI au lycée"></textarea><input name="date" type="date"><label><input type="checkbox" name="important"> ⭐ Important</label><button class="add-btn">➕ Ajouter</button></form></div>
     <div class="form-card pb-tele"><b>📺 Télécommande de la télé</b>
       <span class="hint">Son des nouvelles urgences :</span>
       <button class="nav-btn" data-pb-son="1">🔔 Activer</button><button class="nav-btn" data-pb-son="0">🔕 Couper</button>
