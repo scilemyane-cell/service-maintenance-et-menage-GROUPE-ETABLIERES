@@ -2102,15 +2102,17 @@ function renderPlanningAbsences(allPeople, perms) {
   const LETTRES = ["D", "L", "M", "M", "J", "V", "S"];
   const nomMois = debut.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
   const cellule = (p, d) => {
-    const k = dateKey(d), we = d.getDay() === 0 || d.getDay() === 6, ferie = HOLIDAYS.get?.(k);
+    // Samedi : jour ouvrable non travaillé, mais posable en congé (la convention impose 6 samedis de congé) :
+    // une absence qui le couvre s'affiche. Dimanche et jours fériés restent masqués.
+    const k = dateKey(d), we = d.getDay() === 0, samedi = d.getDay() === 6, ferie = HOLIDAYS.get?.(k);
     const a = state.absences.find(x => x.person === p && x.start <= k && x.end >= k && compteCeJour(x, d));
-    const cls = ["pa-j", we ? "we" : "", ferie ? "ferie" : "", k === kAuj ? "auj" : ""].filter(Boolean).join(" ");
+    const cls = ["pa-j", we || samedi ? "we" : "", ferie ? "ferie" : "", k === kAuj ? "auj" : ""].filter(Boolean).join(" ");
     // Case libre : cliquer (ou glisser sur plusieurs jours) pour créer une absence.
     const libre = perms.canManageAbsences ? ` data-pa-p="${esc(p)}" data-pa-k="${k}"` : "";
     if (!a || we || ferie) return `<td class="${cls}${perms.canManageAbsences && !a ? " pa-libre" : ""}" ${ferie ? `title="${esc(ferie)}"` : ""}${!a ? libre : ""}></td>`;
     const t = TYPES_ABS_PLAN[a.type] || TYPES_ABS_PLAN.arret;
     const titre = `${p} — ${a.type === "rtt" ? libelleRtt(p) : t.l} du ${fmtShort(new Date(a.start))} au ${fmtShort(new Date(a.end))}${a.note ? " · " + a.note : ""}`;
-    return `<td class="${cls} abs" style="background:${t.c};color:${t.t}" title="${esc(titre)}" ${perms.canManageAbsences ? `data-edit-abs="${a.id}"` : ""}>${t.i}</td>`;
+    return `<td class="${cls.replace(" we", "")} abs" style="background:${t.c};color:${t.t}" title="${esc(titre)}" ${perms.canManageAbsences ? `data-edit-abs="${a.id}"` : ""}>${t.i}</td>`;
   };
   return `
     <style>
@@ -2143,7 +2145,7 @@ function renderPlanningAbsences(allPeople, perms) {
         <button class="nav-btn" data-pa-mois="-1">◀</button>
         <b>📅 ${esc(nomMois)}</b>
         <button class="nav-btn" data-pa-mois="1">▶</button>
-        <span class="hint" style="margin-left:auto">Planning des absences (6 semaines) — à comparer avec Eurécia${perms.canManageAbsences ? " · clic sur une case vide (ou glisser sur plusieurs jours) pour ajouter une absence · clic sur une absence pour la corriger" : ""}</span>
+        <span class="hint" style="margin-left:auto">Planning des absences (6 semaines) — à comparer avec Eurécia · samedis posables en congé${perms.canManageAbsences ? " · clic sur une case vide (ou glisser sur plusieurs jours) pour ajouter une absence · clic sur une absence pour la corriger" : ""}</span>
       </div>
       <div class="pa-wrap"><table class="pa-t">
         <thead>
