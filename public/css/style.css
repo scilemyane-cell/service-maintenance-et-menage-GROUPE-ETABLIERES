@@ -5163,10 +5163,8 @@ body:not(.accueil-gmao) .poste-info { color: var(--text-muted, #6b7280); }
 @media (max-width:600px){.rv-tab{font-size:12px}.rv-tab th,.rv-tab td{padding-right:6px}.rv-tab input{width:84px;padding:5px 6px}.rv-tab .rv-ctx{font-size:11px}}
 
 /* ===== ⚙️ Paramètres d'une tuile : bouton dans la barre d'onglets + panneau latéral ===== */
-.tab-gear-btn{margin-left:auto;align-self:center;flex:0 0 auto;width:40px;height:40px;border-radius:12px;border:1px solid var(--border);background:var(--panel);color:var(--text);font-size:18px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:transform .25s,border-color .2s}
-.tab-gear-btn:hover{border-color:var(--gold);transform:rotate(45deg)}
-.tabs[data-nb="1"] .tab-gear-btn{margin-left:auto}
-@media (max-width:700px){ body:not(.accueil-gmao) .tabs .tab-gear-btn{grid-column:1/-1;justify-self:end;width:auto;padding:0 14px;height:36px;font-size:14px;font-weight:700} body:not(.accueil-gmao) .tabs .tab-gear-btn::after{content:" Paramètres";margin-left:6px;font:700 12.5px "Montserrat",system-ui,sans-serif} }
+/* Onglet « ⚙️ Paramètres » : même aspect et même place que les autres onglets (juste après le dernier), dans toutes les tuiles */
+.tab-gear-btn .tab-ico{display:inline-block;transition:transform .25s}.tab-gear-btn:hover .tab-ico{transform:rotate(45deg)}
 body.ptu-ouvert{overflow:hidden}
 .ptu{position:fixed;inset:0;z-index:9000}
 .ptu-fond{position:absolute;inset:0;background:rgba(8,14,28,.45);animation:ptu-fondu .2s ease-out}

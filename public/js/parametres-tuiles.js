@@ -43,7 +43,10 @@ function entree(categorieId) {
   if (categorieId?.startsWith("disp-")) {
     const d = categorieId.slice(5);
     return {
-      sections: [section("🧽 Réglages du dispositif", "", (c, u) => import("./parametres.js").then(m => m.mountParametresDispositif(c, u, d)))],
+      sections: [
+        section("🧽 Réglages du dispositif", "", (c, u) => import("./parametres.js").then(m => m.mountParametresDispositif(c, u, d))),
+        section("⏱️ Seuils d'alerte des heures", "Dépassement hebdomadaire et moyenne glissante, affichés dans l'onglet Heures.", (c) => import("./heures.js").then(m => m.mountParametresHeures(c))),
+      ],
       listes: ["poubelles.flux"],
     };
   }

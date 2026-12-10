@@ -48,6 +48,29 @@ function slidingAverageBreaches(byWeek, nbSemaines, seuil) {
   return breaches;
 }
 
+// Seuils d'alerte des heures : réglés dans l'onglet ⚙️ Paramètres de la tuile.
+export function mountParametresHeures(c) {
+  let p0 = null;
+  const dessiner = () => {
+    if (!document.contains(c) || c.contains(document.activeElement)) return;
+    const p = p0 || params;
+    c.innerHTML = `<p class="hint" style="margin:0 0 8px">Valeurs indicatives, à valider avec un service RH/juridique.</p>
+      <div class="form-grid">
+        <label>Seuil hebdomadaire (h)<input type="number" step="0.5" min="0" data-hp="seuilSemaine" value="${p.seuilSemaine}"></label>
+        <label>Nombre de semaines pour la moyenne<input type="number" step="1" min="1" data-hp="nbSemainesMoyenne" value="${p.nbSemainesMoyenne}"></label>
+        <label>Seuil de moyenne (h/semaine)<input type="number" step="0.5" min="0" data-hp="seuilMoyenne" value="${p.seuilMoyenne}"></label>
+      </div>
+      <button class="add-btn" data-hp-ok style="margin-top:8px">💾 Enregistrer</button>`;
+    c.querySelector("[data-hp-ok]").onclick = async () => {
+      const v = (k) => parseFloat(c.querySelector(`[data-hp="${k}"]`).value);
+      const p1 = p0 || params;
+      try { await saveHeuresParams({ seuilSemaine: v("seuilSemaine") || p1.seuilSemaine, nbSemainesMoyenne: Math.round(v("nbSemainesMoyenne")) || p1.nbSemainesMoyenne, seuilMoyenne: v("seuilMoyenne") || p1.seuilMoyenne }); window.toast?.("✓ Seuils enregistrés"); }
+      catch (e) { window.toast?.("❌ " + (e?.message || e)); }
+    };
+  };
+  const u = watchHeuresParams((p) => { if (!document.contains(c)) { u?.(); return; } p0 = p; dessiner(); });
+  dessiner();
+}
 export function mountHeures(container, user) {
   cleanup();
   mountedContainer = container;
@@ -217,7 +240,7 @@ function renderReview(container, user) {
 
   container.innerHTML = `
     <div class="stack">
-      ${canValidate ? `
+      ${false ? `
       <details class="names-editor">
         <summary>⚙️ Paramètres des seuils d'alerte</summary>
         <p class="hint" style="margin-top:10px">Ces valeurs sont indicatives, à valider avec un service RH/juridique — elles ne constituent pas un calcul juridiquement certifié.</p>

@@ -1033,7 +1033,7 @@
       ${category ? `
       <nav class="tabs ${reorgOnglets ? "tabs-reorg" : ""}" id="tabs-nav" style="--nb-onglets:${Math.min(3, categorySubtabsFor(category, eff).length)}" data-nb="${categorySubtabsFor(category, eff).length}">
         ${categorySubtabsFor(category, eff).map(s => `<button class="tab-btn ${s.id===currentSubtab?'active':''}" data-subtab="${s.id}"><span class="tab-ico">${s.icon}</span><span class="tab-lib">${s.label}</span></button>`).join("")}
-      ${aDesParametres(category.id, eff.role) ? `<button type="button" class="tab-gear-btn" id="tab-gear-btn" title="Paramètres de « ${escapeHtml(category.label)} »" aria-label="Paramètres de ${escapeHtml(category.label)}">⚙️</button>` : ""}
+      ${aDesParametres(category.id, eff.role) ? `<button type="button" class="tab-btn tab-gear-btn" id="tab-gear-btn" title="Paramètres de « ${escapeHtml(category.label)} »"><span class="tab-ico">⚙️</span><span class="tab-lib">Paramètres</span></button>` : ""}
       ${eff.role === "super_admin" && !eff.apercu && categorySubtabsFor(category, eff).length > 1 ? `<button type="button" class="tab-reorg-btn ${reorgOnglets ? "on" : ""}" id="tab-reorg-btn" title="Réorganiser les onglets">${reorgOnglets ? "✓ Terminé" : "↕️"}</button>` : ""}
       </nav>` : ""}
       <main class="content" id="content"></main>
