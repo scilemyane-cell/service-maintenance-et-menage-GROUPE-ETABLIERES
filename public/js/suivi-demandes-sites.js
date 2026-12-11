@@ -709,7 +709,10 @@ export function renderParSite(container, lignes, { toggleHTML, onToggle, perms, 
     // Technicien : ses sites attribués d'abord. Superviseur : filtre par technicien.
     const attribues = estTech && uid ? tous.filter(s => techsDuSite(s.nom).includes(uid)).sort(tri) : [];
     const dejaVu = new Set(attribues.map(s => s.nom));
-    const filtreTech = !estTech && st.tech ? (s) => techsDuSite(s.nom).includes(st.tech) : null;
+    // Filtre par personne : ses sites, plus les sites où une demande lui est attribuée
+    // (utile pour qui n'a pas de site : Harmonie, un superviseur…).
+    const sitesAttribDe = (id) => new Set(toutesLignes.filter(l => l.attribueA === id && !l.lieeA && !TRAITE(l.statut)).map(l => l.site));
+    const filtreTech = !estTech && st.tech ? ((sa2) => (s) => techsDuSite(s.nom).includes(st.tech) || sa2.has(s.nom))(sitesAttribDe(st.tech)) : null;
     // Superviseur (sans filtre) : sites rangés par technicien, puis les non attribués.
     const groupes = !estTech && !st.tech ? techs.map(t => ({ t, sites: tous.filter(s => techsDuSite(s.nom).includes(t.uid)).sort(tri) })).filter(g => g.sites.length) : [];
     const parTech = groupes.length > 0;
@@ -767,6 +770,17 @@ export function renderParSite(container, lignes, { toggleHTML, onToggle, perms, 
             <div class="dps-aa-txt"><span class="dps-num">${esc(l.n)}</span>${badgeUrg(l.urgence)}<b>${esc(l.site)}</b>${l.local ? ` <small>📍 ${esc(l.local)}</small>` : ""}<p>${esc((l.descr || "").slice(0, 140)) || "<i>Sans descriptif</i>"}</p><button type="button" class="dps-aa-voir" data-ouvrir-dem="${esc(l.id)}" data-ouvrir-site="${esc(l.site)}">✏️ Ouvrir le ticket / modifier</button></div>
             <div class="dps-aa-choix">${techsDuSite(l.site).filter(id => techs.some(t => t.uid === id)).map(id => `<button type="button" class="dps-aa-rapide" data-attrib-rapide="${esc(l.id)}|${esc(id)}">👷 ${esc(nomDe(id))}</button>`).join("")}${selectAttribHTML(l)}</div>
           </div>`).join("")}${aa.length > 30 ? `<div class="hint">+ ${aa.length - 30} autre(s)</div>` : ""}</div>
+      </section>` : "";
+      })() : ""}
+      ${uid ? (() => {
+        // « Attribuées à moi » : toutes les demandes confiées à la personne, quel que soit le site
+        // (même sans site attribué). Un clic ouvre la demande.
+        const mes = toutesLignes.filter(l => l.attribueA === uid && !l.lieeA && !TRAITE(l.statut))
+          .sort((a, b) => ((ORDRE_URG[a.urgence] ?? 9) - (ORDRE_URG[b.urgence] ?? 9)) || String(a.date || "").localeCompare(String(b.date || "")));
+        return mes.length ? `
+      <section class="dps-mes-attrib">
+        <div class="dps-valid-tete"><h3>📌 ${mes.length} demande${mes.length > 1 ? "s" : ""} attribuée${mes.length > 1 ? "s" : ""} à moi</h3><p>Quel que soit le site. Clique pour ouvrir.</p></div>
+        <div class="dps-trouvees-liste">${mes.map(l => `<button type="button" class="dps-trouvee" data-ouvrir-dem="${esc(l.id)}" data-ouvrir-site="${esc(l.site)}"><b>${esc(l.n)}</b>${badgeUrg(l.urgence)}<span>${esc(l.site)}${l.local ? ` · ${esc(l.local)}` : ""} — ${esc((l.descr || "").slice(0, 80))}</span><em>${EN_ATTENTE_VALID(l.statut) ? "⏳ à valider" : esc(l.statut || "à traiter")}</em></button>`).join("")}</div>
       </section>` : "";
       })() : ""}
       ${estTech ? `<label class="dps-case dps-toutvoir"><input type="checkbox" id="dps-toutvoir" ${st.toutVoir ? "checked" : ""}> 👀 Voir aussi les demandes des autres</label>` : ""}
