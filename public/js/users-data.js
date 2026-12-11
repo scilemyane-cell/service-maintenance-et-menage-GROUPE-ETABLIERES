@@ -3,12 +3,25 @@ import { db } from "./firebase-init.js";
 import { doc, setDoc, updateDoc, collection, onSnapshot } from "./firestore-compte.js";
 
 export const watchUsers = partager("users", watchUsersBrut);
+// Écoute partagée pour toute la session : si elle tombe en erreur (réseau, jeton expiré
+// sur tablette…), on la relance au lieu de rester sur une liste vide — sinon plus aucun
+// technicien n'apparaissait dans les menus (« Attribuée à » ne proposait que les entreprises).
 function watchUsersBrut(callback) {
-  return onSnapshot(collection(db, "users"), (snap) => {
-    const list = [];
-    snap.forEach((d) => list.push({ uid: d.id, ...d.data() }));
-    callback(list.sort((a, b) => (a.nom || a.email || "").localeCompare(b.nom || b.email || "")));
-  }, (err) => { console.error("watchUsers:", err); callback([]); });
+  let unsub = null, arret = false, essai = 0, recu = false;
+  const demarrer = () => {
+    unsub = onSnapshot(collection(db, "users"), (snap) => {
+      essai = 0; recu = true;
+      const list = [];
+      snap.forEach((d) => list.push({ uid: d.id, ...d.data() }));
+      callback(list.sort((a, b) => (a.nom || a.email || "").localeCompare(b.nom || b.email || "")));
+    }, (err) => {
+      console.error("watchUsers:", err);
+      if (!recu) callback([]);
+      if (!arret) setTimeout(() => { if (!arret) demarrer(); }, Math.min(30000, 2000 * 2 ** essai++));
+    });
+  };
+  demarrer();
+  return () => { arret = true; unsub?.(); };
 }
 
 export async function updateUser(uid, fields) {

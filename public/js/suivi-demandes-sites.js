@@ -571,7 +571,7 @@ export function renderParSite(container, lignes, { toggleHTML, onToggle, perms, 
     const duSite = techsDuSite(l.site).map(nomDe).filter(Boolean);
     return `<label class="dps-attrib-sel">Attribuée à<select data-attrib="${esc(l.id)}">
       <option value="">— Personne${duSite.length ? ` (suit le site : ${esc(duSite.join(", "))})` : ""} —</option>
-      ${techs.map(t => `<option value="${esc(t.uid)}" ${l.attribueA === t.uid ? "selected" : ""}>👷 ${esc(t.nom || t.email)}${techsDuSite(l.site).includes(t.uid) ? " ★" : ""}</option>`).join("")}
+      <optgroup label="👷 Techniciens">${techs.length ? techs.map(t => `<option value="${esc(t.uid)}" ${l.attribueA === t.uid ? "selected" : ""}>👷 ${esc(t.nom || t.email)}${techsDuSite(l.site).includes(t.uid) ? " ★" : ""}</option>`).join("") : `<option disabled>⏳ Liste des techniciens en chargement… (recharge la page si ça dure)</option>`}</optgroup>
       <optgroup label="🏢 Entreprises extérieures">
         ${l.attribueA === "ext" && !ficheEntreprise(l.attribueANom) ? `<option value="ext:${esc(l.attribueANom)}" selected>🏢 ${esc(l.attribueANom)}</option>` : ""}
         ${ent.liste.map(e => `<option value="ext:${esc(e.nom)}" ${l.attribueA === "ext" && cleEnt(l.attribueANom) === cleEnt(e.nom) ? "selected" : ""}>🏢 ${esc(e.nom)}${e.metier ? ` — ${esc(e.metier)}` : ""}</option>`).join("")}

@@ -208,8 +208,11 @@ export function mountSuiviDemandesTab(container, user) {
   if (!unsubUsers) unsubUsers = watchUsers((l) => {
     const u = l.filter(x => !x.supprimeLe && voitSuivi(x));
     if (memeDonnees("suivi-utilisateurs", u)) return;
+    const etaitVide = !utilisateurs.length;
     utilisateurs = u;
-    if (state.demandes && mountedContainer) redessinDonnees("suivi", () => render(mountedContainer), mountedContainer);
+    // Liste des personnes qui arrive (ou revient) : redessin immédiat, sinon les menus
+    // « Attribuée à » restaient sans technicien.
+    if (state.demandes && mountedContainer) { if (etaitVide) render(mountedContainer); else redessinDonnees("suivi", () => render(mountedContainer), mountedContainer); }
   });
 }
 
