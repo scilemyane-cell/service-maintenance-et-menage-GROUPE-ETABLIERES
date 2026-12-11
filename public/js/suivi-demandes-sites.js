@@ -772,8 +772,8 @@ export function renderParSite(container, lignes, { toggleHTML, onToggle, perms, 
           </div>`).join("")}${aa.length > 30 ? `<div class="hint">+ ${aa.length - 30} autre(s)</div>` : ""}</div>
       </section>` : "";
       })() : ""}
-      ${uid ? (() => {
-        // « Attribuées à moi » : toutes les demandes confiées à la personne, quel que soit le site
+      ${uid && !perms.isTech ? (() => {
+        // « Attribuées à moi » (pas pour les techniciens : ils voient déjà leurs demandes sur leurs sites) : toutes les demandes confiées à la personne, quel que soit le site
         // (même sans site attribué). Un clic ouvre la demande.
         const mes = toutesLignes.filter(l => l.attribueA === uid && !l.lieeA && !TRAITE(l.statut))
           .sort((a, b) => ((ORDRE_URG[a.urgence] ?? 9) - (ORDRE_URG[b.urgence] ?? 9)) || String(a.date || "").localeCompare(String(b.date || "")));
