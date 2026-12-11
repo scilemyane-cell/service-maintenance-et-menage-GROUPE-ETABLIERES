@@ -67,12 +67,25 @@ async function enregistrerChamp(el, uid, champs) {
 }
 
 async function createUserAccount(email, password, nom, role, avecAccesDefaut = true) {
+  // Email en minuscules et sans espace, nom sans espace en trop : évite les comptes
+  // introuvables à la connexion ou mal rattachés (à corriger ensuite dans la console Firebase).
+  email = String(email || "").trim().toLowerCase(); nom = String(nom || "").trim().replace(/\s+/g, " ");
+  const profil = avecAccesDefaut ? profilInitial(nom, role, email) : { nom, role, email };
   const secondaryApp = initializeApp(firebaseConfig, "secondary-" + Date.now());
   const secondaryAuth = getAuth(secondaryApp);
   try {
     const cred = await createUserWithEmailAndPassword(secondaryAuth, email, password);
-    await createUserProfile(cred.user.uid, avecAccesDefaut ? profilInitial(nom, role, email) : { nom, role, email });
-    await signOut(secondaryAuth);
+    try {
+      await createUserProfile(cred.user.uid, profil);
+    } catch (e) {
+      // L'accès est créé mais pas le profil (réseau, droits…) : au lieu de laisser un compte
+      // « fantôme » à réparer dans Firebase, le profil est préparé et se rattachera tout seul
+      // à la première connexion de la personne.
+      console.error("profil:", e);
+      await preparerCompteEnAttente(email, profil);
+      window.toast?.("⚠ Profil enregistré en attente : il sera rattaché à sa première connexion.");
+    }
+    await signOut(secondaryAuth).catch(() => {});
     return cred.user.uid;
   } finally {
     await deleteApp(secondaryApp);
@@ -244,7 +257,7 @@ function renderUtilisateurs(container) {
     document.getElementById("nu-password").value = newUserForm.password;
   });
   document.getElementById("nu-create").addEventListener("click", async () => {
-    const { email, password, nom, role } = newUserForm;
+    const email = (newUserForm.email || "").trim().toLowerCase(), nom = (newUserForm.nom || "").trim(), { password, role } = newUserForm;
     const resultBox = document.getElementById("nu-result");
     if (!email || !password || !nom) { afficherResultat(resultBox, `<p class="hint" style="color:var(--red)">Email, nom et mot de passe sont obligatoires.</p>`); return; }
     if (password.length < 6) { afficherResultat(resultBox, `<p class="hint" style="color:var(--red)">Le mot de passe doit faire au moins 6 caractères.</p>`); return; }
