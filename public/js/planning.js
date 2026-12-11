@@ -808,11 +808,13 @@ function attacherFicheTechnicienListeners() {
 // rien afficher — réutilisé à la fois pour l'aperçu modifiable et pour
 // l'impression finale, qui part des valeurs éventuellement corrigées
 // dans l'aperçu plutôt que de tout recalculer depuis les interventions.
-function calculerLignesNoteFrais(nom, mois, touteLHistoire = false) {
+// reedition : refaire la note d'un mois dont le remboursement a déjà été demandé
+// (jours déjà marqués inclus, mois seul) — rien n'est modifié dans les interventions.
+function calculerLignesNoteFrais(nom, mois, touteLHistoire = false, { reedition = false } = {}) {
   const c = state.coordonnees[nom] || {};
   const kmAllerRetour = c.kmDomicileService || 0;
   const interventionsRetenues = state.interventions
-    .filter(i => estIntervenant(i, nom) && i.date && !(i.recurrenceId || i.origine === "planning") && !i.fraisRembourse && !i.vehiculeService && !c.vehiculeService && (touteLHistoire || i.date.startsWith(mois)))
+    .filter(i => estIntervenant(i, nom) && i.date && !(i.recurrenceId || i.origine === "planning") && !i.supprimeLe && (reedition ? i.fraisRembourse : !i.fraisRembourse) && !i.vehiculeService && !c.vehiculeService && (reedition ? i.date.startsWith(mois) : (touteLHistoire || i.date.startsWith(mois))))
     .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
   const parJour = new Map();
   interventionsRetenues.forEach(i => {
@@ -845,7 +847,8 @@ function calculerLignesNoteFrais(nom, mois, touteLHistoire = false) {
 function ouvrirApercuNoteFrais(nom, mois, declencheePar = null, touteLHistoire = false) {
   const statusEl = document.getElementById(`fiche-note-status-${nom}`);
   const c = state.coordonnees[nom] || {};
-  const lignes = calculerLignesNoteFrais(nom, mois, touteLHistoire);
+  let lignes = calculerLignesNoteFrais(nom, mois, touteLHistoire), reedition = false;
+  if (!lignes.length && !touteLHistoire) { lignes = calculerLignesNoteFrais(nom, mois, false, { reedition: true }); reedition = lignes.length > 0; }
   if (lignes.length === 0) { const msg = touteLHistoire ? "Aucune intervention non remboursée pour l'instant." : "Aucune intervention pour ce mois."; if (statusEl) statusEl.innerHTML = `<span class="hint">${msg}</span>`; else window.toast(msg); return; }
   if (!c.kmDomicileService) {
     const msg = `⚠️ Kilomètres domicile ↔ ${SERVICE_TECHNIQUE_NOM} non renseignés pour ${nom}. Complète-les dans sa fiche (Coordonnées) avant de générer.`;
@@ -853,18 +856,19 @@ function ouvrirApercuNoteFrais(nom, mois, declencheePar = null, touteLHistoire =
     return;
   }
   if (statusEl) statusEl.innerHTML = "";
-  ui.noteFraisPreview = { nom, mois, lignes, declencheePar, touteLHistoire };
+  ui.noteFraisPreview = { nom, mois, lignes, declencheePar, touteLHistoire, reedition };
   renderAll();
 }
 
 function renderApercuNoteFrais() {
-  const { lignes, nom, mois, declencheePar, touteLHistoire } = ui.noteFraisPreview;
+  const { lignes, nom, mois, declencheePar, touteLHistoire, reedition } = ui.noteFraisPreview;
   const totalKm = lignes.filter(l => l.incluse).reduce((s, l) => s + (parseFloat(l.km) || 0), 0);
   const nbIncluses = lignes.filter(l => l.incluse).length;
   return `
     <div class="form-card" style="margin-top:12px;background:var(--panel)">
       <h4 style="margin:0 0 8px;font-size:13px;color:var(--gold)">Aperçu — décoche les journées à ne pas inclure, modifie le trajet si besoin, avant d'imprimer</h4>
-      <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin:0 0 10px">
+      ${reedition ? `<p class="hint" style="margin:0 0 10px;color:var(--teal)">↻ Réédition : le remboursement de ce mois a déjà été demandé. Corrige ce qu'il faut et refais le PDF — rien d'autre n'est modifié.</p>` : ""}
+      <label ${reedition ? 'style="display:none"' : ""} style="display:flex;align-items:center;gap:6px;font-size:12px;margin:0 0 10px">
         <input type="checkbox" id="note-frais-tout-historique" ${touteLHistoire ? "checked" : ""} style="width:15px;height:15px;accent-color:var(--gold)">
         Inclure tout l'historique non remboursé (pas seulement ce mois)
       </label>
@@ -889,7 +893,7 @@ function renderApercuNoteFrais() {
       <p class="hint" style="margin:8px 0 0">Total : ${totalKm.toFixed(1)} km sur ${nbIncluses} journée(s) sélectionnée(s) (sur ${lignes.length})</p>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
         <button class="add-btn" id="note-frais-pdf" ${nbIncluses === 0 ? 'disabled style="opacity:.5"' : ''} style="font-size:12px">📄 Export PDF</button><button class="nav-btn" id="note-frais-imprimer" ${nbIncluses === 0 ? 'disabled style="opacity:.5"' : ''} style="font-size:12px" title="Imprimer">🖨 (${nbIncluses})</button>
-        <button class="nav-btn" id="note-frais-marquer-rembourse" ${nbIncluses === 0 ? 'disabled style="opacity:.5"' : ''} style="font-size:12px;border-color:var(--teal);color:var(--teal)" title="À utiliser une fois le remboursement obtenu, pour ne plus faire réapparaître ces journées la prochaine fois">✓ Marquer remboursement demandé</button>
+        <button class="nav-btn" id="note-frais-marquer-rembourse" ${reedition ? "hidden" : ""} ${nbIncluses === 0 ? 'disabled style="opacity:.5"' : ''} style="font-size:12px;border-color:var(--teal);color:var(--teal)" title="À utiliser une fois le remboursement obtenu, pour ne plus faire réapparaître ces journées la prochaine fois">✓ Marquer remboursement demandé</button>
         <button class="nav-btn" id="note-frais-annuler" style="font-size:12px">Annuler</button>
       </div>
     </div>
@@ -3318,7 +3322,7 @@ function ouvrirReleveCloture(person, mois, periode = null) {
 
 function ouvrirKmCloture(nom, mois) {
   const nomMois = new Date(`${mois}-01`).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
-  let historique = false;
+  let historique = false, reedition = false;
   let lignes = calculerLignesNoteFrais(nom, mois);
   const { ov, actions, fermer } = overlayCloture(`Remboursement km — ${nom} — ${nomMois}`, `<div class="clo-km"></div>`);
   const zone = ov.querySelector(".clo-km");
@@ -3344,8 +3348,8 @@ function ouvrirKmCloture(nom, mois) {
       return;
     }
     zone.innerHTML = !lignes.length
-      ? `<div class="clo-km-vide">${dejaFait() ? "✓ Le remboursement de ce mois a déjà été demandé." : "Aucun déplacement à rembourser sur ce mois."}</div>`
-      : `<div class="clo-km-total"><div><b>${km.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} km</b><small>${inc.length} jour${inc.length > 1 ? "s" : ""} retenu${inc.length > 1 ? "s" : ""}</small></div><div><b>≈ ${eurosFr(km * TARIF_KM)}</b><small>à ${String(TARIF_KM).replace(".", ",")} €/km</small></div></div>
+      ? `<div class="clo-km-vide">${dejaFait() ? `✓ Le remboursement de ce mois a déjà été demandé.<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px"><button class="add-btn" data-km-reediter>📄 Rééditer la note de frais</button><button class="nav-btn" data-km-annuler-demande title="Les jours redeviennent « à préparer » dans la clôture">↩ Annuler la demande</button></div>` : "Aucun déplacement à rembourser sur ce mois."}</div>`
+      : `${reedition ? `<p class="hint" style="color:var(--teal);margin:0 0 8px">↻ Réédition de la note déjà demandée : corrige si besoin puis refais le PDF. Rien d'autre n'est modifié.</p>` : ""}<div class="clo-km-total"><div><b>${km.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} km</b><small>${inc.length} jour${inc.length > 1 ? "s" : ""} retenu${inc.length > 1 ? "s" : ""}</small></div><div><b>≈ ${eurosFr(km * TARIF_KM)}</b><small>à ${String(TARIF_KM).replace(".", ",")} €/km</small></div></div>
         <p class="hint">Trajet habituel : ${esc(c.adresseDomicile || "domicile")} ↔ ${esc(SERVICE_TECHNIQUE_NOM)} = ${c.kmDomicileService} km A/R. Si le technicien est allé directement sur le site, touche « 📍 Direct sur le site » et tape les km du jour.</p>
         <div class="clo-jours">${lignes.map((l, i) => { const direct = l.villeDestination !== `${SERVICE_TECHNIQUE_NOM} — ${SERVICE_TECHNIQUE_ADRESSE}`; return `<div class="clo-jour ${l.incluse ? "" : "off"}">
           <label class="clo-j-date"><input type="checkbox" data-j-inc="${i}" ${l.incluse ? "checked" : ""}><b>${new Date(l.date).toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit" })}</b></label>
@@ -3358,8 +3362,20 @@ function ouvrirKmCloture(nom, mois) {
           <label class="clo-j-dest">Destination<input data-j-dest="${i}" value="${esc(l.villeDestination)}" ${l.incluse ? "" : "disabled"}></label>
           <input class="clo-j-frais" data-j-frais="${i}" value="${esc(l.fraisAnnexes)}" placeholder="Frais annexes (péage, repas…)" ${l.incluse ? "" : "disabled"}>
         </div>`; }).join("")}</div>`;
-    zone.insertAdjacentHTML("beforeend", `<label class="clo-km-hist"><input type="checkbox" data-j-hist ${historique ? "checked" : ""}> Ajouter les jours des mois précédents pas encore remboursés</label>`);
-    actions.innerHTML = lignes.length ? `<button class="nav-btn" data-ov-vehic title="Aucun remboursement : les jours affichés disparaissent de la note de frais">🚐 Véhicule de l'entreprise</button><button class="add-btn" data-ov-pdf ${inc.length ? "" : "disabled"}>📄 Export PDF</button><button class="nav-btn" data-ov-print ${inc.length ? "" : "disabled"} title="Imprimer la note de frais">🖨</button>
+    zone.querySelector("[data-km-reediter]")?.addEventListener("click", () => { reedition = true; lignes = calculerLignesNoteFrais(nom, mois, false, { reedition: true }); rendre(); });
+    zone.querySelector("[data-km-annuler-demande]")?.addEventListener("click", async (e) => {
+      const ids = state.interventions.filter(i => estIntervenant(i, nom) && i.date?.startsWith(mois) && i.fraisRembourse).map(i => i.id);
+      if (!(await window.confirmDialog(`Annuler la demande de remboursement de ${nom} pour ${nomMois} ? Les ${ids.length} intervention(s) redeviennent « à rembourser ».`, { texteValider: "Oui, annuler" }))) return;
+      e.currentTarget.disabled = true;
+      try {
+        await Promise.all(ids.map(id => updateIntervention(id, { fraisRembourse: false })));
+        state.interventions.forEach(i => { if (ids.includes(i.id)) i.fraisRembourse = false; });
+        lignes = calculerLignesNoteFrais(nom, mois); rendre();
+        window.toast?.("↩ Demande annulée : la note est à refaire", "success");
+      } catch (err) { window.toast?.("Échec : " + (err.message || err), "error"); }
+    });
+    if (!reedition) zone.insertAdjacentHTML("beforeend", `<label class="clo-km-hist"><input type="checkbox" data-j-hist ${historique ? "checked" : ""}> Ajouter les jours des mois précédents pas encore remboursés</label>`);
+    actions.innerHTML = lignes.length && reedition ? `<button class="add-btn" data-ov-pdf ${inc.length ? "" : "disabled"}>📄 Export PDF</button><button class="nav-btn" data-ov-print ${inc.length ? "" : "disabled"} title="Imprimer la note de frais">🖨</button>` : lignes.length ? `<button class="nav-btn" data-ov-vehic title="Aucun remboursement : les jours affichés disparaissent de la note de frais">🚐 Véhicule de l'entreprise</button><button class="add-btn" data-ov-pdf ${inc.length ? "" : "disabled"}>📄 Export PDF</button><button class="nav-btn" data-ov-print ${inc.length ? "" : "disabled"} title="Imprimer la note de frais">🖨</button>
       <button class="add-btn clo-vert" data-ov-fait ${inc.length ? "" : "disabled"} title="Une fois la note transmise : ces jours ne réapparaîtront plus">✓ Remboursement demandé</button>` : "";
     zone.querySelectorAll("[data-j-inc]").forEach(cb => cb.addEventListener("change", () => { lignes[+cb.dataset.jInc].incluse = cb.checked; rendre(); }));
     // Km : mis à jour en direct (sans redessiner, pour ne pas perdre la saisie).
