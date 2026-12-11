@@ -58,6 +58,7 @@ async function enregistrerChamp(el, uid, champs) {
   try {
     await updateUser(uid, champs);
     if (el) { el.style.outline = "2px solid var(--teal)"; setTimeout(() => { el.style.outline = ""; }, 1200); }
+    return true;
   } catch (e) {
     console.error("updateUser:", e);
     if (el) el.style.outline = "2px solid var(--red)";
@@ -327,7 +328,14 @@ function renderUtilisateurs(container) {
     });
   });
   container.querySelectorAll("[data-user-role]").forEach(sel => {
-    sel.addEventListener("change", () => enregistrerChamp(sel, sel.dataset.userRole, { role: sel.value }));
+    sel.addEventListener("change", () => {
+      // Nouveau rôle de terrain sans aucun accès réglé : on lui donne les accès par défaut du rôle
+      // (sinon la personne arrivait sur un accueil vide).
+      const u = usersState.users.find(x => x.uid === sel.dataset.userRole);
+      const champs = { role: sel.value };
+      if (ACCES_PAR_DEFAUT[sel.value] && !Object.keys(u?.permissions || {}).length) champs.permissions = { ...ACCES_PAR_DEFAUT[sel.value] };
+      enregistrerChamp(sel, sel.dataset.userRole, champs).then(ok => ok && window.toast?.("✓ Rôle enregistré — appliqué dès que la personne rouvre ou recharge l'appli"));
+    });
   });
   container.querySelectorAll("[data-user-zone]").forEach(cb => {
     cb.addEventListener("change", async () => {

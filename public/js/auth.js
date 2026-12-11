@@ -72,7 +72,17 @@ export function watchAuth(callback) {
       callback({ uid: user.uid, email: user.email, ...memo });
       journaliserConnexion(user, memo);
       import("./lectures-compteur.js").then(m => m.demarrerCompteurLectures({ uid: user.uid, nom: memo?.nom, email: user.email })).catch(() => {});
-      getCurrentUserProfile(user.uid).then(p => { if (p) memoriserProfil(user.uid, p); }).catch(() => {});
+      // Profil relu en arrière-plan : si le rôle ou les accès ont changé entre-temps (modifiés
+      // par un admin), on recharge tout de suite — sinon l'ancien rôle restait affiché jusqu'à
+      // la réouverture suivante, et on croyait le changement raté.
+      getCurrentUserProfile(user.uid).then(p => {
+        if (!p) return;
+        const trie = (o) => Object.keys(o || {}).sort().map(k => [k, o[k]]);
+        const sig = (x) => JSON.stringify([x.role || null, trie(x.permissions), [...(x.extraOnglets || [])].sort(), [...(x.stockMenageZones || [])].sort()]);
+        const change = sig(p) !== sig(memo);
+        memoriserProfil(user.uid, p);
+        if (change) location.reload();
+      }).catch(() => {});
       return;
     }
     let profile = await getCurrentUserProfile(user.uid);
