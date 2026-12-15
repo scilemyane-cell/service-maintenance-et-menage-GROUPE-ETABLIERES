@@ -73,6 +73,10 @@ export function renderVueRapide(zone, o) {
     const f = o.etat, brut = calcul(o);
     // Mois de début sans aucun relevé (avant la mise en route des relevés) : colonnes masquées, tableau plus lisible.
     const vide = (x) => f.mode === "conso" ? x.v === null : !x.texte;
+    // Compteurs sans aucune donnée sur la période (ex. sites pas encore relevés) : masqués par défaut.
+    const idsAvecDonnees = new Set(brut.lignes.filter(l => !l.cellules.every(vide)).map(l => l.c.id));
+    const nbSansReleve = new Set(brut.lignes.filter(l => !idsAvecDonnees.has(l.c.id)).map(l => l.c.id)).size;
+    if (!f.vides) brut.lignes = brut.lignes.filter(l => idsAvecDonnees.has(l.c.id));
     let debut = 0;
     while (debut < brut.mois.length - 1 && brut.lignes.every(l => vide(l.cellules[debut]))) debut++;
     const mois = brut.mois.slice(debut), lignes = brut.lignes.map(l => ({ ...l, cellules: l.cellules.slice(debut) }));
@@ -107,6 +111,7 @@ export function renderVueRapide(zone, o) {
         <div class="rg-groupe">${puce("data-vr-mode", "conso", f.mode === "conso", "📈 Consommation")}${puce("data-vr-mode", "index", f.mode === "index", "🔢 Index relevés")}</div>
         <div class="rg-groupe">${puce("data-vr-nb", "6", f.nb === 6, "6 mois")}${puce("data-vr-nb", "12", f.nb === 12, "12 mois")}</div>
         <div class="rg-groupe">${puce("data-vr-en", "", !f.energie, "Toutes énergies")}${types.map(t => puce("data-vr-en", t, f.energie === t, `${ICONE[t]} ${LIBELLE[t]}`)).join("")}</div>
+        ${nbSansReleve ? `<div class="rg-groupe">${puce("data-vr-vides", "1", !!f.vides, `${f.vides ? "👁️" : "🙈"} Compteurs sans données (${nbSansReleve})`)}</div>` : ""}
         <div class="rg-groupe"><select id="rg-vr-asso"><option value="">Toutes les structures</option>${assos.map(a => `<option ${f.asso === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>
           <input id="rg-vr-q" type="search" placeholder="🔍 Site ou compteur…" value="${esc(f.q)}"></div>
       </div>
@@ -123,12 +128,13 @@ export function renderVueRapide(zone, o) {
     zone.querySelector("#rg-vr-retour")?.addEventListener("click", () => o.onRetour());
     zone.querySelectorAll("[data-vr-mode]").forEach(b => b.onclick = () => { f.mode = b.dataset.vrMode; re(); });
     zone.querySelectorAll("[data-vr-nb]").forEach(b => b.onclick = () => { f.nb = Number(b.dataset.vrNb); re(); });
+    zone.querySelector("[data-vr-vides]")?.addEventListener("click", () => { f.vides = !f.vides; re(); });
     zone.querySelectorAll("[data-vr-en]").forEach(b => b.onclick = () => { f.energie = b.dataset.vrEn; re(); });
     zone.querySelector("#rg-vr-asso").onchange = (e) => { f.asso = e.target.value; re(); };
     const champ = zone.querySelector("#rg-vr-q");
     champ.oninput = () => { f.q = champ.value; const pos = champ.selectionStart; re(); const n = document.getElementById("rg-vr-q"); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
     zone.querySelector("#rg-vr-csv").onclick = () => {
-      const { mois: ms, lignes: ls } = calcul(o);
+      const ms = mois, ls = lignes;
       const cell = (v) => { const t = String(v ?? ""); return /[";\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
       const tete = ["Structure", "Site", "Compteur", "Index", "Énergie", "Unité", ...ms.map(m => m.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })), ...(f.mode === "conso" ? ["Total", ...(f.nb === 12 ? ["Évolution vs N-1 (%)"] : [])] : [])];
       const rows = [tete, ...ls.map(l => [l.s.association || "", l.s.nom || "", l.c.nom || "", l.index || "", LIBELLE[l.c.type] || "", uniteValeur(l.c),
