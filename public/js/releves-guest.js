@@ -10,7 +10,7 @@ import { esc } from "./astreinte-logic.js";
 import {
   watchCompteursListe, listerSitesAvecCompteurs, listerTousLesReleves, listerHistoriqueCompteur,
   enregistrerReleve, detecterAnomalies, clesIndex, libelleIndex, uniteValeur, estEnRetard, motRetard,
-  fenetreReleve, prochaineEcheanceLabel,
+  fenetreReleve, prochaineEcheanceLabel, consommationMensuelle, moisDuReleve, moisReleveCourant,
 } from "./compteurs-data.js";
 import { watchAssociations, rangAssociation } from "./associations-data.js";
 import { categorieSite } from "./site-map.js";
@@ -228,11 +228,12 @@ function mountSaisie(app, { invitation, user, apercu }) {
 }
 
 // ===================== Consultation seule (contrôle de gestion) =====================
-const ONGLETS = [["tableau", "📊", "Tableau de bord"], ["rapport", "📑", "Rapport énergie"], ["historique", "📋", "Historique des relevés"]];
+const ONGLETS = [["rapide", "⚡", "Vue rapide"], ["tableau", "📊", "Tableau de bord"], ["rapport", "📑", "Rapport énergie"], ["historique", "📋", "Historique des relevés"]];
 
 function mountLecture(app, { invitation }) {
   document.body.classList.add("rg-lecture");
-  const st = { onglet: "tableau", sites: [], compteurs: [], releves: [], associations: [], siteId: "", ouverts: new Set(), charge: false };
+  const st = { onglet: "rapide", sites: [], compteurs: [], releves: [], associations: [], siteId: "", ouverts: new Set(), charge: false,
+    vr: { energie: "", mode: "conso", nb: 12, asso: "", q: "" } };
 
   function cadre() {
     const zone = entete(app, "Relevés de compteurs · consultation", `Pilotage <span class="accent">énergie &amp; fluides</span>`,
@@ -260,6 +261,7 @@ function mountLecture(app, { invitation }) {
   function dessiner() {
     const zone = cadre();
     if (!st.charge) return;
+    if (st.onglet === "rapide") return dessinerVueRapide(zone);
     if (st.onglet === "rapport") return ouvrirRapport(zone);
     if (st.onglet === "historique") return st.siteId ? dessinerSiteHisto(zone) : dessinerHistorique(zone);
     return ouvrirTableau(zone);
@@ -341,6 +343,116 @@ function mountLecture(app, { invitation }) {
     </div>`;
     zone.querySelector("#rg-retour").onclick = () => { st.siteId = ""; dessiner(); };
     zone.querySelectorAll("[data-rg-ouvrir]").forEach(b => b.onclick = () => { const id = b.dataset.rgOuvrir; st.ouverts.has(id) ? st.ouverts.delete(id) : st.ouverts.add(id); const y = window.scrollY; dessiner(); window.scrollTo({ top: y }); });
+  }
+
+  // ---------- ⚡ Vue rapide : tous les compteurs × les derniers mois, sur un seul tableau ----------
+  // Consommation de chaque mois (ou index relevé), comparaison avec la même période l'an dernier,
+  // filtres en un clic, export de la vue telle qu'affichée. Nombres entiers uniquement.
+  function calculVueRapide() {
+    const f = st.vr, N = f.nb;
+    const fin = moisReleveCourant();
+    const mois = Array.from({ length: N }, (_, i) => new Date(fin.getFullYear(), fin.getMonth() - (N - 1 - i), 1));
+    const parCpt = new Map();
+    st.releves.forEach(r => { (parCpt.get(r.compteurId) || parCpt.set(r.compteurId, []).get(r.compteurId)).push(r); });
+    const siteDe = new Map(st.sites.map(x => [x.id, x]));
+    const q = f.q.trim().toLowerCase();
+    const lignes = trierCompteurs(st.compteurs).filter(c => {
+      const s = siteDe.get(c.dossierId); if (!s) return false;
+      if (f.energie && c.type !== f.energie) return false;
+      if (f.asso && (s.association || "Autres sites") !== f.asso) return false;
+      if (q && !`${s.nom} ${c.nom} ${c.emplacement || ""}`.toLowerCase().includes(q)) return false;
+      return true;
+    }).map(c => {
+      const rel = parCpt.get(c.id) || [], cles = clesIndex(c);
+      let cellules, total = null, totalN1 = null;
+      if (f.mode === "conso") {
+        const series = cles.map(k => consommationMensuelle(rel, k, N * 2)); // N mois + les mêmes mois l'an dernier (si N = 12)
+        const somme = (i) => { let t = 0, ok = false; series.forEach(sr => { const v = sr[i]?.valeur; if (v !== null && v !== undefined) { t += v; ok = true; } }); return ok ? Math.round(t) : null; };
+        cellules = mois.map((_, i) => ({ v: somme(N + i) }));
+        const vals = cellules.map(x => x.v).filter(v => v !== null);
+        total = vals.length ? vals.reduce((a, b) => a + b, 0) : null;
+        if (N === 12) { // même période l'an dernier, sur les mois disponibles des deux côtés
+          let a = 0, b = 0, ok = false;
+          mois.forEach((_, i) => { const n = somme(N + i), p = somme(i); if (n !== null && p !== null) { a += n; b += p; ok = true; } });
+          totalN1 = ok && b > 0 ? { pct: Math.round((a - b) / b * 100) } : null;
+        }
+      } else {
+        cellules = mois.map(m => {
+          const k = m.getFullYear() * 12 + m.getMonth();
+          const r = rel.filter(x => x.createdAt && (() => { const d = moisDuReleve(x.createdAt); return d.getFullYear() * 12 + d.getMonth() === k; })()).sort((a, b) => b.createdAt - a.createdAt)[0];
+          if (!r) return { v: null };
+          const parts = cles.map(cl => r.illisibles?.[cl] ? "illisible" : (r.valeurs?.[cl] != null ? Number(r.valeurs[cl]).toLocaleString("fr-FR") : "—"));
+          return { texte: parts.join(cles.length > 1 ? " / " : ""), titre: `Relevé du ${dateFr(r.createdAt)} par ${String(r.releveParNom || "").replace(/\S+@\S+/g, "").trim()}` };
+        });
+      }
+      return { c, s: siteDe.get(c.dossierId), cellules, total, totalN1 };
+    });
+    return { mois, lignes };
+  }
+
+  function dessinerVueRapide(zone) {
+    const f = st.vr, { mois, lignes } = calculVueRapide();
+    const nf = (n) => Number(n).toLocaleString("fr-FR");
+    const types = ORDRE_TYPES.filter(t => st.compteurs.some(c => c.type === t));
+    const assos = [...new Set(st.sites.map(s => s.association || "Autres sites"))].sort((a, b) => rangAssociation(a) - rangAssociation(b) || a.localeCompare(b, "fr"));
+    const libMois = (m) => m.toLocaleDateString("fr-FR", { month: "short" }).replace(".", "") + (m.getMonth() === 0 || m === mois[0] ? ` ${String(m.getFullYear()).slice(2)}` : "");
+    const unite = f.energie ? uniteValeur({ type: f.energie }) : "";
+    // Totaux par mois : seulement quand une seule énergie est choisie (on n'additionne pas des m³ et des kWh).
+    const totauxMois = f.mode === "conso" && f.energie ? mois.map((_, i) => { let t = 0, ok = false; lignes.forEach(l => { const v = l.cellules[i].v; if (v !== null) { t += v; ok = true; } }); return ok ? t : null; }) : null;
+    const puce = (attr, val, actif, lib) => `<button class="rg-chip ${actif ? "on" : ""}" ${attr}="${esc(val)}">${lib}</button>`;
+    let siteCourant = null;
+    const corps = lignes.map(l => {
+      const max = Math.max(1, ...l.cellules.map(x => x.v || 0));
+      const entete = l.s.id !== siteCourant ? (siteCourant = l.s.id, `<tr class="rg-vr-site"><td colspan="${mois.length + 3}"><span style="--c:${categorieSite(l.s).couleur}"></span>${esc(nomPropre(l.s.nom))}<small>${esc(l.s.association || "")}</small></td></tr>`) : "";
+      return entete + `<tr>
+        <th class="rg-vr-nom"><span>${ICONE[l.c.type] || ""}</span><div><b>${esc(l.c.nom || LIBELLE[l.c.type] || "Compteur")}</b><small>${esc(LIBELLE[l.c.type] || "")} · ${uniteValeur(l.c)}</small></div></th>
+        ${l.cellules.map(x => f.mode === "conso"
+          ? `<td class="num rg-vr-cell" style="--i:${x.v === null ? 0 : (0.12 + 0.6 * x.v / max).toFixed(2)}">${x.v === null ? `<span class="rg-muet">·</span>` : nf(x.v)}</td>`
+          : `<td class="num" title="${esc(x.titre || "Pas de relevé ce mois-ci")}">${x.texte ? esc(x.texte) : `<span class="rg-muet">·</span>`}</td>`).join("")}
+        <td class="num rg-vr-total">${f.mode === "conso" ? (l.total === null ? "—" : `<b>${nf(l.total)}</b>`) : ""}</td>
+        <td class="num">${f.mode === "conso" && l.totalN1 ? `<span class="rg-var ${l.totalN1.pct > 0 ? "hausse" : "baisse"}">${l.totalN1.pct > 0 ? "▲" : "▼"} ${Math.abs(l.totalN1.pct)} %</span>` : `<span class="rg-muet">—</span>`}</td>
+      </tr>`;
+    }).join("");
+    zone.innerHTML = `<div class="stack sdw rg-vr">
+      <div class="sdw-hero rg-hero">
+        <div><h2>Vue <span>rapide</span></h2><p>Tous les compteurs, mois par mois, sur un seul tableau. ${f.mode === "conso" ? "Plus la case est foncée, plus la consommation du mois est forte pour ce compteur." : "Index relevé chaque mois (survole une case pour voir la date et l'auteur du relevé)."}</p></div>
+        <div class="sdw-kpis"><div><b>${lignes.length}</b><small>compteurs affichés</small></div><div class="sdw-actions"><button class="add-btn" id="rg-vr-csv">⤓ Export Excel de cette vue</button></div></div>
+      </div>
+      <div class="rg-filtres">
+        <div class="rg-groupe">${puce("data-vr-mode", "conso", f.mode === "conso", "📈 Consommation")}${puce("data-vr-mode", "index", f.mode === "index", "🔢 Index relevés")}</div>
+        <div class="rg-groupe">${puce("data-vr-nb", "6", f.nb === 6, "6 mois")}${puce("data-vr-nb", "12", f.nb === 12, "12 mois")}</div>
+        <div class="rg-groupe">${puce("data-vr-en", "", !f.energie, "Toutes énergies")}${types.map(t => puce("data-vr-en", t, f.energie === t, `${ICONE[t]} ${LIBELLE[t]}`)).join("")}</div>
+        <div class="rg-groupe"><select id="rg-vr-asso"><option value="">Toutes les structures</option>${assos.map(a => `<option ${f.asso === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>
+          <input id="rg-vr-q" type="search" placeholder="🔍 Site ou compteur…" value="${esc(f.q)}"></div>
+      </div>
+      ${f.mode === "conso" && f.nb !== 12 ? `<p class="hint" style="margin:0">La comparaison avec l'année précédente s'affiche en vue 12 mois.</p>` : ""}
+      <div class="rg-vr-zone">${lignes.length ? `<table class="rg-table rg-vr-table">
+        <thead><tr><th class="rg-vr-nom">Compteur</th>${mois.map(m => `<th class="num">${libMois(m)}</th>`).join("")}<th class="num">${f.mode === "conso" ? `Total${unite ? ` (${unite})` : ""}` : ""}</th><th class="num">${f.mode === "conso" && f.nb === 12 ? "vs N-1" : ""}</th></tr></thead>
+        <tbody>${corps}</tbody>
+        ${totauxMois ? `<tfoot><tr><th class="rg-vr-nom">Total ${esc(LIBELLE[f.energie])} (${unite})</th>${totauxMois.map(v => `<td class="num"><b>${v === null ? "—" : nf(v)}</b></td>`).join("")}<td class="num rg-vr-total"><b>${nf(totauxMois.reduce((a, b) => a + (b || 0), 0))}</b></td><td></td></tr></tfoot>` : ""}
+      </table>` : `<p class="hint" style="padding:16px">Aucun compteur ne correspond aux filtres.</p>`}</div>
+      ${f.mode === "conso" && !f.energie ? `<p class="hint" style="margin:0">Choisis une énergie pour afficher les totaux par mois (on n'additionne pas des m³ et des kWh).</p>` : ""}
+    </div>`;
+    const re = () => { const y = window.scrollY; dessiner(); window.scrollTo({ top: y }); };
+    zone.querySelectorAll("[data-vr-mode]").forEach(b => b.onclick = () => { f.mode = b.dataset.vrMode; re(); });
+    zone.querySelectorAll("[data-vr-nb]").forEach(b => b.onclick = () => { f.nb = Number(b.dataset.vrNb); re(); });
+    zone.querySelectorAll("[data-vr-en]").forEach(b => b.onclick = () => { f.energie = b.dataset.vrEn; re(); });
+    zone.querySelector("#rg-vr-asso").onchange = (e) => { f.asso = e.target.value; re(); };
+    const champ = zone.querySelector("#rg-vr-q");
+    champ.oninput = () => { f.q = champ.value; const pos = champ.selectionStart; re(); const n = document.getElementById("rg-vr-q"); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
+    zone.querySelector("#rg-vr-csv").onclick = () => {
+      const { mois: ms, lignes: ls } = calculVueRapide();
+      const cell = (v) => { const t = String(v ?? ""); return /[";\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+      const tete = ["Structure", "Site", "Compteur", "Énergie", "Unité", ...ms.map(m => m.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })), ...(f.mode === "conso" ? ["Total", ...(f.nb === 12 ? ["Évolution vs N-1 (%)"] : [])] : [])];
+      const rows = [tete, ...ls.map(l => [l.s.association || "", l.s.nom || "", l.c.nom || "", LIBELLE[l.c.type] || "", uniteValeur(l.c),
+        ...l.cellules.map(x => f.mode === "conso" ? (x.v ?? "") : (x.texte || "")),
+        ...(f.mode === "conso" ? [l.total ?? "", ...(f.nb === 12 ? [l.totalN1 ? l.totalN1.pct : ""] : [])] : [])])];
+      const csv = "﻿" + rows.map(r => r.map(cell).join(";")).join("\r\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      a.download = `compteurs-${f.mode === "conso" ? "consommations" : "index"}-${f.nb}-mois.csv`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    };
   }
 
   function exporterCsv() {
