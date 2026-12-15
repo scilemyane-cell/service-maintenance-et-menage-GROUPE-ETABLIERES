@@ -35,6 +35,12 @@ const REGISTRE = {
     sections: [section("🏫 Sites concernés", "Sites proposés pour chaque zone (École, Agropolis).", (c) => import("./stock-menage.js").then(m => m.mountParametresStockMenage(c)))],
     listes: ["stockmenage.categories"],
   },
+  "compteurs": {
+    sections: [
+      section("🔑 Liens d'accès sans compte", "Responsables de site (saisie de leurs relevés, avec prénom et nom) et consultation seule (contrôle de gestion).", (c, u) => import("./compteurs-liens.js").then(m => m.mountLiensCompteurs(c, u))),
+      section("🔧 Outils", "Activation des compteurs sur les dossiers de site, synchronisation avec les dossiers.", (c) => import("./compteurs.js").then(m => m.mountParametresCompteurs(c))),
+    ],
+  },
   "previsionnel": { listes: ["previsionnel.categories"] },
   "fiches-poste": { listes: ["fp.residences", "fp.associations", "fp.managers", "fp.missions", "fp.savoirFaire", "fp.savoirEtre", "fp.chaque", "rh.sites", "rh.associations", "rh.managers", "rh.metiers", "rh.remplacements", "rh.primes"] },
 };

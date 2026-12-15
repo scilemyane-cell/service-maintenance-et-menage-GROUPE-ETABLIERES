@@ -34,7 +34,7 @@ export function mountPrestaAnnuaire(container, user) {
   an.unsubs.forEach(u => { try { u(); } catch { /* */ } }); an.unsubs = [];
   const re = () => { if (document.contains(container)) rendreAnnuaire(container, user); else { an.unsubs.forEach(u => { try { u(); } catch { /* */ } }); an.unsubs = []; } };
   an.unsubs.push(abonnerEntreprises(re));
-  an.unsubs.push(watchInvitations((l) => { an.invitations = (l || []).filter(i => i.type !== "agent"); re(); }));
+  an.unsubs.push(watchInvitations((l) => { an.invitations = (l || []).filter(i => i.type !== "agent" && !String(i.type || "").startsWith("compteurs")); re(); }));
   re();
 }
 

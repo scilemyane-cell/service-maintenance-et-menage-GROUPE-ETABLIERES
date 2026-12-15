@@ -529,7 +529,7 @@ export function mountAccesRemplacants(container, user) {
   currentUser = user;
   container.innerHTML = `<div class="hint">Chargement…</div>`;
   unsubs.push(watchSites((s) => { invState.sites = s; renderInvites(container, user); }));
-  unsubs.push(watchInvitations((i) => { invState.invitations = i.filter(x => x.type !== "agent"); renderInvites(container, user); }));
+  unsubs.push(watchInvitations((i) => { invState.invitations = i.filter(x => x.type !== "agent" && !String(x.type || "").startsWith("compteurs")); renderInvites(container, user); }));
 }
 
 const frJ = (iso) => iso ? new Date(iso + "T00:00:00").toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }) : "";

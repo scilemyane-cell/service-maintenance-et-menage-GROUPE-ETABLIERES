@@ -536,15 +536,6 @@ function renderListe() {
             ${mountedUser?.role === "super_admin" ? `<button class="add-btn" id="cpt-voir-validation" title="Relevés douteux de tous les sites, avec un index correcteur proposé">🔎 Relevés à valider<span id="cpt-nb-validation"></span></button>` : ""}
             <button class="add-btn" id="cpt-voir-rapport-energie" title="Rapport par période : consommations et coût estimé par structure">📑 Rapport énergie</button>
             <button class="nav-btn" id="cpt-voir-schema" title="Relier les compteurs généraux et leurs sous-compteurs">🔗 Schéma</button>
-            ${peutAntidater(mountedUser) ? `
-            <details class="sdw-outils"><summary class="nav-btn" title="Outils">⚙️</summary>
-              <div class="sdw-outils-pop">
-                <button class="nav-btn" id="cpt-activer-tous">🔧 Activer les compteurs sur tous les dossiers de site</button>
-                <div id="cpt-activer-tous-status" style="font-size:12px"></div>
-                <button class="nav-btn" id="cpt-sync-dossiers">🔁 Ajouter les compteurs existants dans les dossiers de site</button>
-                <div id="cpt-sync-dossiers-status" style="font-size:12px"></div>
-              </div>
-            </details>` : ""}
           </div>
         </div>
       </div>
@@ -615,34 +606,6 @@ function renderListe() {
     if (cible) requestAnimationFrame(() => cible.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
-  document.getElementById("cpt-activer-tous")?.addEventListener("click", async () => {
-    const statusEl = document.getElementById("cpt-activer-tous-status");
-    if (!(await window.confirmDialog("Activer les compteurs sur tous les dossiers de site qui ne les ont pas encore ? Ils apparaîtront ensuite ici (liste vide jusqu'à ce que tu y ajoutes des compteurs)."))) return;
-    statusEl.innerHTML = `<span style="color:var(--text-dim)">⏳ Activation en cours…</span>`;
-    try {
-      const n = await activerCompteursSurTousLesDossiers();
-      statusEl.innerHTML = `<span style="color:var(--gold)">✓ ${n} dossier(s) mis à jour.</span>`;
-      await load();
-    } catch (e) {
-      statusEl.innerHTML = `<span style="color:var(--red)">❌ ${esc(e.message || String(e))}</span>`;
-    }
-  });
-  document.getElementById("cpt-sync-dossiers")?.addEventListener("click", async () => {
-    const statusEl = document.getElementById("cpt-sync-dossiers-status");
-    if (!(await window.confirmDialog("Pour chaque compteur déjà créé, ajouter l'équipement correspondant dans son dossier de site s'il n'y est pas encore ? Rien n'est dupliqué si l'équipement existe déjà."))) return;
-    statusEl.innerHTML = `<span style="color:var(--text-dim)">⏳ Synchronisation en cours…</span>`;
-    try {
-      let n = 0;
-      for (const c of state.compteurs) {
-        if (c.supprimeLe) continue;
-        const cree = await creerSectionDossierPourCompteur(c.dossierId, c.type, c.nom);
-        if (cree) n++;
-      }
-      statusEl.innerHTML = `<span style="color:var(--gold)">✓ ${n} équipement(s) ajouté(s) dans les dossiers de site.</span>`;
-    } catch (e) {
-      statusEl.innerHTML = `<span style="color:var(--red)">❌ ${esc(e.message || String(e))}</span>`;
-    }
-  });
   document.getElementById("cpt-voir-stats")?.addEventListener("click", () => { ui.screen = "stats"; render(); });
   document.getElementById("cpt-voir-rapport-energie")?.addEventListener("click", () => { ui.screen = "rapport-energie"; render(); });
   const btnValid = document.getElementById("cpt-voir-validation");
@@ -1995,4 +1958,41 @@ async function resolvePhotos(container) {
       container.querySelectorAll(`[data-resolve-photo="${itemId}"]`).forEach(img => { img.style.opacity = 0.3; });
     }
   }));
+}
+
+// Section « 🔧 Outils » du panneau ⚙️ Paramètres de la tuile (parametres-tuiles.js).
+export function mountParametresCompteurs(c) {
+  c.innerHTML = `
+    <button class="nav-btn" id="cpt-activer-tous">🔧 Activer les compteurs sur tous les dossiers de site</button>
+    <div id="cpt-activer-tous-status" style="font-size:12px;margin:4px 0 10px"></div>
+    <button class="nav-btn" id="cpt-sync-dossiers">🔁 Ajouter les compteurs existants dans les dossiers de site</button>
+    <div id="cpt-sync-dossiers-status" style="font-size:12px;margin-top:4px"></div>`;
+  c.querySelector("#cpt-activer-tous")?.addEventListener("click", async () => {
+    const statusEl = c.querySelector("#cpt-activer-tous-status");
+    if (!(await window.confirmDialog("Activer les compteurs sur tous les dossiers de site qui ne les ont pas encore ? Ils apparaîtront ensuite ici (liste vide jusqu'à ce que tu y ajoutes des compteurs)."))) return;
+    statusEl.innerHTML = `<span style="color:var(--text-dim)">⏳ Activation en cours…</span>`;
+    try {
+      const n = await activerCompteursSurTousLesDossiers();
+      statusEl.innerHTML = `<span style="color:var(--gold)">✓ ${n} dossier(s) mis à jour.</span>`;
+      if (mountedContainer && document.contains(mountedContainer)) await load();
+    } catch (e) {
+      statusEl.innerHTML = `<span style="color:var(--red)">❌ ${esc(e.message || String(e))}</span>`;
+    }
+  });
+  c.querySelector("#cpt-sync-dossiers")?.addEventListener("click", async () => {
+    const statusEl = c.querySelector("#cpt-sync-dossiers-status");
+    if (!(await window.confirmDialog("Pour chaque compteur déjà créé, ajouter l'équipement correspondant dans son dossier de site s'il n'y est pas encore ? Rien n'est dupliqué si l'équipement existe déjà."))) return;
+    statusEl.innerHTML = `<span style="color:var(--text-dim)">⏳ Synchronisation en cours…</span>`;
+    try {
+      let n = 0;
+      for (const cpt of await listerTousLesCompteurs()) {
+        if (cpt.supprimeLe) continue;
+        const cree = await creerSectionDossierPourCompteur(cpt.dossierId, cpt.type, cpt.nom);
+        if (cree) n++;
+      }
+      statusEl.innerHTML = `<span style="color:var(--gold)">✓ ${n} équipement(s) ajouté(s) dans les dossiers de site.</span>`;
+    } catch (e) {
+      statusEl.innerHTML = `<span style="color:var(--red)">❌ ${esc(e.message || String(e))}</span>`;
+    }
+  });
 }
