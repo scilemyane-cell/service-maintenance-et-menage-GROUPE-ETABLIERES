@@ -14,7 +14,7 @@ import { renderQrWithLogo } from "./qr-logo.js";
 export const TYPES_LIENS_COMPTEURS = ["compteurs", "compteurs-lecture"];
 export const estLienCompteurs = (i) => TYPES_LIENS_COMPTEURS.includes(i?.type);
 const lienDe = (i) => `${location.origin}/m/${i.id}`;
-const st = { liens: [], unsub: null, form: false, typeForm: "compteurs", sitesForm: new Set(), ouvertQr: null, erreur: "" };
+const st = { renommer: null, liens: [], unsub: null, form: false, typeForm: "compteurs", sitesForm: new Set(), ouvertQr: null, erreur: "" };
 
 // Section « 🔑 Liens d'accès » du panneau ⚙️ Paramètres de la tuile (parametres-tuiles.js).
 export async function mountLiensCompteurs(container, user) {
@@ -24,7 +24,7 @@ export async function mountLiensCompteurs(container, user) {
 
 export function renderLiensCompteurs(container, { sites, user, onRetour }) {
   st.unsub?.(); st.form = false; st.erreur = "";
-  st.unsub = watchInvitations((l) => { st.liens = (l || []).filter(estLienCompteurs); if (document.contains(container)) dessiner(); else { st.unsub?.(); st.unsub = null; } });
+  st.unsub = watchInvitations((l) => { st.liens = (l || []).filter(estLienCompteurs); if (document.contains(container)) { if (!st.renommer) dessiner(); } else { st.unsub?.(); st.unsub = null; } });
   const nomSite = (id) => sites.find(s => s.id === id)?.nom || "Site supprimé";
 
   function dessiner() {
@@ -32,7 +32,9 @@ export function renderLiensCompteurs(container, { sites, user, onRetour }) {
     const carte = (i) => `
       <div class="form-card" style="margin:0 0 10px">
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-          <b style="flex:1">${esc(i.label || "Sans nom")}</b>
+          ${st.renommer === i.id
+            ? `<input data-cl-nom="${esc(i.id)}" value="${esc(i.label || "")}" maxlength="80" style="flex:1;min-width:160px"><button class="add-btn" data-cl-nom-ok="${esc(i.id)}">✓</button><button class="nav-btn" data-cl-nom-annuler>✕</button>`
+            : `<b style="flex:1">${esc(i.label || "Sans nom")}</b><button class="nav-btn" data-cl-renommer="${esc(i.id)}" title="Modifier le nom du lien" style="padding:4px 10px">✏️ Renommer</button>`}
           <span style="font-weight:700;color:${i.active === false ? "var(--text-dim)" : "var(--gold)"}">${i.active === false ? "⛔ Coupé" : "✅ Actif"}</span>
         </div>
         <p class="hint" style="margin:4px 0">${i.type === "compteurs"
@@ -108,6 +110,16 @@ export function renderLiensCompteurs(container, { sites, user, onRetour }) {
     container.querySelectorAll("[data-cl-qr]").forEach(b => b.onclick = () => { st.ouvertQr = st.ouvertQr === b.dataset.clQr ? null : b.dataset.clQr; dessiner(); });
     const zone = container.querySelector("[data-cl-qr-zone]");
     if (zone) { const i = st.liens.find(x => x.id === zone.dataset.clQrZone); if (i) renderQrWithLogo(zone, lienDe(i), 200).catch(e => { zone.textContent = "QR impossible : " + (e.message || e); }); }
+    container.querySelectorAll("[data-cl-renommer]").forEach(b => b.onclick = () => { st.renommer = b.dataset.clRenommer; dessiner(); container.querySelector("[data-cl-nom]")?.focus(); });
+    container.querySelector("[data-cl-nom-annuler]")?.addEventListener("click", () => { st.renommer = null; dessiner(); });
+    const valider = () => action(async () => {
+      const champ = container.querySelector("[data-cl-nom]"); if (!champ) return;
+      const nom = champ.value.trim(); if (!nom) throw new Error("Le nom ne peut pas être vide.");
+      await updateInvitation(champ.dataset.clNom, { label: nom });
+      st.renommer = null; dessiner();
+    });
+    container.querySelector("[data-cl-nom-ok]")?.addEventListener("click", valider);
+    container.querySelector("[data-cl-nom]")?.addEventListener("keydown", (e) => { if (e.key === "Enter") valider(); if (e.key === "Escape") { st.renommer = null; dessiner(); } });
     container.querySelectorAll("[data-cl-actif]").forEach(b => b.onclick = () => action(async () => {
       const i = st.liens.find(x => x.id === b.dataset.clActif); await setInvitationActive(i.id, i.active === false);
     }));
