@@ -60,7 +60,12 @@ function calcul(o) {
 
 export function renderVueRapide(zone, o) {
     const st = o; o.etat = o.etat || { energie: "", mode: "conso", nb: 12, asso: "", q: "" };
-    const f = o.etat, { mois, lignes } = calcul(o);
+    const f = o.etat, brut = calcul(o);
+    // Mois de début sans aucun relevé (avant la mise en route des relevés) : colonnes masquées, tableau plus lisible.
+    const vide = (x) => f.mode === "conso" ? x.v === null : !x.texte;
+    let debut = 0;
+    while (debut < brut.mois.length - 1 && brut.lignes.every(l => vide(l.cellules[debut]))) debut++;
+    const mois = brut.mois.slice(debut), lignes = brut.lignes.map(l => ({ ...l, cellules: l.cellules.slice(debut) }));
     const nf = (n) => Number(n).toLocaleString("fr-FR");
     const types = ORDRE_TYPES.filter(t => st.compteurs.some(c => c.type === t));
     const assos = [...new Set(st.sites.map(s => s.association || "Autres sites"))].sort((a, b) => rangAssociation(a) - rangAssociation(b) || a.localeCompare(b, "fr"));
@@ -72,14 +77,14 @@ export function renderVueRapide(zone, o) {
     let siteCourant = null;
     const corps = lignes.map(l => {
       const max = Math.max(1, ...l.cellules.map(x => x.v || 0));
-      const entete = l.s.id !== siteCourant ? (siteCourant = l.s.id, `<tr class="rg-vr-site"><td colspan="${mois.length + 3}"><span style="--c:${categorieSite(l.s).couleur}"></span>${esc(nomPropre(l.s.nom))}<small>${esc(l.s.association || "")}</small></td></tr>`) : "";
+      const entete = l.s.id !== siteCourant ? (siteCourant = l.s.id, `<tr class="rg-vr-site"><td colspan="${mois.length + (f.mode === "conso" ? 3 : 1)}"><span style="--c:${categorieSite(l.s).couleur}"></span>${esc(nomPropre(l.s.nom))}<small>${esc(l.s.association || "")}</small></td></tr>`) : "";
       return entete + `<tr>
-        <th class="rg-vr-nom"><div class="rg-vr-n"><span>${ICONE[l.c.type] || ""}</span><div><b>${esc(l.c.nom || LIBELLE[l.c.type] || "Compteur")}</b><small>${esc(LIBELLE[l.c.type] || "")} · ${uniteValeur(l.c)}${l.c.emplacement ? ` · ${esc(l.c.emplacement)}` : ""}</small></div></div></th>
+        <th class="rg-vr-nom"><div class="rg-vr-n"><span>${ICONE[l.c.type] || ""}</span><div><b>${esc(l.c.nom || LIBELLE[l.c.type] || "Compteur")}</b><small>${esc(LIBELLE[l.c.type] || "")} · ${uniteValeur(l.c)}</small>${l.c.emplacement ? `<small class="rg-vr-empl" title="${esc(l.c.emplacement)}">📍 ${esc(l.c.emplacement)}</small>` : ""}</div></div></th>
         ${l.cellules.map(x => f.mode === "conso"
           ? `<td class="num rg-vr-cell" style="--i:${x.v === null ? 0 : (0.12 + 0.6 * x.v / max).toFixed(2)}">${x.v === null ? `<span class="rg-muet">·</span>` : nf(x.v)}</td>`
           : `<td class="num" title="${esc(x.titre || "Pas de relevé ce mois-ci")}">${x.texte ? esc(x.texte) : `<span class="rg-muet">·</span>`}</td>`).join("")}
-        <td class="num rg-vr-total">${f.mode === "conso" ? (l.total === null ? "—" : `<b>${nf(l.total)}</b>`) : ""}</td>
-        <td class="num">${f.mode === "conso" && l.totalN1 ? `<span class="rg-var ${l.totalN1.pct > 0 ? "hausse" : "baisse"}">${l.totalN1.pct > 0 ? "▲" : "▼"} ${Math.abs(l.totalN1.pct)} %</span>` : `<span class="rg-muet">—</span>`}</td>
+        ${f.mode === "conso" ? `<td class="num rg-vr-total">${l.total === null ? "—" : `<b>${nf(l.total)}</b>`}</td>
+        <td class="num">${l.totalN1 ? `<span class="rg-var ${l.totalN1.pct > 0 ? "hausse" : "baisse"}">${l.totalN1.pct > 0 ? "▲" : "▼"} ${Math.abs(l.totalN1.pct)} %</span>` : `<span class="rg-muet">—</span>`}</td>` : ""}
       </tr>`;
     }).join("");
     zone.innerHTML = `<div class="stack sdw rg-vr">
@@ -95,9 +100,10 @@ export function renderVueRapide(zone, o) {
         <div class="rg-groupe"><select id="rg-vr-asso"><option value="">Toutes les structures</option>${assos.map(a => `<option ${f.asso === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>
           <input id="rg-vr-q" type="search" placeholder="🔍 Site ou compteur…" value="${esc(f.q)}"></div>
       </div>
+      ${debut > 0 ? `<p class="hint" style="margin:0">Pas encore de données avant ${mois[0].toLocaleDateString("fr-FR", { month: "long", year: "numeric" })} : les mois précédents ne sont pas affichés.</p>` : ""}
       ${f.mode === "conso" && f.nb !== 12 ? `<p class="hint" style="margin:0">La comparaison avec l'année précédente s'affiche en vue 12 mois.</p>` : ""}
       <div class="rg-vr-zone">${lignes.length ? `<table class="rg-table rg-vr-table">
-        <thead><tr><th class="rg-vr-nom">Compteur</th>${mois.map(m => `<th class="num">${libMois(m)}</th>`).join("")}<th class="num">${f.mode === "conso" ? `Total${unite ? ` (${unite})` : ""}` : ""}</th><th class="num">${f.mode === "conso" && f.nb === 12 ? "vs N-1" : ""}</th></tr></thead>
+        <thead><tr><th class="rg-vr-nom">Compteur</th>${mois.map(m => `<th class="num">${libMois(m)}</th>`).join("")}${f.mode === "conso" ? `<th class="num">Total${unite ? ` (${unite})` : ""}</th><th class="num">${f.nb === 12 ? "vs N-1" : ""}</th>` : ""}</tr></thead>
         <tbody>${corps}</tbody>
         ${totauxMois ? `<tfoot><tr><th class="rg-vr-nom">Total ${esc(LIBELLE[f.energie])} (${unite})</th>${totauxMois.map(v => `<td class="num"><b>${v === null ? "—" : nf(v)}</b></td>`).join("")}<td class="num rg-vr-total"><b>${nf(totauxMois.reduce((a, b) => a + (b || 0), 0))}</b></td><td></td></tr></tfoot>` : ""}
       </table>` : `<p class="hint" style="padding:16px">Aucun compteur ne correspond aux filtres.</p>`}</div>

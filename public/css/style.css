@@ -5299,3 +5299,10 @@ body.ptu-ouvert{overflow:hidden}
 .rg-var.baisse{color:#4cc38a;background:rgba(76,195,138,.14)}
 @media (max-width:640px){.rg-vr-table .rg-vr-nom{min-width:160px}.rg-filtres input{min-width:0;flex:1}}
 .content:has(.rg-vr){max-width:1560px}
+.rg-vr-table{table-layout:auto}
+.rg-vr-table .rg-vr-nom{width:260px;min-width:260px;max-width:260px}
+.rg-vr-nom b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rg-vr-nom .rg-vr-n > div{max-width:220px}
+.rg-vr-nom small,.rg-vr-empl{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rg-vr-table thead th.num,.rg-vr-table tbody td.num,.rg-vr-table tfoot td.num{min-width:76px;width:76px}
+.rg-vr-table td.rg-vr-total,.rg-vr-table th.num:last-child{min-width:90px}
