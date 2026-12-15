@@ -96,7 +96,7 @@ export function renderLiensCompteurs(container, { sites, user, onRetour }) {
     container.querySelector("#cl-creer")?.addEventListener("click", () => action(async () => {
       const label = container.querySelector("#cl-label").value.trim();
       if (!label) throw new Error("Donne un nom au lien.");
-      const sitesChoisis = st.typeForm === "compteurs" ? sites.filter(s => st.sitesForm.has(s.id)).map(s => ({ id: s.id, name: s.nom })) : [];
+      const sitesChoisis = st.typeForm === "compteurs" ? sites.filter(s => st.sitesForm.has(s.id)).map(s => ({ id: s.id, name: s.nom, association: s.association || "" })) : [];
       if (st.typeForm === "compteurs" && !sitesChoisis.length) throw new Error("Coche au moins un site.");
       await createInvitation({ type: st.typeForm, sites: sitesChoisis, debut: "", fin: "", weeks: [], label, createdBy: user?.uid || "" });
       st.form = false; dessiner();
@@ -127,7 +127,7 @@ export function renderLiensCompteurs(container, { sites, user, onRetour }) {
       zoneSites.querySelector("button").onclick = () => action(async () => {
         const ids = [...zoneSites.querySelectorAll("input:checked")].map(c => c.value);
         if (!ids.length) throw new Error("Coche au moins un site.");
-        const liste = sites.filter(s => ids.includes(s.id)).map(s => ({ id: s.id, name: s.nom }));
+        const liste = sites.filter(s => ids.includes(s.id)).map(s => ({ id: s.id, name: s.nom, association: s.association || "" }));
         await updateInvitation(i.id, { sites: liste, siteId: liste[0].id, siteName: liste.map(s => s.name).join(", ") });
       });
     });

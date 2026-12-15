@@ -12,7 +12,9 @@ import {
   enregistrerReleve, detecterAnomalies, clesIndex, libelleIndex, uniteValeur, estEnRetard, motRetard,
   fenetreReleve, prochaineEcheanceLabel,
 } from "./compteurs-data.js";
-import { watchAssociations } from "./associations-data.js";
+import { watchAssociations, rangAssociation } from "./associations-data.js";
+import { categorieSite } from "./site-map.js";
+import { nomPropre } from "./sites-visuel.js";
 
 const ICONE = { eau: "💧", gaz: "🔥", chauffage: "🌡️", geothermie: "🌍", elec: "⚡" };
 const LIBELLE = { eau: "Eau", gaz: "Gaz", chauffage: "Chauffage urbain", geothermie: "Géothermie", elec: "Électricité" };
@@ -30,12 +32,45 @@ export function mountRelevesGuest(app, { invitation, user, apercu }) {
   return mountSaisie(app, { invitation, user, apercu });
 }
 
-function entete(app, eyebrow, titre, droite = "") {
+// Bandeau commun : logo, titre, personne, et onglets (consultation) — même allure que l'appli.
+function entete(app, eyebrow, titre, droite = "", onglets = "") {
   app.innerHTML = `
-    <header class="topbar"><div class="topbar-title"><span class="topbar-eyebrow">Groupe Établières · ${esc(eyebrow)}</span><h1>${esc(titre)}</h1></div>
-      <div class="topbar-user">${droite}</div></header>
+    <header class="topbar rg-topbar">
+      <div class="topbar-title-row">
+        <img src="img/logo-etablieres.png" alt="Groupe Établières" class="topbar-logo">
+        <div class="topbar-title-text"><span class="topbar-eyebrow">Groupe Établières · ${esc(eyebrow)}</span><h1 style="margin:3px 0 0;font-size:18px;font-weight:700">${titre}</h1></div>
+      </div>
+      <div class="topbar-user">${droite}</div>
+    </header>
+    ${onglets}
     <main class="content" id="rg-contenu"></main>`;
   return app.querySelector("#rg-contenu");
+}
+
+// Tuile de site, identique à la mosaïque de la tuile Relevé compteur.
+function tuileSite(site, compteursSite, attr) {
+  const nb = compteursSite.length, r = compteursSite.filter(estEnRetard).length;
+  const etat = nb === 0 ? "vide" : r > 0 ? "retard" : "ok", cat = categorieSite(site);
+  return `<button class="sdw-tuile sdw-cpt sdw-${etat}" ${attr} style="--c:${cat.couleur}">
+    <span class="sdw-statut">${nb === 0 ? "–" : r > 0 ? r : "✓"}</span>
+    <span class="sdw-tag"><i></i>${esc(cat.cle === "autre" ? (site.association || "Autre") : cat.label)}</span>
+    <b class="sdw-nom" title="${esc(site.nom)}">${esc(nomPropre(site.nom))}</b>
+    <span class="sdw-bas"><span>🎛️ ${nb} compteur${nb > 1 ? "s" : ""}</span>${nb === 0 ? "" : r > 0 ? `<span class="sdw-etat retard">${r} ${motRetard()}</span>` : `<span class="sdw-etat ok">À jour</span>`}</span>
+  </button>`;
+}
+
+// Carte d'un compteur (liste d'un site).
+function carteCompteur(c, attr, extra = "") {
+  const retard = estEnRetard(c);
+  return `<button class="rg-cpt ${retard ? "rg-retard" : "rg-ok"}" ${attr}>
+    <span class="rg-cpt-ic">${ICONE[c.type] || "🎛️"}</span>
+    <span class="rg-cpt-txt">
+      <b>${esc(c.nom || LIBELLE[c.type] || "Compteur")}</b>
+      <small>${esc(LIBELLE[c.type] || "")}${c.emplacement ? ` · ${esc(c.emplacement)}` : ""}</small>
+      <small>Dernier relevé : <b>${dateFr(c.dernierReleve?.at)}</b>${c.dernierReleve ? ` — ${valeursTexte(c, c.dernierReleve)}` : ""}</small>
+    </span>
+    <span class="rg-badge ${retard ? "retard" : "ok"}">${retard ? motRetard() : "À jour"}</span>${extra}
+  </button>`;
 }
 
 // ===================== Saisie (responsable de site) =====================
@@ -43,35 +78,36 @@ function mountSaisie(app, { invitation, user, apercu }) {
   const CLE = `smm-releveur-${invitation.id}`;
   let ident = null;
   try { ident = JSON.parse(localStorage.getItem(CLE) || "null"); } catch { /* */ }
-  const sitesLien = (invitation.sites || []).filter(s => s?.id);
+  const sitesLien = (invitation.sites || []).filter(s => s?.id).map(s => ({ id: s.id, nom: s.name || "Site", association: s.association || "" }));
   const idsSites = new Set(sitesLien.map(s => s.id));
   const ui = { siteId: sitesLien.length === 1 ? sitesLien[0].id : null, compteurId: null, saisie: null };
   let compteurs = null;
 
   function dessiner() {
-    const droite = ident ? `<span>${esc(ident.prenom)} ${esc(ident.nom)}</span> <button class="nav-btn" id="rg-changer-nom" style="padding:4px 8px;font-size:12px">Changer</button>` : "";
-    const zone = entete(app, "Relevés de compteurs", invitation.label || "Relevés de compteurs", droite);
+    const droite = ident ? `<span class="rg-qui">👤 <b>${esc(ident.prenom)} ${esc(ident.nom)}</b></span><button class="nav-btn rg-petit" id="rg-changer-nom">Changer</button>` : "";
+    const zone = entete(app, "Relevés de compteurs", `Relevé de <span class="accent">compteurs</span>`, droite);
     app.querySelector("#rg-changer-nom")?.addEventListener("click", () => { ident = null; dessiner(); });
-    if (apercu) zone.insertAdjacentHTML("beforebegin", `<p class="stat-chip" style="margin:8px 16px;width:fit-content;border-color:var(--gold);color:var(--gold)">👁️ Aperçu responsable : rien n'est enregistré.</p>`);
-    if (!ident && !apercu) return dessinerIdentite(zone);
-    if (!compteurs) { zone.innerHTML = `<p class="hint" style="padding:16px">⏳ Chargement des compteurs…</p>`; return; }
-    if (ui.compteurId) return dessinerReleve(zone);
-    if (ui.siteId) return dessinerSite(zone);
-    dessinerSites(zone);
+    if (apercu) zone.insertAdjacentHTML("afterbegin", `<p class="rg-apercu">👁️ Aperçu responsable : c'est ce que verra la personne. Rien n'est enregistré.</p>`);
+    const corps = document.createElement("div"); zone.appendChild(corps);
+    if (!ident && !apercu) return dessinerIdentite(corps);
+    if (!compteurs) { corps.innerHTML = `<p class="hint rg-chargement">⏳ Chargement des compteurs…</p>`; return; }
+    if (ui.compteurId) return dessinerReleve(corps);
+    if (ui.siteId) return dessinerSite(corps);
+    dessinerSites(corps);
   }
 
   function dessinerIdentite(zone) {
     zone.innerHTML = `
-      <div class="form-card" style="max-width:380px;margin:16px auto">
-        <h3 style="margin:0 0 6px">Qui fait les relevés ?</h3>
-        <p class="hint" style="margin:0 0 12px">Ton prénom et ton nom figureront sur chaque relevé. Ils restent enregistrés sur ce téléphone.</p>
-        <label style="font-size:12px;font-weight:600">Prénom</label>
-        <input id="rg-prenom" autocomplete="given-name" maxlength="60" style="width:100%;margin-bottom:10px">
-        <label style="font-size:12px;font-weight:600">Nom</label>
-        <input id="rg-nom" autocomplete="family-name" maxlength="60" style="width:100%;margin-bottom:12px">
-        <button class="add-btn" id="rg-ok" style="width:100%">Continuer →</button>
-        <div id="rg-err" style="color:var(--red);font-size:12px;margin-top:8px"></div>
+      <div class="rg-carte rg-identite">
+        <div class="rg-identite-ic">👋</div>
+        <h2>Bonjour !</h2>
+        <p>Avant de commencer, indique qui fait les relevés. Ton prénom et ton nom figureront sur chaque relevé et resteront enregistrés sur ce téléphone.</p>
+        <label>Prénom<input id="rg-prenom" autocomplete="given-name" maxlength="60"></label>
+        <label>Nom<input id="rg-nom" autocomplete="family-name" maxlength="60"></label>
+        <button class="add-btn rg-grand" id="rg-ok">Continuer →</button>
+        <div id="rg-err" class="rg-err"></div>
       </div>`;
+    zone.querySelector("#rg-prenom").focus();
     zone.querySelector("#rg-ok").onclick = () => {
       const prenom = zone.querySelector("#rg-prenom").value.trim(), nom = zone.querySelector("#rg-nom").value.trim();
       if (!prenom || !nom) { zone.querySelector("#rg-err").textContent = "Indique ton prénom et ton nom."; return; }
@@ -83,38 +119,29 @@ function mountSaisie(app, { invitation, user, apercu }) {
 
   const compteursDe = (siteId) => trierCompteurs((compteurs || []).filter(c => c.dossierId === siteId));
 
+  function hero(titre, sousTitre, liste) {
+    const fr = fenetreReleve(), r = liste.filter(estEnRetard).length;
+    return `<div class="sdw-hero rg-hero">
+      <div><h2>${titre}</h2><p>${sousTitre}</p>
+        <p class="cpt-fenetre ${fr.ouverte ? "ouverte" : ""}">📅 ${fr.ouverte ? `<b>Période de relevé en cours : ${fr.libelle}</b>` : `Relevés mensuels entre le 27 et le 3 · prochaine période ${fr.libelleProchaine}`}</p></div>
+      <div class="sdw-kpis"><div><b>${liste.length}</b><small>compteurs</small></div><div class="${r ? "sdw-kpi-alerte" : ""}"><b>${r}</b><small>${motRetard()}</small></div></div>
+    </div>`;
+  }
+
   function dessinerSites(zone) {
-    const fr = fenetreReleve();
-    zone.innerHTML = `
-      <div class="stack" style="padding:16px;max-width:640px;margin:0 auto">
-        <p class="hint" style="margin:0">${fr.ouverte ? `📅 <b>Période de relevé en cours : ${fr.libelle}</b>` : `📅 Relevés mensuels entre le 27 et le 3 · prochaine période ${fr.libelleProchaine}`}</p>
-        ${sitesLien.map(s => {
-          const l = compteursDe(s.id), r = l.filter(estEnRetard).length;
-          return `<button class="form-card" data-rg-site="${esc(s.id)}" style="text-align:left;cursor:pointer;margin:0;width:100%">
-            <b>${esc(s.name || "Site")}</b><br>
-            <span class="hint">🎛️ ${l.length} compteur${l.length > 1 ? "s" : ""} · ${l.length === 0 ? "aucun compteur" : r ? `<span style="color:var(--red);font-weight:700">${r} ${motRetard()}</span>` : `<span style="color:var(--gold)">✓ à jour</span>`}</span>
-          </button>`;
-        }).join("") || `<p class="hint">Aucun site dans ce lien.</p>`}
-      </div>`;
+    const tous = (compteurs || []);
+    zone.innerHTML = `<div class="stack sdw">${hero("Mes <span>sites</span>", "Choisis un site pour relever ses compteurs.", tous)}
+      <div class="sdw-grille-cpt rg-grille">${sitesLien.map(s => tuileSite(s, compteursDe(s.id), `data-rg-site="${esc(s.id)}"`)).join("") || `<p class="hint">Aucun site dans ce lien.</p>`}</div></div>`;
     zone.querySelectorAll("[data-rg-site]").forEach(b => b.onclick = () => { ui.siteId = b.dataset.rgSite; dessiner(); window.scrollTo({ top: 0 }); });
   }
 
   function dessinerSite(zone) {
-    const site = sitesLien.find(s => s.id === ui.siteId);
-    const l = compteursDe(ui.siteId);
-    zone.innerHTML = `
-      <div class="stack" style="padding:16px;max-width:640px;margin:0 auto">
-        ${sitesLien.length > 1 ? `<button class="nav-btn" id="rg-retour" style="width:fit-content">← Mes sites</button>` : ""}
-        <h2 style="margin:0">${esc(site?.name || "Site")}</h2>
-        ${l.length ? l.map(c => {
-          const retard = estEnRetard(c);
-          return `<button class="form-card" data-rg-cpt="${esc(c.id)}" style="text-align:left;cursor:pointer;margin:0;width:100%;border-left:4px solid ${retard ? "var(--red)" : "var(--gold)"}">
-            <b>${ICONE[c.type] || ""} ${esc(c.nom || LIBELLE[c.type] || "Compteur")}</b>${c.emplacement ? ` <span class="hint">· ${esc(c.emplacement)}</span>` : ""}<br>
-            <span class="hint">Dernier relevé : ${dateFr(c.dernierReleve?.at)}${c.dernierReleve ? ` — ${valeursTexte(c, c.dernierReleve)}` : ""}</span><br>
-            <span style="font-size:12px;font-weight:700;color:${retard ? "var(--red)" : "var(--gold)"}">${retard ? `● ${motRetard()}` : "✓ à jour"}</span> <span class="hint" style="font-size:11px">· ${esc(prochaineEcheanceLabel(c))}</span>
-          </button>`;
-        }).join("") : `<p class="hint">Aucun compteur sur ce site pour l'instant.</p>`}
-      </div>`;
+    const site = sitesLien.find(s => s.id === ui.siteId), l = compteursDe(ui.siteId);
+    zone.innerHTML = `<div class="stack sdw">
+      ${sitesLien.length > 1 ? `<button class="nav-btn" id="rg-retour" style="width:fit-content">← Mes sites</button>` : ""}
+      ${hero(esc(nomPropre(site?.nom)), "Touche un compteur pour saisir son relevé.", l)}
+      <div class="rg-liste">${l.length ? l.map(c => carteCompteur(c, `data-rg-cpt="${esc(c.id)}"`, `<span class="rg-fleche">›</span>`)).join("") : `<p class="hint">Aucun compteur sur ce site pour l'instant.</p>`}</div>
+    </div>`;
     zone.querySelector("#rg-retour")?.addEventListener("click", () => { ui.siteId = null; dessiner(); });
     zone.querySelectorAll("[data-rg-cpt]").forEach(b => b.onclick = () => { ui.compteurId = b.dataset.rgCpt; ui.saisie = { valeurs: {}, illisibles: {}, avertissement: null }; dessiner(); window.scrollTo({ top: 0 }); });
   }
@@ -123,22 +150,25 @@ function mountSaisie(app, { invitation, user, apercu }) {
     const c = (compteurs || []).find(x => x.id === ui.compteurId);
     if (!c) { ui.compteurId = null; return dessiner(); }
     const cles = clesIndex(c), s = ui.saisie, u = uniteValeur(c);
+    const site = sitesLien.find(x => x.id === c.dossierId);
     zone.innerHTML = `
-      <div class="stack" style="padding:16px;max-width:460px;margin:0 auto">
-        <button class="nav-btn" id="rg-retour" style="width:fit-content">← Retour</button>
-        <div class="form-card" style="margin:0">
-          <h3 style="margin:0 0 2px">${ICONE[c.type] || ""} ${esc(c.nom || LIBELLE[c.type] || "Compteur")}</h3>
-          <p class="hint" style="margin:0 0 12px">${esc(sitesLien.find(x => x.id === c.dossierId)?.name || c.dossierNom || "")}${c.emplacement ? ` · ${esc(c.emplacement)}` : ""}<br>Dernier relevé : ${dateFr(c.dernierReleve?.at)}${c.dernierReleve ? ` — ${valeursTexte(c, c.dernierReleve)}` : ""}</p>
+      <div class="rg-releve">
+        <button class="nav-btn" id="rg-retour" style="width:fit-content">← ${esc(nomPropre(site?.nom || "Retour"))}</button>
+        <div class="rg-carte">
+          <div class="rg-releve-tete"><span class="rg-cpt-ic">${ICONE[c.type] || "🎛️"}</span><div><h2>${esc(c.nom || LIBELLE[c.type] || "Compteur")}</h2><small>${esc(LIBELLE[c.type] || "")}${c.emplacement ? ` · ${esc(c.emplacement)}` : ""}</small></div></div>
+          <div class="rg-precedent"><small>Relevé précédent · ${dateFr(c.dernierReleve?.at)}</small><b>${c.dernierReleve ? valeursTexte(c, c.dernierReleve) : "aucun"}</b></div>
           ${cles.map(k => `
-            <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px">${esc(cles.length > 1 ? (libelleIndex(c, k) || k) + ` (${k})` : `Index relevé (${u})`)}</label>
-            <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
-              <input data-rg-k="${esc(k)}" type="text" inputmode="numeric" autocomplete="off" value="${esc(s.valeurs[k] ?? "")}" ${s.illisibles[k] ? "disabled" : ""} style="flex:1;font-size:22px;font-weight:700;padding:8px">
-              <label style="font-size:12px;white-space:nowrap"><input type="checkbox" data-rg-ill="${esc(k)}" ${s.illisibles[k] ? "checked" : ""}> Illisible</label>
+            <div class="rg-index">
+              <label for="rg-i-${esc(k)}">${esc(cles.length > 1 ? `${libelleIndex(c, k) || k} (${k})` : "Index affiché sur le compteur")}</label>
+              <div class="rg-index-ligne">
+                <input id="rg-i-${esc(k)}" data-rg-k="${esc(k)}" type="text" inputmode="numeric" autocomplete="off" placeholder="${s.illisibles[k] ? "illisible" : "0"}" value="${esc(s.valeurs[k] ?? "")}" ${s.illisibles[k] ? "disabled" : ""}><span class="rg-unite">${u}</span>
+              </div>
+              <label class="rg-ill"><input type="checkbox" data-rg-ill="${esc(k)}" ${s.illisibles[k] ? "checked" : ""}> Illisible (buée, écran éteint…)</label>
             </div>`).join("")}
-          <p class="hint" style="margin:0 0 10px;font-size:11px">Chiffres entiers uniquement, sans virgule : recopie les chiffres affichés avant la virgule.</p>
-          ${s.avertissement ? `<div style="border:1px solid var(--gold);border-radius:8px;padding:8px;margin-bottom:10px;font-size:13px">⚠️ ${s.avertissement.map(esc).join("<br>⚠️ ")}<br><b>Vérifie le chiffre.</b> S'il est juste, confirme : le relevé sera signalé au service maintenance.</div>` : ""}
-          <button class="add-btn" id="rg-enregistrer" style="width:100%;font-size:15px;padding:14px" ${apercu ? "disabled" : ""}>${s.avertissement ? "✓ Le chiffre est juste, enregistrer" : "✓ Enregistrer le relevé"}</button>
-          <div id="rg-statut" style="font-size:12px;margin-top:10px"></div>
+          <p class="rg-aide">Chiffres entiers uniquement : recopie les chiffres affichés <b>avant la virgule</b>.</p>
+          ${s.avertissement ? `<div class="rg-alerte">⚠️ ${s.avertissement.map(esc).join("<br>⚠️ ")}<br><b>Vérifie le chiffre sur le compteur.</b> S'il est juste, confirme : le service maintenance vérifiera.</div>` : ""}
+          <button class="add-btn rg-grand" id="rg-enregistrer" ${apercu ? "disabled" : ""}>${s.avertissement ? "✓ Le chiffre est juste, enregistrer" : "✓ Enregistrer le relevé"}</button>
+          <div id="rg-statut" class="rg-statut"></div>
         </div>
       </div>`;
     zone.querySelector("#rg-retour").onclick = () => { ui.compteurId = null; dessiner(); };
@@ -149,7 +179,7 @@ function mountSaisie(app, { invitation, user, apercu }) {
 
   async function enregistrer(c, zone) {
     const s = ui.saisie, cles = clesIndex(c), statut = zone.querySelector("#rg-statut"), btn = zone.querySelector("#rg-enregistrer");
-    const erreur = (m) => { statut.innerHTML = `<span style="color:var(--red)">❌ ${esc(m)}</span>`; };
+    const erreur = (m) => { statut.innerHTML = `<span class="rg-err">❌ ${esc(m)}</span>`; };
     const valeurs = {}, illisibles = {};
     for (const k of cles) {
       if (s.illisibles[k]) { illisibles[k] = true; continue; }
@@ -185,24 +215,35 @@ function mountSaisie(app, { invitation, user, apercu }) {
   }
 
   dessiner();
+  // Nom et association à jour depuis les dossiers de site (couleur et étiquette des tuiles).
+  listerSitesAvecCompteurs().then((d) => {
+    const parId = new Map(d.map(x => [x.id, x]));
+    sitesLien.forEach(s => { const x = parId.get(s.id); if (x) { s.nom = x.nom || s.nom; s.association = x.association || ""; s.groupe = x.groupe || ""; } });
+    if (!ui.compteurId && (ident || apercu) && compteurs) dessiner();
+  }).catch(() => {});
   watchCompteursListe((l) => {
     compteurs = (l || []).filter(c => idsSites.has(c.dossierId));
-    // Pas de redessin pendant une saisie (on perdrait les chiffres tapés).
-    if (!ui.compteurId && (ident || apercu)) dessiner(); // ni pendant la saisie du nom
+    if (!ui.compteurId && (ident || apercu)) dessiner(); // ni pendant la saisie du nom ou d'un relevé
   });
 }
 
 // ===================== Consultation seule (contrôle de gestion) =====================
+const ONGLETS = [["tableau", "📊", "Tableau de bord"], ["rapport", "📑", "Rapport énergie"], ["historique", "📋", "Historique des relevés"]];
+
 function mountLecture(app, { invitation }) {
-  const zone = entete(app, "Relevés de compteurs · consultation", invitation.label || "Relevés de compteurs");
-  // Lecture seule : les boutons de saisie / réglage du tableau de bord et du rapport sont masqués.
-  const css = document.createElement("style");
-  css.textContent = `#rg-contenu [data-pe-relever], #rg-contenu [data-vf-fixe], #rg-contenu [data-vf-ref], #rg-contenu .cr-edit { display: none !important; }`;
-  document.head.appendChild(css);
-  const st = { onglet: "menu", sites: [], compteurs: [], releves: [], associations: [], siteId: "", compteurId: "" };
+  document.body.classList.add("rg-lecture");
+  const st = { onglet: "tableau", sites: [], compteurs: [], releves: [], associations: [], siteId: "", ouverts: new Set(), charge: false };
+
+  function cadre() {
+    const zone = entete(app, "Relevés de compteurs · consultation", `Pilotage <span class="accent">énergie &amp; fluides</span>`,
+      `<span class="rg-qui">👁️ Consultation · <b>${esc(invitation.label || "")}</b></span>`,
+      `<nav class="tabs rg-onglets">${ONGLETS.map(([id, ic, lib]) => `<button class="tab-btn ${st.onglet === id ? "active" : ""}" data-rg-onglet="${id}"><span class="tab-ico">${ic}</span><span class="tab-lib">${lib}</span></button>`).join("")}</nav>`);
+    app.querySelectorAll("[data-rg-onglet]").forEach(b => b.onclick = () => { st.onglet = b.dataset.rgOnglet; st.siteId = ""; dessiner(); window.scrollTo({ top: 0 }); });
+    return zone;
+  }
 
   async function charger() {
-    zone.innerHTML = `<p class="hint" style="padding:16px">⏳ Chargement des relevés…</p>`;
+    cadre().innerHTML = `<p class="hint rg-chargement">⏳ Chargement des relevés…</p>`;
     try {
       const [sites, compteurs, releves] = await Promise.all([
         listerSitesAvecCompteurs(),
@@ -211,76 +252,95 @@ function mountLecture(app, { invitation }) {
       ]);
       st.sites = sites; st.compteurs = compteurs; st.releves = releves.filter(r => r.decision?.statut !== "refuse");
       watchAssociations((a) => { st.associations = a || []; });
+      st.charge = true;
       dessiner();
-    } catch (e) { zone.innerHTML = `<p style="color:var(--red);padding:16px">❌ Chargement impossible : ${esc(e.message || e)}</p>`; }
+    } catch (e) { cadre().innerHTML = `<p class="rg-err" style="padding:16px">❌ Chargement impossible : ${esc(e.message || e)}</p>`; }
   }
 
   function dessiner() {
-    if (st.onglet === "tableau") return ouvrirTableau();
-    if (st.onglet === "rapport") return ouvrirRapport();
-    if (st.onglet === "historique") return dessinerHistorique();
-    zone.innerHTML = `
-      <div class="stack" style="padding:16px;max-width:640px;margin:0 auto">
-        <p class="hint" style="margin:0">Consultation seule : ${st.sites.length} sites · ${st.compteurs.length} compteurs · ${st.releves.length} relevés.</p>
-        <button class="form-card" data-rg-onglet="tableau" style="text-align:left;cursor:pointer;margin:0;width:100%"><b>📊 Tableau de bord</b><br><span class="hint">Consommations par énergie et par site, comparaison avec l'an dernier, compteurs en retard</span></button>
-        <button class="form-card" data-rg-onglet="rapport" style="text-align:left;cursor:pointer;margin:0;width:100%"><b>📑 Rapport énergie</b><br><span class="hint">Consommations et coût estimé par structure et par période, export PDF</span></button>
-        <button class="form-card" data-rg-onglet="historique" style="text-align:left;cursor:pointer;margin:0;width:100%"><b>📋 Historique des relevés</b><br><span class="hint">Tous les relevés compteur par compteur, export Excel (CSV)</span></button>
-      </div>`;
-    zone.querySelectorAll("[data-rg-onglet]").forEach(b => b.onclick = () => { st.onglet = b.dataset.rgOnglet; dessiner(); window.scrollTo({ top: 0 }); });
+    const zone = cadre();
+    if (!st.charge) return;
+    if (st.onglet === "rapport") return ouvrirRapport(zone);
+    if (st.onglet === "historique") return st.siteId ? dessinerSiteHisto(zone) : dessinerHistorique(zone);
+    return ouvrirTableau(zone);
   }
-  const menu = () => { st.onglet = "menu"; dessiner(); window.scrollTo({ top: 0 }); };
 
-  async function ouvrirTableau() {
+  async function ouvrirTableau(zone) {
     const { renderPilotage } = await import("./compteurs-dashboard.js");
-    if (st.onglet !== "tableau") return;
+    if (st.onglet !== "tableau" || !document.contains(zone)) return;
     renderPilotage(zone, {
       compteurs: st.compteurs, sites: st.sites, associations: st.associations, releves: st.releves,
-      onRetour: menu, onRelever: () => {},
-      onOuvrirSite: (id) => { st.onglet = "historique"; st.siteId = id; st.compteurId = ""; dessiner(); window.scrollTo({ top: 0 }); },
+      onRetour: () => {}, onRelever: () => {},
+      onOuvrirSite: (id) => { st.onglet = "historique"; st.siteId = id; dessiner(); window.scrollTo({ top: 0 }); },
     });
   }
 
-  async function ouvrirRapport() {
+  async function ouvrirRapport(zone) {
     const { renderRapportEnergie } = await import("./compteurs-rapport.js");
-    if (st.onglet !== "rapport") return;
-    renderRapportEnergie(zone, { compteurs: st.compteurs, sites: st.sites, releves: st.releves, peutModifier: false, utilisateur: invitation.label || "", onRetour: menu });
+    if (st.onglet !== "rapport" || !document.contains(zone)) return;
+    renderRapportEnergie(zone, { compteurs: st.compteurs, sites: st.sites, releves: st.releves, peutModifier: false, utilisateur: invitation.label || "", onRetour: () => {} });
   }
 
-  function dessinerHistorique() {
-    const sites = [...st.sites].sort((a, b) => String(a.nom || "").localeCompare(String(b.nom || ""), "fr", { numeric: true }));
-    const cptSite = trierCompteurs(st.compteurs.filter(c => c.dossierId === st.siteId));
-    if (st.compteurId && !cptSite.some(c => c.id === st.compteurId)) st.compteurId = "";
-    const c = cptSite.find(x => x.id === st.compteurId);
-    let tableau = "";
-    if (c) {
-      const rel = st.releves.filter(r => r.compteurId === c.id).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-      const cles = clesIndex(c), u = uniteValeur(c);
-      const conso = (r, prec) => {
-        if (!prec) return "—";
-        let t = 0, ok = false;
-        cles.forEach(k => { const a = parseFloat(prec.valeurs?.[k]), b = parseFloat(r.valeurs?.[k]); if (!r.illisibles?.[k] && !prec.illisibles?.[k] && Number.isFinite(a) && Number.isFinite(b)) { t += b - a; ok = true; } });
-        return ok ? `${Math.round(t).toLocaleString("fr-FR")} ${u}` : "—";
-      };
-      tableau = rel.length ? `
-        <div style="overflow:auto"><table class="rv-tab" style="width:100%">
-          <thead><tr><th>Date</th>${cles.map(k => `<th>${esc(nomIndex(c, k))}</th>`).join("")}<th>Conso. depuis le relevé précédent</th><th>Relevé par</th></tr></thead>
-          <tbody>${rel.map((r, i) => `<tr><td>${dateFr(r.createdAt)}</td>${cles.map(k => `<td>${r.illisibles?.[k] ? "illisible" : esc(r.valeurs?.[k] ?? "—")}</td>`).join("")}<td>${conso(r, rel[i + 1])}</td><td>${esc(r.releveParNom || "")}${r.anomalie ? " ⚠️" : ""}</td></tr>`).join("")}</tbody>
-        </table></div>` : `<p class="hint">Aucun relevé pour ce compteur.</p>`;
-    }
-    zone.innerHTML = `
-      <div class="stack" style="padding:16px;max-width:900px;margin:0 auto">
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="nav-btn" id="rg-menu">← Retour</button><button class="add-btn" id="rg-csv">⬇️ Export Excel (CSV) de tous les relevés</button></div>
-        <h2 style="margin:0">📋 Historique des relevés</h2>
-        <select id="rg-site" style="max-width:100%"><option value="">— Choisir un site —</option>${sites.map(s => `<option value="${esc(s.id)}" ${s.id === st.siteId ? "selected" : ""}>${esc(s.nom)}</option>`).join("")}</select>
-        ${st.siteId ? (cptSite.length ? `<select id="rg-cpt" style="max-width:100%"><option value="">— Choisir un compteur —</option>${cptSite.map(x => `<option value="${esc(x.id)}" ${x.id === st.compteurId ? "selected" : ""}>${ICONE[x.type] || ""} ${esc(x.nom || LIBELLE[x.type] || "Compteur")}</option>`).join("")}</select>` : `<p class="hint">Aucun compteur sur ce site.</p>`) : ""}
-        ${st.siteId && !c && cptSite.length ? `<div class="stack">${cptSite.map(x => `<button class="form-card" data-rg-cpt="${esc(x.id)}" style="text-align:left;cursor:pointer;margin:0;width:100%"><b>${ICONE[x.type] || ""} ${esc(x.nom || LIBELLE[x.type] || "Compteur")}</b><br><span class="hint">Dernier relevé : ${dateFr(x.dernierReleve?.at)}${x.dernierReleve ? ` — ${valeursTexte(x, x.dernierReleve)}` : ""}</span></button>`).join("")}</div>` : ""}
-        ${tableau}
-      </div>`;
-    zone.querySelector("#rg-menu").onclick = menu;
+  const compteursDe = (id) => trierCompteurs(st.compteurs.filter(c => c.dossierId === id));
+
+  function dessinerHistorique(zone) {
+    const parAsso = new Map();
+    st.sites.forEach(s => { const a = s.association || "Autres sites"; (parAsso.get(a) || parAsso.set(a, []).get(a)).push(s); });
+    const assos = [...parAsso.keys()].sort((a, b) => rangAssociation(a) - rangAssociation(b) || a.localeCompare(b, "fr"));
+    const dernier = st.releves.reduce((m, r) => Math.max(m, r.createdAt || 0), 0);
+    const retard = st.compteurs.filter(estEnRetard).length;
+    zone.innerHTML = `<div class="stack sdw">
+      <div class="sdw-hero rg-hero">
+        <div><h2>Historique des <span>relevés</span></h2><p>Choisis un site pour voir chaque compteur et tous ses relevés, avec la consommation entre deux relevés.</p></div>
+        <div class="sdw-kpis">
+          <div><b>${st.sites.length}</b><small>sites</small></div>
+          <div><b>${st.compteurs.length}</b><small>compteurs</small></div>
+          <div><b>${st.releves.length}</b><small>relevés</small></div>
+          <div class="${retard ? "sdw-kpi-alerte" : ""}"><b>${retard}</b><small>${motRetard()}</small></div>
+          <div class="sdw-actions"><button class="add-btn" id="rg-csv" title="Tous les relevés de tous les sites, un index par ligne">⤓ Export Excel</button></div>
+        </div>
+      </div>
+      <p class="hint" style="margin:0">Dernier relevé enregistré : <b>${dateFr(dernier)}</b>.</p>
+      ${assos.map(a => `<h3 class="sdw-assoc" style="--c:${categorieSite(parAsso.get(a)[0]).couleur}">${esc(a)} <em>${parAsso.get(a).length} site(s)</em></h3>
+        <div class="sdw-grille-cpt">${parAsso.get(a).sort((x, y) => String(x.nom).localeCompare(String(y.nom), "fr", { numeric: true })).map(s => tuileSite(s, compteursDe(s.id), `data-rg-site="${esc(s.id)}"`)).join("")}</div>`).join("")}
+    </div>`;
     zone.querySelector("#rg-csv").onclick = exporterCsv;
-    zone.querySelector("#rg-site").onchange = (e) => { st.siteId = e.target.value; st.compteurId = ""; dessiner(); };
-    zone.querySelector("#rg-cpt")?.addEventListener("change", (e) => { st.compteurId = e.target.value; dessiner(); });
-    zone.querySelectorAll("[data-rg-cpt]").forEach(b => b.onclick = () => { st.compteurId = b.dataset.rgCpt; dessiner(); });
+    zone.querySelectorAll("[data-rg-site]").forEach(b => b.onclick = () => { st.siteId = b.dataset.rgSite; st.ouverts = new Set(); dessiner(); window.scrollTo({ top: 0 }); });
+  }
+
+  function tableauReleves(c) {
+    const rel = st.releves.filter(r => r.compteurId === c.id).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    if (!rel.length) return `<p class="hint" style="margin:8px 0 0">Aucun relevé pour ce compteur.</p>`;
+    const cles = clesIndex(c), u = uniteValeur(c);
+    const conso = (r, prec) => {
+      if (!prec) return null;
+      let t = 0, ok = false;
+      cles.forEach(k => { const a = parseFloat(prec.valeurs?.[k]), b = parseFloat(r.valeurs?.[k]); if (!r.illisibles?.[k] && !prec.illisibles?.[k] && Number.isFinite(a) && Number.isFinite(b)) { t += b - a; ok = true; } });
+      return ok ? Math.round(t) : null;
+    };
+    const nf = (n) => Number(n).toLocaleString("fr-FR");
+    return `<div class="rg-table-zone"><table class="rg-table">
+      <thead><tr><th>Date</th>${cles.map(k => `<th class="num">${esc(nomIndex(c, k))}</th>`).join("")}<th class="num">Consommation</th><th>Relevé par</th></tr></thead>
+      <tbody>${rel.map((r, i) => { const v = conso(r, rel[i + 1]); return `<tr>
+        <td>${dateFr(r.createdAt)}${r.saisiHorsDate ? ` <span class="rg-puce" title="Saisi après coup">antidaté</span>` : ""}</td>
+        ${cles.map(k => `<td class="num">${r.illisibles?.[k] ? `<span class="rg-puce">illisible</span>` : esc(r.valeurs?.[k] != null ? nf(r.valeurs[k]) : "—")}</td>`).join("")}
+        <td class="num">${v === null ? `<span class="rg-muet">—</span>` : `<b>${nf(v)}</b> <small>${u}</small>`}</td>
+        <td>${esc(String(r.releveParNom || "").replace(/\s*\([^)]*@[^)]*\)/g, "").replace(/\S+@\S+/g, "").trim())}${r.anomalie ? ` <span class="rg-puce alerte" title="Validé malgré un avertissement">à vérifier</span>` : ""}</td>
+      </tr>`; }).join("")}</tbody></table></div>`;
+  }
+
+  function dessinerSiteHisto(zone) {
+    const site = st.sites.find(s => s.id === st.siteId);
+    if (!site) { st.siteId = ""; return dessiner(); }
+    const l = compteursDe(site.id), nbRel = st.releves.filter(r => l.some(c => c.id === r.compteurId)).length;
+    zone.innerHTML = `<div class="stack sdw">
+      <button class="nav-btn" id="rg-retour" style="width:fit-content">← Tous les sites</button>
+      <div class="sdw-hero rg-hero"><div><h2>${esc(nomPropre(site.nom))}</h2><p>${esc(site.association || "")} · touche un compteur pour afficher ses relevés.</p></div>
+        <div class="sdw-kpis"><div><b>${l.length}</b><small>compteurs</small></div><div><b>${nbRel}</b><small>relevés</small></div></div></div>
+      <div class="rg-liste">${l.map(c => `<div class="rg-bloc ${st.ouverts.has(c.id) ? "ouvert" : ""}">${carteCompteur(c, `data-rg-ouvrir="${esc(c.id)}"`, `<span class="rg-fleche">${st.ouverts.has(c.id) ? "▾" : "›"}</span>`)}${st.ouverts.has(c.id) ? tableauReleves(c) : ""}</div>`).join("") || `<p class="hint">Aucun compteur sur ce site.</p>`}</div>
+    </div>`;
+    zone.querySelector("#rg-retour").onclick = () => { st.siteId = ""; dessiner(); };
+    zone.querySelectorAll("[data-rg-ouvrir]").forEach(b => b.onclick = () => { const id = b.dataset.rgOuvrir; st.ouverts.has(id) ? st.ouverts.delete(id) : st.ouverts.add(id); const y = window.scrollY; dessiner(); window.scrollTo({ top: y }); });
   }
 
   function exporterCsv() {
