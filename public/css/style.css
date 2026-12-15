@@ -5306,3 +5306,6 @@ body.ptu-ouvert{overflow:hidden}
 .rg-vr-nom small,.rg-vr-empl{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rg-vr-table thead th.num,.rg-vr-table tbody td.num,.rg-vr-table tfoot td.num{min-width:76px;width:76px}
 .rg-vr-table td.rg-vr-total,.rg-vr-table th.num:last-child{min-width:90px}
+.rg-vr-code{display:inline-block;margin:2px 0 1px;font:700 11px "IBM Plex Mono",monospace;font-style:normal;padding:2px 8px;border-radius:6px;background:color-mix(in srgb,var(--gold) 18%,transparent);color:var(--gold);width:fit-content}
+.rg-vr-tot-idx .rg-vr-code{background:var(--panel-alt);color:var(--text)}
+.rg-vr-table tr:has(.rg-vr-tot-idx) td{font-weight:700}
