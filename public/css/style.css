@@ -5309,3 +5309,13 @@ body.ptu-ouvert{overflow:hidden}
 .rg-vr-code{display:inline-block;margin:2px 0 1px;font:700 11px "IBM Plex Mono",monospace;font-style:normal;padding:2px 8px;border-radius:6px;background:color-mix(in srgb,var(--gold) 18%,transparent);color:var(--gold);width:fit-content}
 .rg-vr-tot-idx .rg-vr-code{background:var(--panel-alt);color:var(--text)}
 .rg-vr-table tr:has(.rg-vr-tot-idx) td{font-weight:700}
+/* Schéma / Réseaux : site à nombreux compteurs regroupé et replié */
+.sx-paquet{grid-column:1/-1;flex:1 1 100%;border-radius:14px;border:1px solid var(--border);background:var(--panel-alt)}
+.sx-paquet > summary{list-style:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;cursor:pointer;font-size:14px}
+.sx-paquet > summary::-webkit-details-marker{display:none}
+.sx-paquet-nb{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--panel);border:1px solid var(--border)}
+.sx-paquet-val{font-size:13px;color:var(--text-dim)}
+.sx-paquet-val b{color:var(--text)}
+.sx-paquet-fl{margin-left:auto;transition:transform .2s;font-size:16px;color:var(--text-dim)}
+.sx-paquet[open] .sx-paquet-fl{transform:rotate(180deg)}
+.sx-paquet-liste{padding:0 12px 12px}

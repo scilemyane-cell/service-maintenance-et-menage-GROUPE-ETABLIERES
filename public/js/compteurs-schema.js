@@ -91,6 +91,13 @@ export function normaliserEauChaude(liste) {
   return l2;
 }
 
+// Catégories repliées ouvertes par l'utilisateur (gardées tant que la page est ouverte).
+const paquetsOuverts = new Set();
+if (typeof document !== "undefined") document.addEventListener("toggle", (e) => {
+  const d = e.target; if (!d?.dataset?.sxPaquet) return;
+  d.open ? paquetsOuverts.add(d.dataset.sxPaquet) : paquetsOuverts.delete(d.dataset.sxPaquet);
+}, true);
+
 export function reseauxHTML({ liste, E, conso, debut, fin, sites = [], associations = [], peutModifier = false, lier = null, assoc = "", glisser = false }) {
   liste = normaliserEauChaude(liste);
   const jours = Math.max(1, Math.round((fin - debut) / JOUR));
@@ -187,11 +194,35 @@ export function reseauxHTML({ liste, E, conso, debut, fin, sites = [], associati
   const affichees = assoc ? nomsAssoc.filter(n => n === assoc) : nomsAssoc;
   // Une liste par association/groupe, dans l'ordre choisi ; ☰ pour glisser.
   const listes = new Map();
+  // Site avec beaucoup de compteurs isolés (ex. un compteur par logement) : regroupés dans une
+  // catégorie repliée par défaut, pour ne pas noyer les autres sites.
+  const SEUIL_PAQUET = 6;
   const bloc = (l, cle) => {
     listes.set(cle, l);
-    return `<div class="sx-liste" data-sx-liste="${esc(cle)}">${l.map((c, i) => enfants(c.id).length
-      ? `<div class="sx-item sx-item-net" ${glisser ? `data-drag-index="${i}"` : ""}>${glisser ? `<span class="sx-poignee" data-drag-handle title="Glisser pour ranger">☰</span>` : ""}${reseau(c)}</div>`
-      : `<div class="sx-item" ${glisser ? `data-drag-index="${i}"` : ""}>${glisser ? `<span class="sx-poignee" data-drag-handle title="Glisser pour ranger">☰</span>` : ""}${noeud(c)}</div>`).join("")}</div>`;
+    const isoles = new Map();
+    l.forEach(c => { if (!enfants(c.id).length) isoles.set(c.dossierId, (isoles.get(c.dossierId) || 0) + 1); });
+    const enPaquet = (c) => !enfants(c.id).length && isoles.get(c.dossierId) >= SEUIL_PAQUET;
+    const vus = new Set(), paquets = [];
+    return `<div class="sx-liste" data-sx-liste="${esc(cle)}">${l.map((c, i) => {
+      if (enPaquet(c)) {
+        if (vus.has(c.dossierId)) return "";
+        vus.add(c.dossierId);
+        const g = l.filter(x => x.dossierId === c.dossierId && enPaquet(x));
+        const vals = g.map(brut), connus = vals.filter(v => v !== null), total = connus.reduce((t, v) => t + v, 0);
+        const cleP = `${E.id}|${c.dossierId}`;
+        paquets.push(`<details class="sx-paquet" data-sx-paquet="${esc(cleP)}" ${paquetsOuverts.has(cleP) ? "open" : ""}>
+          <summary><span class="sx-paquet-ic">📁</span><b>${esc(nomCourt(c.dossierNom) || "Site")}</b>
+            <span class="sx-paquet-nb">${g.length} compteurs</span>
+            <span class="sx-paquet-val">${connus.length ? `<b>${fmt2(total)}</b> ${unite}${connus.length < g.length ? ` · ${g.length - connus.length} sans mesure` : ""}` : "aucune mesure pour l'instant"}</span>
+            <span class="sx-paquet-fl">▾</span></summary>
+          <div class="sx-liste sx-paquet-liste">${g.map(x => `<div class="sx-item">${noeud(x)}</div>`).join("")}</div>
+        </details>`);
+        return "";
+      }
+      return enfants(c.id).length
+        ? `<div class="sx-item sx-item-net" ${glisser ? `data-drag-index="${i}"` : ""}>${glisser ? `<span class="sx-poignee" data-drag-handle title="Glisser pour ranger">☰</span>` : ""}${reseau(c)}</div>`
+        : `<div class="sx-item" ${glisser ? `data-drag-index="${i}"` : ""}>${glisser ? `<span class="sx-poignee" data-drag-handle title="Glisser pour ranger">☰</span>` : ""}${noeud(c)}</div>`;
+    }).join("")}${paquets.join("")}</div>`;
   };
   const tri = (l) => [...l].sort(cmpCompteurs);
   const html = affichees.map(n => {
