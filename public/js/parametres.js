@@ -208,7 +208,7 @@ function renderUtilisateurs(container) {
                   <td style="white-space:nowrap;font-size:12px">
                     <label style="margin-right:8px"><input type="checkbox" data-user-zone="${u.uid}:ecole" ${(u.stockMenageZones || []).includes("ecole") ? "checked" : ""}> École</label>
                     <label><input type="checkbox" data-user-zone="${u.uid}:agropolis" ${(u.stockMenageZones || []).includes("agropolis") ? "checked" : ""}> Agropolis</label>
-                    <label style="display:block;margin-top:4px" title="Code à 4 chiffres demandé quand la personne ouvre son espace sur le PC partagé de l'atelier">🔒 Code poste <input data-user-codeposte="${u.uid}" type="password" inputmode="numeric" maxlength="4" placeholder="${u.codePoste ? "••••  (défini)" : "4 chiffres"}" style="width:110px;padding:3px 6px"></label>
+                    <label style="display:block;margin-top:4px" title="Code à 4 chiffres demandé quand la personne ouvre son espace sur le PC partagé de l'atelier">🔒 Code poste <input data-user-codeposte="${u.uid}" type="text" class="poste-code-masque" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="pin-${u.uid}" inputmode="numeric" maxlength="4" placeholder="${u.codePoste ? "••••  (défini)" : "4 chiffres"}" style="width:110px;padding:3px 6px"></label>
                     <label style="display:block;margin-top:4px" title="Compte utilisé par plusieurs techniciens (ex. PC fixe) : chacun choisit son nom dans Suivi des demandes"><input type="checkbox" data-user-poste="${u.uid}" ${u.postePartage ? "checked" : ""}> 🖥️ Poste partagé</label>
                   </td>
                   <td>

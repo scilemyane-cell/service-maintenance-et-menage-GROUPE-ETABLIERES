@@ -365,10 +365,13 @@
     return new Promise((ok) => {
       const f = document.createElement("div");
       f.className = "poste-code-fond";
-      f.innerHTML = `<form class="poste-code-boite"><b>🔒 ${escapeHtml(u.nom || u.email)}</b><span>Ton code à 4 chiffres</span>
-        <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" class="poste-code-input">
+      // Pas de <form> ni de champ « mot de passe » : sinon le navigateur (Edge, Chrome) propose
+      // d'enregistrer ce code comme mot de passe du compte partagé et écrase le vrai mot de passe
+      // enregistré. Le champ est un texte masqué par CSS (-webkit-text-security).
+      f.innerHTML = `<div class="poste-code-boite" role="dialog"><b>🔒 ${escapeHtml(u.nom || u.email)}</b><span>Ton code à 4 chiffres</span>
+        <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" name="pin-${Date.now()}" data-lpignore="true" data-1p-ignore data-form-type="other" class="poste-code-input poste-code-masque">
         <small class="poste-code-err"></small>
-        <div><button type="button" class="nav-btn" data-annuler>Annuler</button> <button type="submit" class="add-btn">Ouvrir</button></div></form>`;
+        <div><button type="button" class="nav-btn" data-annuler>Annuler</button> <button type="button" class="add-btn" data-ouvrir>Ouvrir</button></div></div>`;
       document.body.appendChild(f);
       const inp = f.querySelector("input"), err = f.querySelector(".poste-code-err"); setTimeout(() => inp.focus(), 50);
       const fin = (v) => { f.remove(); ok(v); };
@@ -380,7 +383,8 @@
         err.textContent = "Code incorrect"; inp.value = ""; inp.focus();
       };
       inp.addEventListener("input", verifier);
-      f.querySelector("form").addEventListener("submit", (e) => { e.preventDefault(); verifier(); });
+      f.querySelector("[data-ouvrir]").onclick = verifier;
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); verifier(); } if (e.key === "Escape") fin(false); });
     });
   }
   async function posteChoisi(uid) {

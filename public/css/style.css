@@ -5319,3 +5319,6 @@ body.ptu-ouvert{overflow:hidden}
 .sx-paquet-fl{margin-left:auto;transition:transform .2s;font-size:16px;color:var(--text-dim)}
 .sx-paquet[open] .sx-paquet-fl{transform:rotate(180deg)}
 .sx-paquet-liste{padding:0 12px 12px}
+/* Code poste à 4 chiffres : masqué sans être un champ « mot de passe » (sinon le navigateur
+   propose de l'enregistrer comme mot de passe du compte partagé). */
+.poste-code-masque{-webkit-text-security:disc;text-security:disc;font-family:text-security-disc,monospace}
