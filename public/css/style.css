@@ -5383,3 +5383,20 @@ body.ptu-ouvert{overflow:hidden}
 .pl-simple span b{font:800 16px "IBM Plex Mono",monospace;color:var(--text)}
 .content:has(.pl){max-width:1560px}
 .pl-site-autre{display:inline-block;width:fit-content;font-size:11px;font-weight:800;padding:2px 8px;border-radius:6px;background:color-mix(in srgb,var(--e) 18%,transparent);color:var(--text);margin:2px 0}
+/* Schéma / Réseaux : cartes compactes (site en titre, valeur à droite, entiers) */
+.sx-n{gap:4px;padding:9px 12px;border-top-width:4px}
+.sx-n.tete{border-top-width:5px}
+.sx-n-l1{display:flex;align-items:baseline;gap:6px;min-width:0}
+.sx-n-l1 .sx-n-ic{font-size:14px}
+.sx-n-t{flex:1;min-width:0;font-size:13.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sx-n-v{flex:none;font-size:12px;color:var(--text-dim);white-space:nowrap}
+.sx-n-v b{font-size:16px;color:var(--text);font-variant-numeric:tabular-nums}
+.sx-n-l2{display:flex;align-items:center;gap:6px;min-width:0}
+.sx-n-l2 .sx-r{margin:0;flex:none;padding:1px 7px;font-size:10px}
+.sx-n-s{flex:1;min-width:0;font-size:11px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sx-n-pc{flex:none;margin-left:auto;font:800 11px system-ui,sans-serif;color:var(--text)}
+.sx-n-jauge{height:4px;border-radius:999px;background:color-mix(in srgb,var(--text) 10%,transparent);overflow:hidden}
+.sx-n-jauge i{display:block;height:100%;background:var(--l);border-radius:999px}
+.sx-n.virtuel{border-width:1.5px;padding:7px 12px}
+.sx-n.virtuel .sx-n-t{font-weight:600}
+@media (max-width:700px){.sx-org ul{padding-left:10px!important;margin-left:8px!important}.sx-org li{padding:6px 0 0 10px!important}.sx-org li::before{left:-10px!important;width:20px!important;top:22px!important}}

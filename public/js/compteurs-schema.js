@@ -134,18 +134,21 @@ export function reseauxHTML({ liste, E, conso, debut, fin, sites = [], associati
     const info = aParent && !estDeduit(c);
     const bloque = !opts.virtuel && lier && (lier === c.id || descendants(lier).has(c.id));
     const cible = !opts.virtuel && lier && !bloque;
-    const role = opts.virtuel ? `<span class="sx-r reste">${opts.role || "= Reste (calcul)"}</span>`
-      : chaude ? `<span class="sx-r chaude">♨️ Eau chaude${info ? " · pour info" : " · déduite"}</span>`
-      : info ? `<span class="sx-r info">ℹ️ Pour info · non déduit</span>`
-      : aParent ? `<span class="sx-r deduit">− Déduit</span>`
-      : enfants(c.id).length ? `<span class="sx-r general">🔝 Compteur général</span>` : "";
+    const role = opts.virtuel ? `<span class="sx-r reste">${opts.role || "Usage direct"}</span>`
+      : chaude ? `<span class="sx-r chaude">Eau chaude${info ? " · info" : ""}</span>`
+      : info ? `<span class="sx-r info">Pour info</span>`
+      : aParent ? `<span class="sx-r deduit">Déduit</span>`
+      : enfants(c.id).length ? `<span class="sx-r general">Général</span>` : "";
+    // Titre = le SITE (les compteurs s'appellent souvent tous « Compteurs d'eau généraux ») ;
+    // nom du compteur en petit. Nombres entiers, sans décimales.
+    const titre = opts.virtuel ? opts.titre : `${nomCourt(c.dossierNom) || c.nom || E.label}${c.logement ? ` · Logt ${c.logement}` : ""}`;
+    const sous = opts.virtuel ? "" : (c.nom || E.label);
     const niveau = opts.part == null ? null : Math.max(0, Math.min(100, opts.part));
     return `<div class="sx-n ${chaude ? "chaude" : ""} ${opts.virtuel ? "virtuel" : ""} ${info ? "info" : ""} ${!aParent && !opts.virtuel && enfants(c.id).length ? "tete" : ""} ${lier === c?.id ? "lie" : ""} ${cible ? "cible" : ""} ${bloque && lier !== c?.id ? "bloque" : ""} ${opts.alerte ? "alerte" : ""}" ${!opts.virtuel ? `data-sc-id="${c.id}" tabindex="0"` : ""}>
-      <div class="sx-n-titre"><span class="sx-n-ic">${opts.virtuel ? "⚖️" : chaude ? "♨️" : E.icone}</span><b>${esc(opts.virtuel ? opts.titre : (c.nom || E.label))}</b></div>
-      <small class="sx-n-site">${esc(opts.virtuel ? opts.sous : nomCourt(c.dossierNom) + (c.logement ? ` · Logt ${c.logement}` : ""))}</small>
-      <div class="sx-n-val">${b === null ? `<span class="sx-n-vide">${opts.virtuel ? "un compteur n'a pas encore 2 relevés" : pasDeMesure(c)}</span>` : `<b>${fmt2(b)}</b> ${unite}<small> · ${fmt2(parJour)}/j</small>`}</div>
-      ${niveau !== null ? `<div class="sx-n-barre" title="${fmt(niveau, 0)} % du compteur au-dessus"><i style="width:${niveau}%"></i><span>${fmt(niveau, 0)} %</span></div>` : ""}
-      ${role}
+      <div class="sx-n-l1"><span class="sx-n-ic">${opts.virtuel ? "⚖️" : chaude ? "♨️" : E.icone}</span><b class="sx-n-t" title="${esc(opts.virtuel ? (opts.sous || "") : `${c.nom || ""}${c.emplacement ? " — " + c.emplacement : ""}`)}">${esc(titre)}</b>
+        <span class="sx-n-v">${b === null ? `<span class="sx-n-vide">${opts.virtuel ? "en attente" : pasDeMesure(c)}</span>` : `<b>${fmt(b, 0)}</b> ${unite}`}</span></div>
+      <div class="sx-n-l2">${role}${sous ? `<small class="sx-n-s">${esc(sous)}</small>` : ""}${niveau !== null ? `<span class="sx-n-pc">${fmt(niveau, 0)} %</span>` : ""}</div>
+      ${niveau !== null ? `<div class="sx-n-jauge"><i style="width:${niveau}%"></i></div>` : ""}
       ${opts.alerte ? `<span class="sx-al">⚠️ ${esc(opts.alerte)}</span>` : ""}
       ${cible ? `<div class="sx-cible">↳ alimente ${esc(liste.find(x => x.id === lier)?.nom || "")}</div>` : ""}
     </div>`;
@@ -160,8 +163,8 @@ export function reseauxHTML({ liste, E, conso, debut, fin, sites = [], associati
     const b = brut(c), p = e.filter(estDeduit).some(x => brut(x) === null) ? null : propre(c); // un sous-compteur sans mesure : pas de reste faux
     const pc = (x) => b ? (x || 0) / b * 100 : null;
     const ded = e.filter(estDeduit);
-    const formule = b === null ? "" : `${fmt2(b)} ${ded.map(x => `− ${fmt2(brut(x) || 0)}`).join(" ")}`;
-    const reste = !ded.length ? "" : `<li class="sx-li-reste">${noeud(null, { virtuel: true, valeur: p !== null ? Math.max(0, p) : null, part: p !== null ? pc(Math.max(0, p)) : null, titre: `Reste — ${nomCourt(c.nom || c.dossierNom)}`, sous: formule ? `${formule} ${unite}` : `hors ${ded.map(x => x.nom || "sous-compteur").join(", ")}`, alerte: p !== null && p < 0 ? "les sous-compteurs dépassent le général : relevés à vérifier" : "" })}</li>`;
+    const formule = b === null ? "" : `${fmt(b, 0)} ${ded.map(x => `− ${fmt(brut(x) || 0, 0)}`).join(" ")}`;
+    const reste = !ded.length ? "" : `<li class="sx-li-reste">${noeud(null, { virtuel: true, valeur: p !== null ? Math.max(0, p) : null, part: p !== null ? pc(Math.max(0, p)) : null, titre: `Usage direct — ${nomCourt(c.dossierNom || c.nom)}`, sous: formule ? `${formule} ${unite}` : `hors ${ded.map(x => x.nom || "sous-compteur").join(", ")}`, alerte: p !== null && p < 0 ? "les sous-compteurs dépassent le général : relevés à vérifier" : "" })}</li>`;
     // Plusieurs compteurs déduits sur le MÊME site (ex. 2 compteurs du centre
     // équestre) : case « Total » qui les additionne, juste après eux.
     const parSite = new Map(); ded.forEach(x => parSite.set(x.dossierId || x.dossierNom, [...(parSite.get(x.dossierId || x.dossierNom) || []), x]));
@@ -174,9 +177,9 @@ export function reseauxHTML({ liste, E, conso, debut, fin, sites = [], associati
         dejaTotal.add(g);
         const vals = g.map(brut), somme = vals.some(v => v === null) ? null : vals.reduce((t, v) => t + v, 0);
         const connus = vals.filter(v => v !== null);
-        h += `<li class="sx-li-reste">${noeud(null, { virtuel: true, role: "Σ Total (calcul)", valeur: somme, part: somme !== null ? pc(somme) : null,
-          titre: `Total — ${nomCourt(g[0].dossierNom)}`, sous: `${g.map((y, i) => vals[i] === null ? "?" : fmt2(vals[i])).join(" + ")} ${unite}`,
-          alerte: somme === null && connus.length ? `${g.length - connus.length} compteur${g.length - connus.length > 1 ? "s" : ""} sans mesure : total partiel ${fmt2(connus.reduce((t, v) => t + v, 0))} ${unite}` : "" })}</li>`;
+        h += `<li class="sx-li-reste">${noeud(null, { virtuel: true, role: "Total", valeur: somme, part: somme !== null ? pc(somme) : null,
+          titre: `Total — ${nomCourt(g[0].dossierNom)}`, sous: `${g.map((y, i) => vals[i] === null ? "?" : fmt(vals[i], 0)).join(" + ")} ${unite}`,
+          alerte: somme === null && connus.length ? `${g.length - connus.length} compteur${g.length - connus.length > 1 ? "s" : ""} sans mesure : total partiel ${fmt(connus.reduce((t, v) => t + v, 0), 0)} ${unite}` : "" })}</li>`;
       }
       return h;
     }).join("");
@@ -213,7 +216,7 @@ export function reseauxHTML({ liste, E, conso, debut, fin, sites = [], associati
         paquets.push(`<details class="sx-paquet" data-sx-paquet="${esc(cleP)}" ${paquetsOuverts.has(cleP) ? "open" : ""}>
           <summary><span class="sx-paquet-ic">📁</span><b>${esc(nomCourt(c.dossierNom) || "Site")}</b>
             <span class="sx-paquet-nb">${g.length} compteurs</span>
-            <span class="sx-paquet-val">${connus.length ? `<b>${fmt2(total)}</b> ${unite}${connus.length < g.length ? ` · ${g.length - connus.length} sans mesure` : ""}` : "aucune mesure pour l'instant"}</span>
+            <span class="sx-paquet-val">${connus.length ? `<b>${fmt(total, 0)}</b> ${unite}${connus.length < g.length ? ` · ${g.length - connus.length} sans mesure` : ""}` : "aucune mesure pour l'instant"}</span>
             <span class="sx-paquet-fl">▾</span></summary>
           <div class="sx-liste sx-paquet-liste">${g.map(x => `<div class="sx-item">${noeud(x)}</div>`).join("")}</div>
         </details>`);
