@@ -5400,3 +5400,6 @@ body.ptu-ouvert{overflow:hidden}
 .sx-n.virtuel{border-width:1.5px;padding:7px 12px}
 .sx-n.virtuel .sx-n-t{font-weight:600}
 @media (max-width:700px){.sx-org ul{padding-left:10px!important;margin-left:8px!important}.sx-org li{padding:6px 0 0 10px!important}.sx-org li::before{left:-10px!important;width:20px!important;top:22px!important}}
+.pl-plan{padding:6px 10px 10px}
+.pl-svg{display:block;max-width:none}
+.pl-m{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:2.5px solid currentColor;color:#2a78d6;font:800 10px system-ui}
