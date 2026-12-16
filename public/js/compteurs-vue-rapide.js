@@ -133,18 +133,28 @@ export function renderVueRapide(zone, o) {
     zone.querySelector("#rg-vr-asso").onchange = (e) => { f.asso = e.target.value; re(); };
     const champ = zone.querySelector("#rg-vr-q");
     champ.oninput = () => { f.q = champ.value; const pos = champ.selectionStart; re(); const n = document.getElementById("rg-vr-q"); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
-    zone.querySelector("#rg-vr-csv").onclick = () => {
-      const ms = mois, ls = lignes;
-      const cell = (v) => { const t = String(v ?? ""); return /[";\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-      const tete = ["Structure", "Site", "Compteur", "Index", "Énergie", "Unité", ...ms.map(m => m.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })), ...(f.mode === "conso" ? ["Total", ...(f.nb === 12 ? ["Évolution vs N-1 (%)"] : [])] : [])];
-      const rows = [tete, ...ls.map(l => [l.s.association || "", l.s.nom || "", l.c.nom || "", l.index || "", LIBELLE[l.c.type] || "", uniteValeur(l.c),
-        ...l.cellules.map(x => f.mode === "conso" ? (x.v ?? "") : (x.texte || "")),
-        ...(f.mode === "conso" ? [l.total ?? "", ...(f.nb === 12 ? [l.totalN1 ? l.totalN1.pct : ""] : [])] : [])])];
-      const csv = "﻿" + rows.map(r => r.map(cell).join(";")).join("\r\n");
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-      a.download = `compteurs-${f.mode === "conso" ? "consommations" : "index"}-${f.nb}-mois.csv`;
-      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    zone.querySelector("#rg-vr-csv").onclick = async (e) => {
+      const b = e.currentTarget, lib = b.textContent; b.disabled = true; b.textContent = "⏳ Préparation…";
+      const nomMois = (m) => m.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+      const colonnes = [
+        { nom: "Structure", largeur: 14 }, { nom: "Site", largeur: 34 }, { nom: "Compteur", largeur: 32 }, { nom: "Index", largeur: 18 },
+        { nom: "Énergie", largeur: 14 }, { nom: "Unité", largeur: 8 },
+        ...mois.map(m => ({ nom: nomMois(m).replace(/^./, x => x.toUpperCase()), type: "nombre", largeur: 14 })),
+        ...(f.mode === "conso" ? [{ nom: "Total", type: "nombre", largeur: 14 }, ...(f.nb === 12 ? [{ nom: "Évolution vs N-1 (%)", type: "nombre", largeur: 18 }] : [])] : []),
+      ];
+      const rows = lignes.map(l => [l.s.association || "", l.s.nom || "", l.c.nom || "", l.index || "", LIBELLE[l.c.type] || "", uniteValeur(l.c),
+        ...l.cellules.map(x => f.mode === "conso" ? x.v : (x.texte === "—" ? null : x.texte || null)),
+        ...(f.mode === "conso" ? [l.total, ...(f.nb === 12 ? [l.totalN1 ? l.totalN1.pct : null] : [])] : [])]);
+      try {
+        const { exporterTableauExcel } = await import("./export-excel.js");
+        await exporterTableauExcel({
+          nomFichier: `compteurs-${f.mode === "conso" ? "consommations" : "index"}-${f.nb}-mois`,
+          feuille: f.mode === "conso" ? "Consommations" : "Index relevés",
+          titre: `Relevés de compteurs — ${f.mode === "conso" ? "consommations mensuelles" : "index relevés"} (${f.energie ? LIBELLE[f.energie] : "toutes énergies"})`,
+          colonnes, lignes: rows,
+        });
+      } catch (err) { alert("Export Excel impossible : " + (err.message || err)); }
+      finally { b.disabled = false; b.textContent = lib; }
     };
   }
 

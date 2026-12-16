@@ -223,6 +223,7 @@ function render() {
   if (ui.screen === "stats") return renderStats();
   if (ui.screen === "rapport-energie") return renderRapportEnergieEcran();
   if (ui.screen === "vue-rapide") return renderVueRapideEcran();
+  if (ui.screen === "plans") return renderPlansEcran();
   if (ui.screen === "validation") return renderValidationEcran();
   if (ui.screen === "schema") return renderSchemaCompteurs();
   renderListe();
@@ -533,6 +534,7 @@ function renderListe() {
           <div><b>${nbCompteursTotal}</b><small>compteurs</small></div>
           <div class="${nbRetardTotal ? "sdw-kpi-alerte" : ""}"><b>${nbRetardTotal}</b><small>${motRetard()}</small></div>
           <div class="sdw-actions">
+            <button class="add-btn" id="cpt-voir-plans" title="Le réseau de chaque site : compteur général → sous-compteurs">🗺️ Plans des réseaux</button>
             <button class="add-btn" id="cpt-voir-rapide" title="Tous les compteurs mois par mois sur un seul tableau, pour comparer">⚡ Vue rapide</button>
             <button class="add-btn" id="cpt-voir-stats">📊 Tableau de bord</button>
             ${mountedUser?.role === "super_admin" ? `<button class="add-btn" id="cpt-voir-validation" title="Relevés douteux de tous les sites, avec un index correcteur proposé">🔎 Relevés à valider<span id="cpt-nb-validation"></span></button>` : ""}
@@ -610,6 +612,7 @@ function renderListe() {
 
   document.getElementById("cpt-voir-stats")?.addEventListener("click", () => { ui.screen = "stats"; render(); });
   document.getElementById("cpt-voir-rapide")?.addEventListener("click", () => { ui.screen = "vue-rapide"; render(); });
+  document.getElementById("cpt-voir-plans")?.addEventListener("click", () => { ui.screen = "plans"; render(); });
   document.getElementById("cpt-voir-rapport-energie")?.addEventListener("click", () => { ui.screen = "rapport-energie"; render(); });
   const btnValid = document.getElementById("cpt-voir-validation");
   if (btnValid) {
@@ -1592,6 +1595,21 @@ async function renderValidationEcran() {
     onCorriger: (c, r, valeurs) => modifierReleve(c.id, r, valeurs, r.createdAt, mountedUser, r.illisibles || {}, { decision: { statut: "corrige", le: Date.now(), par: mountedUser?.nom || mountedUser?.email || "" } }),
     onDecider: (c, r, statut) => deciderReleve(c.id, r, statut, mountedUser),
   });
+}
+
+// 🗺️ Plans des réseaux (voir compteurs-plan.js, aussi sur le lien de consultation).
+let etatPlans = null;
+async function renderPlansEcran() {
+  mountedContainer.innerHTML = `<div class="stack"><button class="nav-btn" id="cpt-pl-retour">← Retour</button><p class="hint">⏳ Chargement des relevés…</p></div>`;
+  document.getElementById("cpt-pl-retour").addEventListener("click", () => { ui.screen = "liste"; render(); });
+  let mod;
+  try {
+    [mod] = await Promise.all([import("./compteurs-plan.js"), statsReleves ? null : listerTousLesReleves().then(r => { statsReleves = r.filter(x => x.decision?.statut !== "refuse"); })]);
+  } catch (e) { mountedContainer.innerHTML = `<div class="stack"><p class="hint" style="color:var(--red)">❌ ${esc(e.message || String(e))}</p></div>`; return; }
+  if (ui.screen !== "plans") return;
+  const o = { compteurs: state.compteurs, sites: state.sites, releves: statsReleves, etat: etatPlans, onRetour: () => { ui.screen = "liste"; render(); } };
+  mod.renderPlanReseaux(mountedContainer, o);
+  etatPlans = o.etat;
 }
 
 // ⚡ Vue rapide : tous les compteurs × mois (voir compteurs-vue-rapide.js, aussi sur le lien de consultation).

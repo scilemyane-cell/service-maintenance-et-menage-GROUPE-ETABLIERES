@@ -243,7 +243,7 @@ function mountSaisie(app, { invitation, user, apercu }) {
 }
 
 // ===================== Consultation seule (contrôle de gestion) =====================
-const ONGLETS = [["rapide", "⚡", "Vue rapide"], ["tableau", "📊", "Tableau de bord"], ["rapport", "📑", "Rapport énergie"], ["historique", "📋", "Historique des relevés"]];
+const ONGLETS = [["rapide", "⚡", "Vue rapide"], ["tableau", "📊", "Tableau de bord"], ["plans", "🗺️", "Plans des réseaux"], ["rapport", "📑", "Rapport énergie"], ["historique", "📋", "Historique des relevés"]];
 
 function mountLecture(app, { invitation }) {
   document.body.classList.add("rg-lecture");
@@ -277,6 +277,7 @@ function mountLecture(app, { invitation }) {
     const zone = cadre();
     if (!st.charge) return;
     if (st.onglet === "rapide") return ouvrirVueRapide(zone);
+    if (st.onglet === "plans") return ouvrirPlans(zone);
     if (st.onglet === "rapport") return ouvrirRapport(zone);
     if (st.onglet === "historique") return st.siteId ? dessinerSiteHisto(zone) : dessinerHistorique(zone);
     return ouvrirTableau(zone);
@@ -286,6 +287,13 @@ function mountLecture(app, { invitation }) {
     const { renderVueRapide } = await import("./compteurs-vue-rapide.js");
     if (st.onglet !== "rapide" || !document.contains(zone)) return;
     renderVueRapide(zone, { compteurs: st.compteurs, sites: st.sites, releves: st.releves, etat: st.vr });
+  }
+
+  async function ouvrirPlans(zone) {
+    const { renderPlanReseaux } = await import("./compteurs-plan.js");
+    if (st.onglet !== "plans" || !document.contains(zone)) return;
+    st.pl = st.pl || { compteurs: st.compteurs, sites: st.sites, releves: st.releves };
+    renderPlanReseaux(zone, st.pl);
   }
 
   async function ouvrirTableau(zone) {
@@ -366,27 +374,33 @@ function mountLecture(app, { invitation }) {
     zone.querySelectorAll("[data-rg-ouvrir]").forEach(b => b.onclick = () => { const id = b.dataset.rgOuvrir; st.ouverts.has(id) ? st.ouverts.delete(id) : st.ouverts.add(id); const y = window.scrollY; dessiner(); window.scrollTo({ top: y }); });
   }
 
-  function exporterCsv() {
+  async function exporterCsv(e) {
+    const b = e?.currentTarget, lib = b?.textContent; if (b) { b.disabled = true; b.textContent = "⏳ Préparation…"; }
     const siteDe = new Map(st.sites.map(s => [s.id, s]));
     const cptDe = new Map(st.compteurs.map(c => [c.id, c]));
-    const cell = (v) => { const t = String(v ?? ""); return /[";\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-    const lignes = [["Association", "Site", "Compteur", "Énergie", "Date", "Index", "Valeur", "Unité", "Relevé par", "À vérifier"]];
+    const lignes = [];
     [...st.releves].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).forEach(r => {
       const c = cptDe.get(r.compteurId); if (!c) return;
       const s = siteDe.get(c.dossierId);
       clesIndex(c).forEach(k => lignes.push([
         s?.association || "", s?.nom || c.dossierNom || "", c.nom || "", LIBELLE[c.type] || c.type || "",
-        dateFr(r.createdAt), clesIndex(c).length > 1 ? nomIndex(c, k) : "", r.illisibles?.[k] ? "illisible" : (r.valeurs?.[k] ?? ""),
-        uniteValeur(c), r.releveParNom || "", r.anomalie ? "oui" : "",
+        r.createdAt ? new Date(r.createdAt) : null, clesIndex(c).length > 1 ? nomIndex(c, k) : "", r.illisibles?.[k] ? "illisible" : (r.valeurs?.[k] ?? null),
+        uniteValeur(c), String(r.releveParNom || "").replace(/\s*\([^)]*@[^)]*\)/g, "").replace(/\S+@\S+/g, "").trim(), r.anomalie ? "oui" : "",
       ]));
     });
-    const csv = "﻿" + lignes.map(l => l.map(cell).join(";")).join("\r\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const d = new Date();
-    a.download = `releves-compteurs-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}.csv`;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    try {
+      const { exporterTableauExcel } = await import("./export-excel.js");
+      const d = new Date();
+      await exporterTableauExcel({
+        nomFichier: `releves-compteurs-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
+        feuille: "Relevés", titre: "Relevés de compteurs — tous les sites",
+        colonnes: [{ nom: "Structure", largeur: 14 }, { nom: "Site", largeur: 34 }, { nom: "Compteur", largeur: 32 }, { nom: "Énergie", largeur: 14 },
+          { nom: "Date", type: "date", largeur: 12 }, { nom: "Index", largeur: 12 }, { nom: "Valeur", type: "nombre", largeur: 14 }, { nom: "Unité", largeur: 8 },
+          { nom: "Relevé par", largeur: 30 }, { nom: "À vérifier", largeur: 11 }],
+        lignes,
+      });
+    } catch (err) { alert("Export Excel impossible : " + (err.message || err)); }
+    finally { if (b) { b.disabled = false; b.textContent = lib; } }
   }
 
   charger();
