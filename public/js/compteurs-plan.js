@@ -55,6 +55,7 @@ export function renderPlanReseaux(zone, o) {
     const etiquette = role === "general" ? "Compteur général" : !deduit ? (ec ? "Eau chaude · pour info" : "Pour info (non déduit)") : "Sous-compteur";
     return `<div class="pl-boite pl-${role} ${v === null ? "pl-vide" : ""}" title="${esc(`${c.nom || E.label}${c.emplacement ? " — " + c.emplacement : ""}`)}">
       <span class="pl-role">${etiquette}</span>
+      ${siteCourant && c.dossierId !== siteCourant && siteDe.get(c.dossierId) ? `<span class="pl-site-autre">🏢 ${esc(nomPropre(siteDe.get(c.dossierId).nom))}</span>` : ""}
       <b class="pl-nom">${esc(c.logement ? `Logt ${c.logement} · ` : "")}${esc(court(c.nom || E.label, 42))}</b>
       ${c.emplacement ? `<small class="pl-empl">📍 ${esc(court(c.emplacement, 48))}</small>` : ""}
       <span class="pl-val">${v === null ? `<em>${n === 0 ? "aucun relevé" : n === 1 ? "1 seul relevé" : "pas de mesure"}</em>` : `<b>${nf(v)}</b> ${unite}`}</span>
@@ -79,7 +80,9 @@ export function renderPlanReseaux(zone, o) {
         </div></div>` : ""}
       </div></div></div>`;
   };
+  let siteCourant = null; // site du plan en cours : un sous-compteur d'un autre site affiche le nom de son site
   const carteSite = (s) => {
+    siteCourant = s.id;
     const cat = categorieSite(s), rs = parSite.get(s.id);
     const total = rs.map(valeur).filter(x => x !== null).reduce((t, x) => t + x, 0);
     return `<section class="pl-site" style="--c:${cat.couleur};--e:${E.couleur}">
