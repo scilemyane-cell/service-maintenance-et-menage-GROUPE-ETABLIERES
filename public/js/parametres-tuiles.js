@@ -42,6 +42,9 @@ const REGISTRE = {
       section("🔧 Outils", "Activation des compteurs sur les dossiers de site, synchronisation avec les dossiers.", (c) => import("./compteurs.js").then(m => m.mountParametresCompteurs(c))),
     ],
   },
+  "parc": {
+    sections: [section("🔗 Liens d'inventaire", "Le lien à envoyer à chacun : il l'ouvre sur son PC, tape son nom et lance le fichier d'inventaire.", (c, u) => import("./parc-informatique.js").then(m => m.mountLiensParc(c, u)), ["super_admin"])],
+  },
   "previsionnel": { listes: ["previsionnel.categories"] },
   "fiches-poste": { listes: ["fp.residences", "fp.associations", "fp.managers", "fp.missions", "fp.savoirFaire", "fp.savoirEtre", "fp.chaque", "rh.sites", "rh.associations", "rh.managers", "rh.metiers", "rh.remplacements", "rh.primes"] },
 };

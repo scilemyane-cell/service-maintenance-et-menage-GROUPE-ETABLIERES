@@ -585,6 +585,12 @@
         ],
       },
       {
+        id: "parc", label: "Parc informatique", icon: "💻", desc: "Inventaire des PC envoyé par chaque utilisateur depuis un lien (comme GLPI)",
+        subtabs: [
+          { id: "pcs", label: "Parc", icon: "💻", roles: SUPER_ADMIN_ONLY, mount: (c, u) => import("./parc-informatique.js").then(m => m.mountParc(c, u)) },
+        ],
+      },
+      {
         id: "prestataires", label: "Prestataires", icon: "🤝", desc: "Coordonnées de chaque prestataire, suivi de leurs accès, liens de demande",
         subtabs: [
           { id: "annuaire", label: "Annuaire", icon: "📇", roles: GESTION, mount: (c, u) => import("./prestataires-hub.js").then(m => m.mountPrestaAnnuaire(c, u)) },
