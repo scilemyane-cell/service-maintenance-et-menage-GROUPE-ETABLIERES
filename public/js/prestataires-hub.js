@@ -79,7 +79,7 @@ function rendreAnnuaire(container, user) {
   const acc = sel && !sel.nouveau ? accesDe(sel.nom) : [];
   const accesHTML = !sel || sel.nouveau ? "" : `
     <div style="display:flex;align-items:center;gap:8px;margin-top:18px;flex-wrap:wrap"><h3 style="margin:0;flex:1">🔗 Accès (${acc.length})</h3>
-      <button type="button" class="add-btn" data-an-acces-sites>➕ Accès dossiers de site</button></div>
+      <button type="button" class="add-btn" data-an-acces-sites>➕ Créer un accès pour ce prestataire</button></div>
     ${acc.length ? `<div style="display:grid;gap:8px;margin-top:10px">${acc.map(i => { const [et, col] = etatAcces(i); const nb = (i.sites || []).length; return `
       <div style="border:1px solid var(--border,#dde);border-left:4px solid ${col};border-radius:10px;padding:10px 12px">
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b style="flex:1">${typeAcces(i)}</b><span style="color:${col};font-weight:700">${et}</span></div>
@@ -89,7 +89,7 @@ function rendreAnnuaire(container, user) {
           <button type="button" class="nav-btn" data-an-modifier="${escH(i.id)}">✏️ Modifier</button>
           <button type="button" class="nav-btn" data-an-copier="${escH(i.id)}">📋 Copier le lien</button>
           ${i.active === false ? `<button type="button" class="nav-btn" data-an-actif="${escH(i.id)}" data-v="1">✅ Réactiver</button>` : `<button type="button" class="nav-btn" data-an-actif="${escH(i.id)}" data-v="0">⛔ Couper</button>`}
-        </div></div>`; }).join("")}</div>` : `<p class="hint">Aucun accès pour ce prestataire. Les accès MNA se créent dans l'onglet 🔗 Accès.</p>`}`;
+        </div></div>`; }).join("")}</div>` : `<p class="hint">Aucun accès pour ce prestataire. Clique sur « ➕ Créer un accès pour ce prestataire » : tu choisis ensuite dossiers de site ou fiches ménage, la durée et les sites.</p>`}`;
 
   container.innerHTML = `
     <div style="display:grid;grid-template-columns:minmax(220px,320px) 1fr;gap:14px;align-items:start" class="an-grille">
@@ -128,7 +128,7 @@ function rendreAnnuaire(container, user) {
   });
   q("[data-an-acces-sites]")?.addEventListener("click", async (e) => {
     const b = e.currentTarget, avant = b.textContent; b.disabled = true; b.textContent = "⏳ Chargement des sites…";
-    try { const [{ ouvrirAccesSites }, dossiers] = await Promise.all([import("./acces-sites.js"), unDossiers()]); ouvrirAccesSites({ dossiers, user, prerempli: { label: sel.nom, tel: sel.tel || "" } }); }
+    try { const [{ ouvrirNouvelAcces }, dossiers] = await Promise.all([import("./acces-sites.js"), unDossiers()]); ouvrirNouvelAcces({ dossiers, user, prerempli: { label: sel.nom, tel: sel.tel || "" } }); }
     catch (err) { alert("Impossible : " + (err?.message || err)); }
     finally { b.disabled = false; b.textContent = avant; }
   });
