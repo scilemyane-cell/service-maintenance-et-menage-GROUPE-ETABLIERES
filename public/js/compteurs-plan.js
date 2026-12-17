@@ -70,6 +70,9 @@ export function renderPlanReseaux(zone, o) {
       const vs = feuilles.map(n => n.v), connus = vs.filter(x => x !== null);
       ens = [...ens.filter(n => !feuilles.includes(n)), { groupe: true, n: feuilles.length, v: connus.length ? connus.reduce((t, x) => t + x, 0) : null, deduit: feuilles.every(n => n.deduit), sansMesure: feuilles.length - connus.length, enf: [] }];
     }
+    // Départs d'un même site côte à côte (pour leur total commun), eau chaude en premier.
+    const cleTri = (n) => `${n.ecs ? 0 : 1}|${n.c ? (siteDe.get(n.c.dossierId)?.nom || "") : "~"}`;
+    ens.sort((a, b) => cleTri(a).localeCompare(cleTri(b), "fr", { numeric: true }));
     if (ens.length) {
       const ded = ens.filter(n => n.deduit), somme = ded.reduce((t, n) => t + (n.v || 0), 0);
       const reste = v !== null && ded.every(n => n.v !== null) ? v - somme : null;
@@ -141,13 +144,29 @@ export function renderPlanReseaux(zone, o) {
       }
       x += w + G;
     });
+    // Plusieurs compteurs d'un même site sur ce collecteur (ex. Centre équestre gauche + droite) :
+    // accolade sous leurs cases avec le total du site.
+    for (let i = 0; i < centres.length;) {
+      const [, e] = centres[i], site = e.c && !e.enf.length && !e.direct && !e.groupe && !e.ecs ? e.c.dossierId : null;
+      let j = i + 1;
+      while (site && j < centres.length && centres[j][1].c?.dossierId === site && !centres[j][1].enf.length && !centres[j][1].ecs) j++;
+      if (site && j - i >= 2) {
+        const grp = centres.slice(i, j), xa = grp[0][0] - W / 2 + 6, xb = grp[grp.length - 1][0] + W / 2 - 6, yb = y + 92 + 64 + 12;
+        const vals = grp.map(([, n]) => n.v), connus = vals.filter(v => v !== null), tot = connus.reduce((a2, b2) => a2 + b2, 0), p = pct(connus.length ? tot : null, parentV);
+        const nom = nomPropre(siteDe.get(site)?.nom || "");
+        out.push(`<path d="M${xa} ${yb - 6} V${yb} H${xb} V${yb - 6} M${(xa + xb) / 2} ${yb} V${yb + 6}" style="fill:none;stroke:${E.couleur};stroke-width:2"/>`);
+        out.push(`<rect x="${(xa + xb) / 2 - 110}" y="${yb + 8}" width="220" height="24" rx="12" style="fill:color-mix(in srgb,${E.couleur} 14%,var(--panel));stroke:${E.couleur};stroke-width:1.5"/>`);
+        out.push(t((xa + xb) / 2, yb + 24, `Total ${court(nom, 18)} : ${connus.length ? nf(tot) + " " + unite : "—"}${p !== null ? ` · ${p} %` : ""}${connus.length < grp.length ? " (incomplet)" : ""}`, "font:800 12px Montserrat,system-ui;fill:var(--text)"));
+      }
+      i = Math.max(j, i + 1);
+    }
     return centres;
   };
   let racineCourante = null;
   const synoptique = (racine) => {
     racineCourante = racine.id;
     const n = arbre(racine), coul = E.couleur;
-    const largeurTot = X0 + Math.max(W, largeur(n)) + 30, hauteur = n.enf.length ? Y0 + (profondeur(n) - 1) * H + 92 + 86 : Y0 + 60;
+    const largeurTot = X0 + Math.max(W, largeur(n)) + 30, hauteur = n.enf.length ? Y0 + (profondeur(n) - 1) * H + 92 + 86 + 40 : Y0 + 60;
     const out = [];
     out.push(`<rect x="10" y="${Y0 - 24}" width="72" height="48" rx="8" style="fill:var(--panel-alt);stroke:var(--border);stroke-width:1.5"/>${t(46, Y0 - 3, "Arrivée", "font:700 11px system-ui;fill:var(--text-dim)")}${t(46, Y0 + 13, "réseau", "font:700 11px system-ui;fill:var(--text-dim)")}`);
     if (n.enf.length) {
