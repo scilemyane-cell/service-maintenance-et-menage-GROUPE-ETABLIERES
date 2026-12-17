@@ -6,6 +6,7 @@
 //  • La fiche se remplit jour par jour ; « Terminer et envoyer » la transmet
 //    au responsable, qui la vérifie et la valide avant l'envoi au MNA.
 import { signalerPresence, identiteRetiree } from "./acces-presence.js";
+import { creerT, lireLangue, ecrireLangue, LANGUES } from "./i18n-menage.js";
 import { addDays, dateKey, fmtShort, esc } from "./astreinte-logic.js";
 import { watchSites } from "./sites-data.js";
 import { watchFiches, saveFiche, ficheId, journaliserConnexion } from "./fiches-data.js";
@@ -26,7 +27,11 @@ function joursDeLaSemaine(inv, weekStart) {
 
 let state = { sites: [], fiches: [] };
 let ui = { weekStart: null, siteId: null, jour: null };
+let langue = lireLangue() || "";
+let T = creerT(langue || "fr");
 let signalerIdentite = () => {};
+// Applique le sens d'écriture (arabe = droite à gauche) sur la fiche.
+function appliquerSens() { if (conteneur) { conteneur.dir = T.rtl ? "rtl" : "ltr"; conteneur.style.textAlign = T.rtl ? "right" : ""; } }
 let local = null, unsubs = [], conteneur = null, user = null, invitation = null, saveTimer = null, identite = null;
 
 const cleIdentite = () => `presta-${invitation.id}`;
@@ -105,23 +110,39 @@ function sauver(id, data, delai = 500) {
   const i = state.fiches.findIndex(f => f.id === id), copie = { id, ...data, cells: { ...data.cells }, obs: { ...data.obs } };
   if (i >= 0) state.fiches[i] = copie; else state.fiches.push(copie);
   local = { copie, jusqua: Date.now() + 4000 };
-  const etat = conteneur.querySelector("#gf-etat"); if (etat) etat.textContent = "⏳ Enregistrement…";
+  const etat = conteneur.querySelector("#gf-etat"); if (etat) etat.textContent = "⏳ " + T("enregistrement");
   saveTimer = setTimeout(async () => {
-    try { await saveFiche(id, data); const e = conteneur.querySelector("#gf-etat"); if (e) e.textContent = "✓ Enregistré"; }
-    catch (err) { const e = conteneur.querySelector("#gf-etat"); if (e) e.textContent = "❌ Pas enregistré (réseau ?)"; console.error(err); }
+    try { await saveFiche(id, data); const e = conteneur.querySelector("#gf-etat"); if (e) e.textContent = "✓ " + T("enregistre"); }
+    catch (err) { const e = conteneur.querySelector("#gf-etat"); if (e) e.textContent = "❌ " + T("pasEnregistre"); console.error(err); }
   }, delai);
 }
 
-function formulaireIdentite() {
+// Écran de choix de la langue, à la première ouverture.
+function ecranLangue() {
+  appliquerSens();
   conteneur.innerHTML = `${STYLE_GF}<div class="gf"><div class="form-card gf-id">
-    <h2>👋 Bienvenue</h2>
-    <p class="hint">Avant de commencer, indique qui tu es. Ce téléphone s'en souviendra pour les prochaines fois.</p>
+    <h2 style="text-align:center">🌍 ${LANGUES.map(l => l.code === "fr" ? "Choisissez votre langue" : l.code === "ar" ? "اختر لغتك" : "").filter(Boolean).join(" · ")}<br><span style="font-weight:500;font-size:14px;color:var(--text-dim)">Choose your language</span></h2>
+    <div class="gf-langues">${LANGUES.map(l => `<button class="gf-lang" data-lang="${l.code}"><span class="gf-lang-d">${l.drapeau}</span><b${l.rtl ? ' dir="rtl"' : ""}>${esc(l.nom)}</b></button>`).join("")}</div>
+  </div></div>
+  <style>.gf-langues{display:flex;flex-direction:column;gap:10px}.gf-lang{display:flex;align-items:center;gap:14px;padding:16px 18px;border:2px solid var(--border);border-radius:14px;background:var(--panel);color:var(--text);font:inherit;font-size:19px;cursor:pointer}.gf-lang:hover{border-color:#1baf7a}.gf-lang-d{font-size:26px}</style>`;
+  conteneur.querySelectorAll("[data-lang]").forEach(b => b.addEventListener("click", () => {
+    langue = b.dataset.lang; ecrireLangue(langue); T = creerT(langue); render();
+  }));
+}
+
+function formulaireIdentite() {
+  appliquerSens();
+  conteneur.innerHTML = `${STYLE_GF}<div class="gf"><div class="form-card gf-id">
+    <div class="gf-qui" style="justify-content:flex-end"><button id="gf-chg-langue">🌍 ${esc(T("langue"))}</button></div>
+    <h2>👋 ${esc(T("bienvenue"))}</h2>
+    <p class="hint">${esc(T("avantCommencer"))}</p>
     <form id="gf-id-form">
-      <label>Prénom<input name="prenom" required autocomplete="given-name"></label>
-      <label>Nom<input name="nom" required autocomplete="family-name"></label>
-      <label>Société<input name="societe" required autocomplete="organization" value="${esc(invitation.label || "")}"></label>
-      <button class="add-btn">Commencer ✓</button>
+      <label>${esc(T("prenom"))}<input name="prenom" required autocomplete="given-name"></label>
+      <label>${esc(T("nom"))}<input name="nom" required autocomplete="family-name"></label>
+      <label>${esc(T("societe"))}<input name="societe" required autocomplete="organization" value="${esc(invitation.label || "")}"></label>
+      <button class="add-btn">${esc(T("commencer"))} ✓</button>
     </form></div></div>`;
+  conteneur.querySelector("#gf-chg-langue").addEventListener("click", () => { langue = ""; ecranLangue(); });
   conteneur.querySelector("#gf-id-form").addEventListener("submit", (e) => {
     e.preventDefault(); const f = new FormData(e.target);
     identite = { prenom: String(f.get("prenom")).trim(), nom: String(f.get("nom")).trim(), societe: String(f.get("societe")).trim(), le: Date.now() };
@@ -154,6 +175,9 @@ function render() {
   if (!conteneur) return;
   if (!document.contains(conteneur)) { cleanup(); return; }
   const apercuResp = !!invitation.apercuResponsable;
+  if (!langue && !apercuResp) { ecranLangue(); return; }
+  if (!langue) { langue = "fr"; T = creerT("fr"); }
+  appliquerSens();
   if (apercuResp && !identite) identite = { prenom: "Aperçu", nom: "", societe: invitation.label || "" };
   if (!identite) { formulaireIdentite(); return; }
   if (!apercuResp) journaliserConnexion({ ecran: "prestataire", agentUid: user?.uid || "", agentNom: nomAgent(), prestataire: true, societe: identite?.societe || "", invitation: invitation?.id || "" });
@@ -172,10 +196,10 @@ function render() {
   const dJour = addDays(new Date(ui.weekStart + "T00:00:00"), [...JOURS_SEMAINE, ...WEEKEND].indexOf(jour));
   const pieces = (site.rooms || []).map((room, ri) => ({ room, ri, items: itemsPiece(ri, jour) })).filter(x => x.items.length);
   const r = 40, circ = 2 * Math.PI * r;
-  const msg = !total ? "Pas de tâche aujourd'hui." : faits === 0 ? "C'est parti ! Touche une tâche quand elle est faite." : faits === total ? "Tout est fait, super travail ! 💪" : faits / total >= 0.75 ? `Presque fini, plus que ${total - faits} ! 🔥` : faits / total >= 0.5 ? `Plus de la moitié, continue ! (${total - faits} restantes)` : `Bien lancé ! Encore ${total - faits} tâche${total - faits > 1 ? "s" : ""}.`;
+  const msg = !total ? T("pasDeTache") : faits === 0 ? T("cestParti") : faits === total ? T("toutFait") : faits / total >= 0.75 ? T("presqueFini", { n: total - faits }) : faits / total >= 0.5 ? T("plusMoitie", { n: total - faits }) : T("bienLance", { n: total - faits });
   conteneur.innerHTML = `${STYLE_GF}
     <div class="gf">
-      <div class="gf-qui"><span>👤 ${esc(nomAgent())}</span><button id="gf-pas-moi">Ce n'est pas moi</button></div>
+      <div class="gf-qui"><span>👤 ${esc(nomAgent())}</span><span style="display:flex;gap:10px"><button id="gf-chg-langue">🌍 ${esc(T("langue"))}</button><button id="gf-pas-moi">${esc(T("cenestpasmoi"))}</button></span></div>
       ${sites.length > 1 || invitation.weeks.length > 1 ? `<div class="gf-sel">
         ${sites.length > 1 ? `<select id="gf-site">${sites.map(s => `<option value="${esc(s.id)}" ${s.id === ui.siteId ? "selected" : ""}>🏠 ${esc(s.name)}</option>`).join("")}</select>` : ""}
         ${invitation.weeks.length > 1 ? `<select id="gf-week">${invitation.weeks.map(w => `<option value="${w}" ${w === ui.weekStart ? "selected" : ""}>Semaine du ${fmtShort(new Date(w + "T00:00:00"))}</option>`).join("")}</select>` : ""}
@@ -183,42 +207,42 @@ function render() {
       ${infosPratiquesHTML(site)}
       ${invitation.apercuResponsable ? `<div class="gf-att" style="background:#eef1f6;color:#33449a;border-color:#c7d0e6">👁️ Aperçu responsable : c'est ce que verra le prestataire. Lecture seule, rien n'est enregistré.</div>` : ""}
       ${consultation ? `<div class="gf-att">👀 Consultation : voici le travail à faire sur chaque site et chaque jour. Tu pourras cocher les tâches à partir du ${new Date(invitation.consultationJusqua + "T00:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}.</div>` : ""}
-      ${data.validee ? `<div class="gf-ok">✅ Fiche vérifiée et validée par le responsable. Merci !</div>` : consultation ? "" : data.submitted ? `<div class="gf-att">📤 Fiche envoyée au responsable. Tu peux encore la rouvrir pour corriger.</div>` : ""}
+      ${data.validee ? `<div class="gf-ok">✅ ${esc(T("validee"))}</div>` : consultation ? "" : data.submitted ? `<div class="gf-att">📤 ${esc(T("envoyee"))}</div>` : ""}
       <div class="fj">
         <div class="fj-hero">
           <div class="fj-hero-txt">
-            <div class="fj-bonjour">Bonjour ${esc(identite.prenom)} 👋</div>
-            <div class="fj-date">${NOMS[jour]} ${dJour.getDate()}/${String(dJour.getMonth() + 1).padStart(2, "0")} · ${esc(site.name)}</div>
-            <div class="fj-msg">${msg}</div>
-            <div class="fj-sem">Semaine : <b>${sem.f}/${sem.t}</b><span class="fj-sem-barre"><span style="width:${pctSem}%"></span></span></div>
+            <div class="fj-bonjour">${esc(T("bonjour"))} ${esc(identite.prenom)} 👋</div>
+            <div class="fj-date">${esc(T.jour(jour))} ${dJour.getDate()}/${String(dJour.getMonth() + 1).padStart(2, "0")} · ${esc(site.name)}</div>
+            <div class="fj-msg">${esc(msg)}</div>
+            <div class="fj-sem">${esc(T("semaine"))} : <b>${sem.f}/${sem.t}</b><span class="fj-sem-barre"><span style="width:${pctSem}%"></span></span></div>
           </div>
           <div class="fj-hero-anneau">
             <svg class="fj-anneau" viewBox="0 0 100 100" width="92" height="92" aria-hidden="true"><circle cx="50" cy="50" r="${r}" class="fj-anneau-fond"/><circle cx="50" cy="50" r="${r}" class="fj-anneau-val" stroke-dasharray="${circ}" stroke-dashoffset="${circ * (1 - pct / 100)}"/></svg>
             <div class="fj-anneau-txt"><b>${pct}%</b><span>${faits}/${total}</span></div>
           </div>
         </div>
-        <div class="fj-jours">${JOURS.map(j => { const c = compteJour(j), fini = c.total > 0 && c.faits === c.total; return `<button class="fj-jour ${j === jour ? "actif" : ""} ${fini ? "fini" : ""}" data-jour="${j}"><span>${NOMS[j].slice(0, 3).toUpperCase()}</span><small>${c.total ? (fini ? "✓" : `${c.faits}/${c.total}`) : "—"}</small></button>`; }).join("")}</div>
-        <div class="fj-bravo ${total && faits === total ? "visible" : ""}"><span class="fj-bravo-emo">🎉</span><div><b>Bravo ! Journée terminée</b><br><small>Toutes les tâches du ${NOMS[jour].toLowerCase()} sont faites. Merci ✨</small></div></div>
+        <div class="fj-jours">${JOURS.map(j => { const c = compteJour(j), fini = c.total > 0 && c.faits === c.total; return `<button class="fj-jour ${j === jour ? "actif" : ""} ${fini ? "fini" : ""}" data-jour="${j}"><span>${esc(T.jourCourt(j))}</span><small>${c.total ? (fini ? "✓" : `${c.faits}/${c.total}`) : "—"}</small></button>`; }).join("")}</div>
+        <div class="fj-bravo ${total && faits === total ? "visible" : ""}"><span class="fj-bravo-emo">🎉</span><div><b>${esc(T("journeeTerminee"))}</b><br><small>${esc(T("toutesFaites"))}</small></div></div>
         <p class="hint" style="margin:0;text-align:right"><span id="gf-etat"></span></p>
-        ${pieces.length ? "" : `<div class="fj-vide">☕ Aucune tâche prévue ce jour-là sur ce site.</div>`}
+        ${pieces.length ? "" : `<div class="fj-vide">☕ ${esc(T("aucuneTache"))}</div>`}
         ${pieces.map(({ room, ri, items }) => { const f = items.filter(x => x.fait).length, fini = f === items.length; return `
         <div class="fj-piece ${fini ? "finie" : ""}">
-          <div class="fj-piece-tete"><div class="fj-piece-nom">${esc(room.name)}</div><div class="fj-piece-compte">${f}/${items.length}</div>${verrou ? "" : `<button class="fj-tout" data-tout="${ri}">${fini ? "↺ Tout décocher" : "✓ Tout fait"}</button>`}</div>
+          <div class="fj-piece-tete"><div class="fj-piece-nom">${esc(T.data(room.name))}</div><div class="fj-piece-compte">${f}/${items.length}</div>${verrou ? "" : `<button class="fj-tout" data-tout="${ri}">${fini ? "↺ " + esc(T("toutDecocher")) : "✓ " + esc(T("toutFaitBtn"))}</button>`}</div>
           <div class="fj-piece-barre"><span style="width:${f / items.length * 100}%"></span></div>
           ${items.map(({ ti, task, key, fait }) => { const ko = `${ri}-${ti}`, obs = data.obs[ko] || ""; return `
           <div class="fj-tache ${fait ? "faite" : ""}">
             <button class="fj-coche" data-cell="${key}" aria-pressed="${fait}" aria-label="${esc(task.label)}" ${verrou ? "disabled" : ""}>
               <span class="fj-rond"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
-              <span class="fj-label">${esc(task.label)}${task.freq ? `<em>${esc(task.freq)}</em>` : ""}</span>
+              <span class="fj-label">${esc(T.data(task.label))}${task.freq ? `<em>${esc(T.freq(task.freq))}</em>` : ""}</span>
             </button>
-            ${verrou ? "" : `<button class="fj-obs-btn ${obs ? "a-obs" : ""}" data-obs-btn="${ko}" title="Ajouter une remarque">💬</button>`}
-            <div class="fj-obs ${obs ? "ouverte" : ""}" data-obs-zone="${ko}"><input data-obs="${ko}" value="${esc(obs)}" placeholder="Une remarque ? (produit manquant, souci…)" ${verrou ? "disabled" : ""}></div>
+            ${verrou ? "" : `<button class="fj-obs-btn ${obs ? "a-obs" : ""}" data-obs-btn="${ko}" title="${esc(T("remarquePlace"))}">💬</button>`}
+            <div class="fj-obs ${obs ? "ouverte" : ""}" data-obs-zone="${ko}"><input data-obs="${ko}" value="${esc(obs)}" placeholder="${esc(T("remarquePlace"))}" ${verrou ? "disabled" : ""}></div>
           </div>`; }).join("")}
         </div>`; }).join("")}
       </div>
-      <div class="form-card"><label class="hint">Observations générales de la semaine</label>
+      <div class="form-card"><label class="hint">${esc(T("obsGenerales"))}</label>
         <textarea id="gf-obs-generales" rows="3" style="width:100%;box-sizing:border-box;background:var(--panel-alt);border:1px solid var(--border);border-radius:8px;padding:9px;color:var(--text);font:inherit" ${verrou ? "disabled" : ""}>${esc(data.observationsGenerales || "")}</textarea></div>
-      ${verrou ? "" : `<div class="gf-bas"><button class="add-btn" id="gf-submit">${data.submitted ? "↩️ Rouvrir la fiche" : "📤 Terminer et envoyer au responsable"}</button></div>`}
+      ${verrou ? "" : `<div class="gf-bas"><button class="add-btn" id="gf-submit">${data.submitted ? "↩️ " + esc(T("rouvrir")) : "📤 " + esc(T("terminerEnvoyer"))}</button></div>`}
     </div>`;
 
   const garderPos = (fn) => { const y = window.scrollY; fn(); render(); window.scrollTo(0, y); };
@@ -226,7 +250,8 @@ function render() {
   conteneur.querySelectorAll("[data-tout]").forEach(b => b.addEventListener("click", () => garderPos(() => { const ri = +b.dataset.tout, l = itemsPiece(ri, jour), v = !l.every(x => x.fait); l.forEach(x => { data.cells[x.key] = v; }); sauver(id, data, 300); })));
   conteneur.querySelector(".gfi")?.addEventListener("toggle", (e) => { ui.infosFermees = !e.target.open; });
   conteneur.querySelectorAll("[data-obs-btn]").forEach(b => b.addEventListener("click", () => { const z = conteneur.querySelector(`[data-obs-zone="${b.dataset.obsBtn}"]`); z?.classList.toggle("ouverte"); z?.querySelector("input")?.focus(); }));
-  conteneur.querySelector("#gf-pas-moi")?.addEventListener("click", () => { if (confirm("Changer de personne sur ce téléphone ?")) { try { localStorage.removeItem(cleIdentite()); } catch { /* */ } identite = null; render(); } });
+  conteneur.querySelector("#gf-chg-langue")?.addEventListener("click", () => { langue = ""; ecranLangue(); });
+  conteneur.querySelector("#gf-pas-moi")?.addEventListener("click", () => { if (confirm(T("changer"))) { try { localStorage.removeItem(cleIdentite()); } catch { /* */ } identite = null; render(); } });
   conteneur.querySelector("#gf-site")?.addEventListener("change", (e) => { ui.siteId = e.target.value; render(); });
   conteneur.querySelector("#gf-week")?.addEventListener("change", (e) => { ui.weekStart = e.target.value; JOURS = joursDeLaSemaine(invitation, ui.weekStart); if (!JOURS.includes(ui.jour)) ui.jour = JOURS[0]; render(); });
   conteneur.querySelectorAll("[data-jour]").forEach(b => b.addEventListener("click", () => { ui.jour = b.dataset.jour; render(); }));
