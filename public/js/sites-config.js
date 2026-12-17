@@ -393,10 +393,6 @@ export const SITES = [
         "Rails de porte : aspiration",
         "Sol : aspiration & lavage",
       ]),
-      room("Escalier central", LMV, [
-        "Marches : aspiration & lavage",
-        { label: "Main courante", freq: "1X/semaine" },
-      ]),
       room("WC / Sanitaires communs", ["LUN", "VEN"], [
         "Nettoyage complet & désinfection",
         "Sols : aspiration & lavage",
@@ -408,15 +404,40 @@ export const SITES = [
       ]),
       room("Bureaux (×2) — RDC", ["MER"], [
         "Sols : aspiration & lavage",
+        "Parois vitrées",
         "Surfaces : dépoussiérage",
         "Vider les poubelles",
       ]),
-      room("Étage 1 — couloir", ["LUN"], ["Sols : aspiration & lavage", "Plinthes & mains courantes"]),
-      room("Étage 2 — couloir", ["LUN"], ["Sols : aspiration & lavage", "Plinthes & mains courantes"]),
-      room("Étage 3 — couloir", ["MER"], ["Sols : aspiration & lavage", "Plinthes & mains courantes"]),
-      room("Étage 4 — couloir", ["MER"], ["Sols : aspiration & lavage", "Plinthes & mains courantes"]),
-      room("Étage 5 — couloir", ["VEN"], ["Sols : aspiration & lavage", "Plinthes & mains courantes"]),
-      room("Étage 6 — couloir", ["VEN"], ["Sols : aspiration & lavage", "Plinthes & mains courantes"]),
+      room("Étage 1 — couloir & escalier", ["LUN"], [
+        "Couloir : sols aspiration & lavage",
+        "Escalier & palier : aspiration & lavage",
+        "Plinthes & main courante",
+      ]),
+      room("Étage 2 — couloir & escalier", ["LUN"], [
+        "Couloir : sols aspiration & lavage",
+        "Escalier & palier : aspiration & lavage",
+        "Plinthes & main courante",
+      ]),
+      room("Étage 3 — couloir & escalier", ["MER"], [
+        "Couloir : sols aspiration & lavage",
+        "Escalier & palier : aspiration & lavage",
+        "Plinthes & main courante",
+      ]),
+      room("Étage 4 — couloir & escalier", ["MER"], [
+        "Couloir : sols aspiration & lavage",
+        "Escalier & palier : aspiration & lavage",
+        "Plinthes & main courante",
+      ]),
+      room("Étage 5 — couloir & escalier", ["VEN"], [
+        "Couloir : sols aspiration & lavage",
+        "Escalier & palier : aspiration & lavage",
+        "Plinthes & main courante",
+      ]),
+      room("Étage 6 — couloir & escalier", ["VEN"], [
+        "Couloir : sols aspiration & lavage",
+        "Escalier & palier : aspiration & lavage",
+        "Plinthes & main courante",
+      ]),
     ],
     literie: false,
   },
