@@ -372,6 +372,54 @@ export const SITES = [
     ],
     literie: false,
   },
+  {
+    // Résidence Cécile Sauvage — ménage réalisé par une entreprise extérieure.
+    // RDC + 6 étages, escalier central. Passages lundi / mercredi / vendredi (3 h/jour).
+    // Parties communes à chaque passage ; étages répartis sur les 3 jours (2/jour) ;
+    // bureaux le mercredi (personne sur place). Préconisations : mail « Cahier des
+    // charges ménage - C.S » de la résidence (Vanessa Mahé, déc. 2026), fréquences
+    // ajustées par Valentin (VMC tous les 3 mois, pas à chaque passage).
+    id: "cecile-sauvage",
+    name: "Résidence Cécile Sauvage",
+    dispositif: "Résidence Cécile Sauvage",
+    rooms: [
+      room("Hall d'entrée & parties communes (RDC)", LMV, [
+        "Sols : aspiration & lavage",
+        "Porte d'entrée : vitre & poignée",
+        "Surfaces & mobilier : dépoussiérage",
+      ]),
+      room("Ascenseur", LMV, [
+        "Vitres / parois",
+        "Rails de porte : aspiration",
+        "Sol : aspiration & lavage",
+      ]),
+      room("Escalier central", LMV, [
+        "Marches : aspiration & lavage",
+        { label: "Main courante", freq: "1X/semaine" },
+      ]),
+      room("WC / Sanitaires communs", ["LUN", "VEN"], [
+        "Nettoyage complet & désinfection",
+        "Sols : aspiration & lavage",
+        { label: "Bouches VMC", freq: "1X/3 mois" },
+      ]),
+      room("Laverie", ["LUN", "VEN"], [
+        "Sols : aspiration & lavage",
+        "Surfaces : dépoussiérage",
+      ]),
+      room("Bureaux (×2) — RDC", ["MER"], [
+        "Sols : aspiration & lavage",
+        "Surfaces : dépoussiérage",
+        "Vider les poubelles",
+      ]),
+      room("Étage 1 — couloir", ["LUN"], ["Sols : aspiration & lavage", "Plinthes & mains courantes"]),
+      room("Étage 2 — couloir", ["LUN"], ["Sols : aspiration & lavage", "Plinthes & mains courantes"]),
+      room("Étage 3 — couloir", ["MER"], ["Sols : aspiration & lavage", "Plinthes & mains courantes"]),
+      room("Étage 4 — couloir", ["MER"], ["Sols : aspiration & lavage", "Plinthes & mains courantes"]),
+      room("Étage 5 — couloir", ["VEN"], ["Sols : aspiration & lavage", "Plinthes & mains courantes"]),
+      room("Étage 6 — couloir", ["VEN"], ["Sols : aspiration & lavage", "Plinthes & mains courantes"]),
+    ],
+    literie: false,
+  },
 ];
 
 export function findSite(id) {
