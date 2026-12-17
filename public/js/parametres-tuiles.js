@@ -26,6 +26,7 @@ const REGISTRE = {
   "masterlock": { listes: ["masterlock.categories"] },
   "sites": {
     sections: [
+      section("🔗 Accès prestataires", "Donner à une entreprise l'accès aux dossiers des sites choisis, pour une durée choisie.", (c, u) => import("./acces-sites.js").then(m => m.mountAccesDossiers(c, u))),
       section("📋 Ordre standard des équipements", "Pour les nouveaux dossiers de site.", (c) => import("./site-dossier.js").then(m => m.mountParametresDossiers(c))),
       section("🏫 Associations & sites", "Sites rattachés à chaque association.", (c) => import("./parametres.js").then(m => m.mountAssociationsSites(c)), ADMIN_ONLY),
     ],

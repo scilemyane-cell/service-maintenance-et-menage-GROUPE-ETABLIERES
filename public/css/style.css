@@ -5439,3 +5439,6 @@ body.ptu-ouvert{overflow:hidden}
 .na-pied{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:16px;position:sticky;bottom:-20px;background:var(--panel);padding:10px 0 4px}
 .na-pied .add-btn{font-size:15px;padding:12px 18px}
 @media (max-width:600px){.na-choix,.na-grille{grid-template-columns:1fr}.na-boite{padding:16px}}
+.na-acces{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--border);border-left:4px solid;border-radius:0 10px 10px 0;background:var(--panel)}
+.na-acces > div:first-child{flex:1;min-width:200px}
+.na-acces-btn{display:flex;gap:6px;flex-wrap:wrap}
