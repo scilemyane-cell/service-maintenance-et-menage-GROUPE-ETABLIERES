@@ -21,7 +21,7 @@ function appareil() {
   return { type, nav, os };
 }
 // Identifiant de l'appareil (même personne = même appareil d'une visite à l'autre).
-function idAppareil() {
+export function idAppareil() {
   try { let v = localStorage.getItem("smm-appareil-id"); if (!v) { v = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); localStorage.setItem("smm-appareil-id", v); } return v; }
   catch { return "?"; }
 }
@@ -77,14 +77,35 @@ export async function lirePresence(lien) {
   const pers = new Map();
   l.forEach(x => {
     const cle = (x.prenom || x.nomFamille) ? `${String(x.prenom).toLowerCase().trim()}|${String(x.nomFamille).toLowerCase().trim()}` : `app|${x.appareilId}`;
-    const p = pers.get(cle) || { prenom: x.prenom, nom: x.nomFamille, societe: x.societe, derniere: x.date, premiere: x.date, visites: 0, appareils: new Set(), consultes: [] };
+    const p = pers.get(cle) || { prenom: x.prenom, nom: x.nomFamille, societe: x.societe, derniere: x.date, premiere: x.date, visites: 0, appareils: new Set(), appareilIds: new Set(), consultes: [] };
     if (x.date > p.derniere) p.derniere = x.date; if (x.date < p.premiere) p.premiere = x.date;
     if (x.evenement === "ouverture") p.visites++;
     p.appareils.add(`${x.appareil || "?"}${x.systeme ? " " + x.systeme : ""}`);
+    if (x.appareilId) p.appareilIds.add(x.appareilId);
     if (x.evenement === "consultation" && x.consulte && p.consultes.length < 40) p.consultes.push({ quoi: x.consulte, date: x.date });
     pers.set(cle, p);
   });
   return [...pers.values()].map(p => ({ ...p, visites: Math.max(1, p.visites), enLigne: Date.now() - p.derniere.getTime() < EN_LIGNE_MS })).sort((a, b) => (b.enLigne - a.enLigne) || (b.derniere - a.derniere));
+}
+
+// Retirer une personne d'un lien : ses appareils devront redonner un nom à la
+// prochaine ouverture. On note l'heure de retrait par appareil dans l'invitation ;
+// la page invitée compare cette heure à la date où le nom a été saisi.
+export async function retirerUtilisateur(lien, appareilIds) {
+  const ids = [...appareilIds].filter(Boolean); if (!ids.length) return;
+  const { getInvitation, updateInvitation } = await import("./invitations-data.js");
+  const inv = await getInvitation(lien);
+  const rev = { ...(inv?.identitesRevoquees || {}) }, t = Date.now();
+  ids.forEach(id => { rev[id] = t; });
+  await updateInvitation(lien, { identitesRevoquees: rev });
+}
+
+// Côté page invitée : ce nom (saisi à l'instant `identite.le`) a-t-il été retiré
+// depuis ? Si oui, on efface le nom et on le redemande.
+export function identiteRetiree(invitation, identite) {
+  if (!invitation?.identitesRevoquees || !identite) return false;
+  const t = invitation.identitesRevoquees[idAppareil()];
+  return !!t && (!identite.le || identite.le < t);
 }
 
 export async function ouvrirQuiUtilise(lien, titre = "") {
@@ -104,12 +125,19 @@ export async function ouvrirQuiUtilise(lien, titre = "") {
       corps.innerHTML = !l.length
         ? `<div class="qu-vide">Personne n'a encore ouvert ce lien depuis la mise à jour.<br><small>Les visites sont comptées à partir de maintenant.</small></div>`
         : `<div class="qu-resume"><span class="qu-pastille ${n ? "on" : ""}"></span><b>${n ? `${n} personne${n > 1 ? "s" : ""} en ligne en ce moment` : "Personne en ligne en ce moment"}</b><span class="hint">· ${l.length} personne${l.length > 1 ? "s" : ""} au total</span></div>
-          ${l.map(p => `<div class="qu-pers ${p.enLigne ? "on" : ""}">
-            <div class="qu-l1"><span class="qu-pastille ${p.enLigne ? "on" : ""}"></span><b>${esc([p.prenom, p.nom].filter(Boolean).join(" ") || "Sans nom (lecture seule)")}</b>${p.societe ? `<span class="qu-soc">${esc(p.societe)}</span>` : ""}<span class="qu-etat">${p.enLigne ? "🟢 En ligne" : `Vu ${quand(p.derniere)}`}</span></div>
+          ${l.map((p, i) => `<div class="qu-pers ${p.enLigne ? "on" : ""}">
+            <div class="qu-l1"><span class="qu-pastille ${p.enLigne ? "on" : ""}"></span><b>${esc([p.prenom, p.nom].filter(Boolean).join(" ") || "Sans nom (lecture seule)")}</b>${p.societe ? `<span class="qu-soc">${esc(p.societe)}</span>` : ""}<span class="qu-etat">${p.enLigne ? "🟢 En ligne" : `Vu ${quand(p.derniere)}`}</span>${p.appareilIds.size ? `<button class="qu-retirer" data-retirer="${i}" title="Retirer ce nom">🗑️ Retirer</button>` : ""}</div>
             <div class="hint">${p.visites} visite${p.visites > 1 ? "s" : ""} · première le ${p.premiere.toLocaleDateString("fr-FR")} · ${esc([...p.appareils].join(", "))}</div>
             ${p.consultes.length ? `<details class="qu-cons"><summary>📄 ${p.consultes.length} fiche${p.consultes.length > 1 ? "s" : ""} ouverte${p.consultes.length > 1 ? "s" : ""}</summary>${p.consultes.map(c => `<div><span>${esc(c.quoi)}</span><small>${quand(c.date)}</small></div>`).join("")}</details>` : ""}
           </div>`).join("")}
           <p class="hint" style="margin-top:10px">« En ligne » = page ouverte il y a moins de 7 minutes. Un nom différent sur le même lien = une autre personne : si le lien circule trop, coupe-le et crée un accès par personne.</p>`;
+      corps.querySelectorAll("[data-retirer]").forEach(b => b.addEventListener("click", async () => {
+        const p = l[+b.dataset.retirer], nom = [p.prenom, p.nom].filter(Boolean).join(" ") || "cette personne";
+        if (!confirm(`Retirer « ${nom} » de ce lien ?\n\nÀ sa prochaine ouverture, elle devra redonner son prénom et son nom. Son travail déjà enregistré n'est pas supprimé.`)) return;
+        b.disabled = true; b.textContent = "⏳…";
+        try { await retirerUtilisateur(lien, p.appareilIds); window.toast?.(`${nom} retiré·e`); await charger(); }
+        catch (e) { alert("Impossible de retirer : " + (e.message || e)); b.disabled = false; b.textContent = "🗑️ Retirer"; }
+      }));
     } catch (e) {
       corps.innerHTML = `<div class="qu-vide">Impossible de lire les visites : ${esc(e.message || e)}<br><small>Seul le Super Administrateur peut voir qui utilise les liens.</small></div>`;
     }

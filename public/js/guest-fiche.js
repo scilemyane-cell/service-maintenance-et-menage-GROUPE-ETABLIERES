@@ -5,7 +5,7 @@
 //    le téléphone s'en souvient (même appareil = mêmes fiches en cours).
 //  • La fiche se remplit jour par jour ; « Terminer et envoyer » la transmet
 //    au responsable, qui la vérifie et la valide avant l'envoi au MNA.
-import { signalerPresence } from "./acces-presence.js";
+import { signalerPresence, identiteRetiree } from "./acces-presence.js";
 import { addDays, dateKey, fmtShort, esc } from "./astreinte-logic.js";
 import { watchSites } from "./sites-data.js";
 import { watchFiches, saveFiche, ficheId, journaliserConnexion } from "./fiches-data.js";
@@ -59,6 +59,8 @@ function cleanup() { unsubs.forEach(u => u()); unsubs = []; }
 export function mountGuestFiche(container, u, inv) {
   cleanup();
   conteneur = container; user = u; invitation = inv; identite = lireIdentite();
+  // Nom retiré par le responsable (depuis « 👥 Qui l'utilise ») : on le redemande.
+  if (identiteRetiree(inv, identite)) { try { localStorage.removeItem(cleIdentite()); } catch { /* */ } identite = null; }
   const presence = () => identite && signalerPresence({ lien: inv.id, type: "menage", prenom: identite.prenom, nom: identite.nom, societe: identite.societe, apercu: new URLSearchParams(location.search).get("apercu") === "1" });
   presence(); signalerIdentite = presence;
   const auj = dateKey(new Date());
@@ -122,7 +124,7 @@ function formulaireIdentite() {
     </form></div></div>`;
   conteneur.querySelector("#gf-id-form").addEventListener("submit", (e) => {
     e.preventDefault(); const f = new FormData(e.target);
-    identite = { prenom: String(f.get("prenom")).trim(), nom: String(f.get("nom")).trim(), societe: String(f.get("societe")).trim() };
+    identite = { prenom: String(f.get("prenom")).trim(), nom: String(f.get("nom")).trim(), societe: String(f.get("societe")).trim(), le: Date.now() };
     ecrireIdentite(identite); signalerIdentite(); render();
   });
 }
