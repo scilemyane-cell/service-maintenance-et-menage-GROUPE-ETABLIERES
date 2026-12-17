@@ -5412,3 +5412,30 @@ body.ptu-ouvert{overflow:hidden}
 .pl-aide-liste svg{flex:none}
 .pl-ic-reste{flex:none;width:30px;height:20px;border:2px dashed #8a93a0;border-radius:6px;margin:2px}
 .pl-ic-pc{flex:none;width:30px;text-align:center;font:800 13px system-ui;font-style:normal;color:var(--text);margin-top:2px}
+/* ===== Nouvel accès prestataire (acces-sites.js) ===== */
+.na-fond{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px}
+.na-boite{background:var(--panel,#fff);color:var(--text,#111);border:1px solid var(--border);border-radius:18px;max-width:760px;width:100%;max-height:94vh;overflow:auto;padding:20px 22px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.na-tete{display:flex;align-items:center;gap:8px}.na-tete b{flex:1;font-size:19px}
+.na-intro{margin:6px 0 4px;color:var(--text-dim);font-size:13px}
+.na-etape{display:flex;align-items:center;gap:10px;margin:18px 0 8px;font-size:15px}
+.na-num{flex:none;width:26px;height:26px;border-radius:50%;background:var(--gold);color:#1b1404;font:800 13px system-ui;display:flex;align-items:center;justify-content:center}
+.na-compte{margin-left:auto;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--panel-alt)}
+.na-choix{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.na-carte{display:flex;flex-direction:column;gap:4px;text-align:left;padding:14px 16px;border-radius:14px;border:2px solid var(--border);background:var(--panel-alt);color:var(--text);cursor:pointer;font:inherit}
+.na-carte span{font-size:26px}.na-carte b{font-size:15px}.na-carte small{color:var(--text-dim);font-size:12px;line-height:1.4}
+.na-carte.on{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 12%,var(--panel))}
+.na-grille{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.na-grille label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--text-dim)}
+.na-grille label small{font-weight:500}
+.na-grille input,.na-outils input{padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--panel-alt);color:var(--text);font-size:15px}
+.na-durees{display:flex;flex-wrap:wrap;gap:6px}
+.na-resume{margin:8px 0 0;font-size:13px;color:var(--text-dim)}
+.na-outils{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.na-outils input{flex:1;min-width:180px;font-size:14px;padding:8px 12px}
+.na-sites{max-height:300px;overflow:auto;border:1px solid var(--border);border-radius:12px;padding:8px 12px}
+.na-groupe{margin:4px 0 10px}.na-groupe-t{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--text-dim);margin-bottom:4px}
+.na-site{display:inline-flex;align-items:center;gap:6px;margin:3px 6px 3px 0;padding:6px 10px;border-radius:999px;border:1px solid var(--border);font-size:13px;cursor:pointer}
+.na-site.on{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 14%,transparent)}
+.na-err{color:var(--red);font-weight:700;font-size:13px;margin:12px 0 0}
+.na-pied{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:16px;position:sticky;bottom:-20px;background:var(--panel);padding:10px 0 4px}
+.na-pied .add-btn{font-size:15px;padding:12px 18px}
+@media (max-width:600px){.na-choix,.na-grille{grid-template-columns:1fr}.na-boite{padding:16px}}

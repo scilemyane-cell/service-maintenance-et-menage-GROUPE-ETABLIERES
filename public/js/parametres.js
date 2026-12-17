@@ -746,19 +746,10 @@ ${inv.type === "sites" && inv.id.length > 12 ? `<button class="ac-btn ac-warn" d
       </div></div>`; };
   container.innerHTML = `
     <div class="stack">
-      <details class="form-card" id="pi-form" ${invState.formOuvert ? "open" : ""}>
-        <summary style="cursor:pointer;font-weight:700;font-size:15px">➕ Nouvel accès fiches ménage (MNA / remplaçant)</summary>
-        <p class="hint" style="margin:10px 0 12px">Un lien personnel, envoyé par SMS, valable seulement entre deux dates et pour les sites cochés. À la première ouverture, la personne indique ses nom, prénom et société ; son téléphone la reconnaît ensuite et garde ses fiches en cours. Ses fiches t'arrivent « à vérifier » dans Traçabilité.</p>
-        <div class="form-grid">
-          <label>Société / personne<input id="pi-label" value="${esc(invForm.label)}" placeholder="ex. Société Net Pro"></label>
-          <label>Téléphone (pour le SMS)<input id="pi-tel" type="tel" value="${esc(invForm.telephone)}" placeholder="06 12 34 56 78"></label>
-          <label>Du<input type="date" id="pi-debut" value="${esc(invForm.debut)}"></label>
-          <label>Au (inclus)<input type="date" id="pi-fin" value="${esc(invForm.fin)}"></label>
-        </div>
-        <div style="margin:12px 0 4px;font-size:12px;color:var(--text-dim)">Sites concernés</div>
-        <div class="pi-sites">${Object.entries(parDisp).map(([d, l]) => `<div><b style="font-size:12px;color:var(--text-dim)">${esc(d)}</b><div class="pi-sites-l">${l.map(s => `<label class="pi-site"><input type="checkbox" data-pi-site="${s.id}" ${invForm.sites.includes(s.id) ? "checked" : ""}> ${esc(s.name)}</label>`).join("")}</div></div>`).join("")}</div>
-        <button class="add-btn" id="pi-generate" style="margin-top:12px">🔗 Créer l'accès</button>
-      </details>
+      <div class="form-card" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <div style="flex:1;min-width:220px"><b style="font-size:15px">➕ Nouvel accès prestataire</b><p class="hint" style="margin:4px 0 0">Dossiers de site (fiches techniques) ou fiches ménage MNA : un lien sans mot de passe, pour les sites et la durée que tu choisis.</p></div>
+        <button class="add-btn" id="pi-nouveau" style="font-size:15px;padding:12px 18px">➕ Créer un accès</button>
+      </div>
       ${(() => { const inv = invState.invitations.find(i => i.id === invState.dernier); if (!inv) return "";
         const tel = String(inv.telephone || "").replace(/[^0-9+]/g, "");
         return `<div class="form-card" style="border:2px solid var(--teal)"><b>✅ Accès créé pour ${esc(inv.label)}</b><p class="hint" style="margin:4px 0 10px">Envoie-le maintenant :</p>
@@ -773,25 +764,12 @@ ${inv.type === "sites" && inv.id.length > 12 ? `<button class="ac-btn ac-warn" d
     </div>
     <style>.ac-titre{font-weight:700;font-size:15px;margin:6px 2px 0;display:flex;align-items:center;gap:8px}.ac-titre span{background:var(--teal,#14806e);color:#fff;border-radius:99px;font-size:12px;padding:1px 9px}.ac-list{display:flex;flex-direction:column;gap:12px}.ac-card{background:var(--panel,#fff);border:1px solid var(--border);border-radius:14px;padding:14px 16px;box-shadow:0 1px 3px rgba(0,0,0,.05);border-left:4px solid var(--teal,#14806e)}.ac-card.ac-prov{border-left-color:#c9a227}.ac-card.ac-off{border-left-color:#bbb;opacity:.8}.ac-head{display:flex;align-items:center;gap:12px}.ac-av{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#0f2a4a,#1d4e7e);color:#f5b942;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;flex:none}.ac-id{flex:1;min-width:0}.ac-id b{font-size:16px}.ac-meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--text-dim);margin-top:2px}.ac-meta small{opacity:.8}.ac-type{font-weight:600}.ac-etat{border-radius:99px;padding:4px 12px;font-size:12px;font-weight:700;white-space:nowrap}.ac-sites{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:12px 0 0}.ac-nb{font-size:12px;font-weight:700;color:var(--text-dim);margin-right:4px}.ac-chip{background:var(--panel-alt,#f2f4f7);border:1px solid var(--border);border-radius:99px;padding:3px 10px;font-size:12px}.ac-plus{display:contents}.ac-plus summary{list-style:none;cursor:pointer;font-size:12px;font-weight:700;color:var(--teal,#14806e);padding:3px 8px}.ac-plus summary::-webkit-details-marker{display:none}.ac-plus[open] summary{display:none}.ac-actions{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--border)}.ac-grp{display:flex;flex-wrap:wrap;gap:6px}.ac-btn{border:1px solid var(--border);background:var(--panel,#fff);color:inherit;border-radius:9px;padding:6px 12px;font-size:12.5px;font-weight:600;cursor:pointer;text-decoration:none;font-family:inherit}.ac-btn:hover{border-color:var(--teal,#14806e)}.ac-pri{background:#0f2a4a;color:#fff;border-color:#0f2a4a}.ac-pri:hover{background:#1d4e7e}.ac-warn{border-color:#c9a227;background:#fff8e1}.ac-del{color:#b42318}.pi-sites{display:flex;flex-direction:column;gap:8px}.pi-sites-l{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.pi-site{display:flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:99px;padding:5px 12px;font-size:13px;cursor:pointer;background:var(--panel-alt)}</style>`;
 
-  document.getElementById("pi-form").addEventListener("toggle", (e) => { invState.formOuvert = e.target.open; });
-  document.getElementById("pi-label").addEventListener("input", (e) => { invForm.label = e.target.value; });
-  document.getElementById("pi-tel").addEventListener("input", (e) => { invForm.telephone = e.target.value; });
-  document.getElementById("pi-debut").addEventListener("input", (e) => { invForm.debut = e.target.value; });
-  document.getElementById("pi-fin").addEventListener("input", (e) => { invForm.fin = e.target.value; });
-  container.querySelectorAll("[data-pi-site]").forEach(cb => cb.addEventListener("change", () => {
-    invForm.sites = cb.checked ? [...new Set([...invForm.sites, cb.dataset.piSite])] : invForm.sites.filter(x => x !== cb.dataset.piSite);
-  }));
-  document.getElementById("pi-generate").addEventListener("click", async () => {
-    if (!invForm.label.trim()) { window.toast("Indique la société ou le nom du prestataire."); return; }
-    if (!invForm.sites.length) { window.toast("Coche au moins un site."); return; }
-    if (!isPlausibleDate(invForm.debut) || !isPlausibleDate(invForm.fin) || invForm.fin < invForm.debut) { window.toast("Vérifie les dates (la fin doit être après le début)."); return; }
-    const sites = invForm.sites.map(id => invState.sites.find(s => s.id === id)).filter(Boolean).map(s => ({ id: s.id, name: s.name }));
-    const weeks = []; let cur = weekStartOf(new Date(invForm.debut + "T00:00:00"));
-    while (dateKey(cur) <= invForm.fin && weeks.length < 26) { weeks.push(dateKey(cur)); cur = addDays(cur, 7); }
-    const token = await createInvitation({ sites, debut: invForm.debut, fin: invForm.fin, weeks, label: invForm.label.trim(), telephone: invForm.telephone.trim(), createdBy: user.uid });
-    invForm = { sites: [], label: "", telephone: "", debut: "", fin: "" };
-    invState.dernier = token; renderInvites(container, user);
+
+  document.getElementById("pi-nouveau")?.addEventListener("click", async () => {
+    const { ouvrirNouvelAcces } = await import("./acces-sites.js");
+    ouvrirNouvelAcces({ user, onCree: (token) => { invState.dernier = token; renderInvites(container, user); } });
   });
+
   container.querySelectorAll("[data-sms-img]").forEach(btn => btn.addEventListener("click", () => {
     const inv = invState.invitations.find(i => i.id === btn.dataset.smsImg); if (inv) smsAvecImage(inv, btn);
   }));

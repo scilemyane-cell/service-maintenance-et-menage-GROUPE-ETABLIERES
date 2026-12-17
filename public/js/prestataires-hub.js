@@ -145,12 +145,12 @@ export async function mountPrestaAcces(container, user) {
   container.innerHTML = `
     <div class="form-card" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
       <div style="flex:1;min-width:240px"><b>🔗 Accès prestataires avec dates</b><div class="hint">Fiches de traçabilité MNA (formulaire ci-dessous) ou dossiers de site (bouton à droite). Tous les accès sont listés plus bas : SMS, mail / image, aperçu, couper.</div></div>
-      <button type="button" class="add-btn" id="ph-acces-sites">🏢 Nouvel accès dossiers de site</button>
+      <button type="button" class="add-btn" id="ph-acces-sites">➕ Nouvel accès prestataire</button>
     </div>
     <div id="ph-acces-liste"></div>`;
   container.querySelector("#ph-acces-sites").addEventListener("click", async (e) => {
     const b = e.currentTarget, avant = b.textContent; b.disabled = true; b.textContent = "⏳ Chargement des sites…";
-    try { const [{ ouvrirAccesSites }, dossiers] = await Promise.all([import("./acces-sites.js"), unDossiers()]); ouvrirAccesSites({ dossiers, user }); }
+    try { const [{ ouvrirNouvelAcces }, dossiers] = await Promise.all([import("./acces-sites.js"), unDossiers()]); ouvrirNouvelAcces({ dossiers, user }); }
     catch (err) { alert("Impossible : " + (err?.message || err)); }
     finally { b.disabled = false; b.textContent = avant; }
   });
