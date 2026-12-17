@@ -74,23 +74,42 @@ export function renderPlanReseaux(zone, o) {
       const ded = ens.filter(n => n.deduit), somme = ded.reduce((t, n) => t + (n.v || 0), 0);
       const reste = v !== null && ded.every(n => n.v !== null) ? v - somme : null;
       const ecsInclus = ens.filter(n => n.ecs && !n.deduit).reduce((t, n) => t + (n.v || 0), 0);
-      if (ded.length) ens.push({ direct: true, v: reste, ecsInclus, enf: [] });
+      if (ded.length) ens.push({ direct: true, v: reste, ecsInclus, parentC: c, enf: [] });
     }
     return { c, v, deduit: estDeduit(c), ecs: estEauChaude(c), enf: ens };
   };
   const largeur = (n) => n.enf.length ? n.enf.reduce((t, e) => t + largeur(e), 0) + G * (n.enf.length - 1) : W;
   const profondeur = (n) => n.enf.length ? 1 + Math.max(...n.enf.map(profondeur)) : 0;
   const t = (x, y, txt, st = "", anc = "middle") => `<text x="${x}" y="${y}" text-anchor="${anc}" style="${st}">${esc(txt)}</text>`;
-  const compteurM = (x, y, coul, r = 15) => `<circle cx="${x}" cy="${y}" r="${r}" style="fill:var(--panel);stroke:${coul};stroke-width:3"/>${t(x, y + 5, "M", `font:800 ${r > 15 ? 15 : 13}px system-ui;fill:${coul}`)}`;
+  // Compteur d'eau dessiné comme un vrai compteur : raccords écrous de part et d'autre,
+  // corps rond (couleur = rôle), cadran avec totalisateur à chiffres et aiguille.
+  // vertical = monté sur un départ (tuyau haut/bas), sinon sur le collecteur (gauche/droite).
+  const compteurM = (x, y, coul, r = 18, vertical = true) => {
+    const k = r / 15, e = 7 * k, l = 6 * k; // écrous
+    const ecrou = (dx, dy) => vertical
+      ? `<rect x="${x - e}" y="${y + dy - l / 2}" width="${2 * e}" height="${l}" rx="1.5" style="fill:#9aa3ad;stroke:#5e6670;stroke-width:1"/>`
+      : `<rect x="${x + dx - l / 2}" y="${y - e}" width="${l}" height="${2 * e}" rx="1.5" style="fill:#9aa3ad;stroke:#5e6670;stroke-width:1"/>`;
+    const off = r + l / 2 - 1;
+    return `<g class="pl-compteur">
+      ${vertical ? ecrou(0, -off) + ecrou(0, off) : ecrou(-off, 0) + ecrou(off, 0)}
+      <circle cx="${x}" cy="${y}" r="${r}" style="fill:${coul};stroke:rgba(0,0,0,.25);stroke-width:1"/>
+      <circle cx="${x}" cy="${y}" r="${r - 3.5 * k}" style="fill:#f7f9fc;stroke:rgba(0,0,0,.18);stroke-width:1"/>
+      <rect x="${x - 7.5 * k}" y="${y - 6.5 * k}" width="${15 * k}" height="${5 * k}" rx="1" style="fill:#1f2a37"/>
+      ${[0, 1, 2, 3].map(n => `<rect x="${x - 6.6 * k + n * 3.4 * k}" y="${y - 5.8 * k}" width="${2.6 * k}" height="${3.6 * k}" rx=".5" style="fill:${n === 3 ? "#e5533d" : "#e8edf3"}"/>`).join("")}
+      <circle cx="${x}" cy="${y + 4 * k}" r="${3.6 * k}" style="fill:none;stroke:#c3cbd5;stroke-width:${0.8 * k}"/>
+      <line x1="${x}" y1="${y + 4 * k}" x2="${x + 2.4 * k}" y2="${y + 1.8 * k}" style="stroke:#e5533d;stroke-width:${1.1 * k};stroke-linecap:round"/>
+      <circle cx="${x}" cy="${y + 4 * k}" r="${0.9 * k}" style="fill:#1f2a37"/>
+    </g>`;
+  };
   const pct = (v, p) => v !== null && p ? Math.round(v / p * 100) : null;
   const caseFin = (x, y, n, parentV) => { // bâtiment / usage au bout d'un départ
     const v = n.v, p = pct(v, parentV);
-    const titre = n.direct ? "Usage direct" : n.groupe ? `${n.n} compteurs` : n.ecs ? "Eau chaude (ECS)" : nomCase(n.c);
-    const sous = n.direct ? "non sous-compté" : n.groupe ? "regroupés" : n.ecs ? court(n.c.nom || "production", 18) : court(n.c.emplacement || n.c.nom || "", 20);
+    const titre = n.direct ? court(n.parentC && n.parentC.id !== racineCourante ? `Reste · ${nomCase(n.parentC)}` : "Reste du site", 20) : n.groupe ? `${n.n} compteurs` : n.ecs ? "Eau chaude (ECS)" : nomCase(n.c);
+    const sous = n.direct ? "sans compteur dédié" : n.groupe ? "regroupés" : n.ecs ? court(n.c.nom || "production", 18) : court(n.c.emplacement || n.c.nom || "", 20);
     const coul = n.direct ? GRIS : n.ecs ? ROUGE : E.couleur, tiret = n.direct || (!n.deduit && !n.groupe) ? "stroke-dasharray:6 4;" : "";
     const ligne3 = v === null ? (n.groupe && n.sansMesure ? `${n.sansMesure} sans mesure` : "pas de mesure") : `${nf(v)} ${unite}${p !== null ? ` · ${p} %` : ""}`;
-    const ligne4 = n.direct && n.ecsInclus ? `dont eau chaude ${nf(n.ecsInclus)}` : n.ecs && !n.deduit ? "inclus dans l'usage" : n.direct && v !== null && v < 0 ? "⚠ relevés à vérifier" : "";
-    return `<g${n.c ? ` data-pl-c="${esc(n.c.id)}"` : ""}><title>${esc(n.c ? `${n.c.nom || ""}${n.c.emplacement ? " — " + n.c.emplacement : ""}` : titre)}</title>
+    const ligne4 = n.direct && n.ecsInclus ? `dont eau chaude ${nf(n.ecsInclus)}` : n.ecs && !n.deduit ? "compris dans le reste" : n.direct && v !== null && v < 0 ? "⚠ relevés à vérifier" : "";
+    return `<g${n.c ? ` data-pl-c="${esc(n.c.id)}"` : ""}><title>${esc(n.c ? `${n.c.nom || ""}${n.c.emplacement ? " — " + n.c.emplacement : ""}` : n.direct ? "Reste = compteur au-dessus − sous-compteurs bleus : l'eau consommée là où il n'y a pas de compteur dédié (sanitaires, cuisine, arrosage… ou fuite)." : titre)}</title>
       <rect x="${x - W / 2}" y="${y}" width="${W}" height="${ligne4 ? 78 : 64}" rx="10" style="fill:var(--panel);stroke:${n.direct && v < 0 ? ROUGE : coul};stroke-width:2;${tiret}"/>
       ${n.ecs ? `<rect x="${x - 7}" y="${y - 18}" width="14" height="16" rx="5" style="fill:${ROUGE}"/>` : ""}
       ${t(x, y + 20, titre, "font:800 12.5px Montserrat,system-ui;fill:var(--text)")}
@@ -124,7 +143,9 @@ export function renderPlanReseaux(zone, o) {
     });
     return centres;
   };
+  let racineCourante = null;
   const synoptique = (racine) => {
+    racineCourante = racine.id;
     const n = arbre(racine), coul = E.couleur;
     const largeurTot = X0 + Math.max(W, largeur(n)) + 30, hauteur = n.enf.length ? Y0 + (profondeur(n) - 1) * H + 92 + 86 : Y0 + 60;
     const out = [];
@@ -134,7 +155,7 @@ export function renderPlanReseaux(zone, o) {
       out.push(`<line x1="82" y1="${Y0}" x2="${dernier}" y2="${Y0}" style="stroke:${coul};stroke-width:8;stroke-linecap:round"/>`);
     } else out.push(`<line x1="82" y1="${Y0}" x2="${X0 + 20}" y2="${Y0}" style="stroke:${coul};stroke-width:8;stroke-linecap:round"/>`);
     out.push(`<polygon points="104,${Y0 - 11} 104,${Y0 + 11} 118,${Y0}" style="fill:${coul}"/><polygon points="132,${Y0 - 11} 132,${Y0 + 11} 118,${Y0}" style="fill:${coul}"/>`);
-    out.push(compteurM(174, Y0, "var(--gold)", 21));
+    out.push(compteurM(174, Y0, "#c9a227", 24, false));
     out.push(`<g data-pl-c="${esc(racine.id)}"><title>${esc(`${racine.nom || ""}${racine.emplacement ? " — " + racine.emplacement : ""}`)}</title>${t(174, Y0 - 34, "Compteur général", "font:800 11px system-ui;fill:var(--gold);letter-spacing:.04em")}${t(174, Y0 + 42, n.v === null ? "pas de mesure" : `${nf(n.v)} ${unite}`, "font:800 15px 'IBM Plex Mono',monospace;fill:var(--text)")}</g>`);
     if (n.enf.length) departs(n, X0, Y0, n.v, out);
     else out.push(t(X0 + 40, Y0 + 5, "Compteur unique (pas de sous-compteur)", "font:500 12px system-ui;fill:var(--text-dim)", "start"));
@@ -154,7 +175,7 @@ export function renderPlanReseaux(zone, o) {
   zone.innerHTML = `<div class="stack sdw pl">
     ${o.onRetour ? `<button class="nav-btn" id="pl-retour" style="width:fit-content">← Retour</button>` : ""}
     <div class="sdw-hero rg-hero">
-      <div><h2>Plans des <span>réseaux</span></h2><p>Plan hydraulique de chaque site : arrivée, vanne, compteur général, puis chaque départ avec son compteur jusqu'au bâtiment. Volumes sur ${libPeriode}, en m³ entiers, et part du compteur au-dessus.</p></div>
+      <div><h2>Plans des <span>réseaux</span></h2><p>Le trajet de l'eau sur chaque site, de gauche à droite : l'arrivée, le compteur général, puis chaque départ avec son compteur jusqu'au bâtiment. Volumes consommés sur ${libPeriode}, en m³.</p></div>
       <div class="sdw-kpis"><div><b>${sitesReseau.length}</b><small>site(s) avec sous-compteurs</small></div><div><b>${sitesSimples.length}</b><small>site(s) à compteur unique</small></div></div>
     </div>
     <div class="rg-filtres">
@@ -163,7 +184,13 @@ export function renderPlanReseaux(zone, o) {
       <div class="rg-groupe"><select id="pl-asso"><option value="">Toutes les structures</option>${[...new Set(o.sites.map(s => s.association || "Autres sites"))].sort((a, b) => rangAssociation(a) - rangAssociation(b) || a.localeCompare(b, "fr")).map(a => `<option ${f.asso === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>
         <input id="pl-q" type="search" placeholder="🔍 Site ou compteur…" value="${esc(f.q)}"></div>
     </div>
-    <div class="pl-legende"><span><b class="pl-m" style="color:var(--gold)">M</b>Compteur général</span><span><b class="pl-m">M</b>Sous-compteur (déduit)</span><span><b class="pl-m" style="color:#e5533d;border-color:#e5533d">M</b>Eau chaude : comprise dans l'usage du bâtiment</span><span><i class="pl-l-dir"></i>Usage direct = général − sous-compteurs</span></div>
+    <details class="pl-aide" ${f.aideFermee ? "" : "open"}><summary>❓ Comment lire ce plan</summary><div class="pl-aide-liste">
+      <div>${`<svg width="34" height="24" viewBox="0 0 44 30" aria-hidden="true">${compteurM(22, 15, "#c9a227", 11, false)}</svg>`}<span><b>Compteur général</b> : toute l'eau qui entre sur le site.</span></div>
+      <div>${`<svg width="34" height="24" viewBox="0 0 44 30" aria-hidden="true">${compteurM(22, 15, "#2a78d6", 11, false)}</svg>`}<span><b>Sous-compteur</b> : l'eau d'un bâtiment ou d'un usage précis. Elle est retirée du compteur au-dessus.</span></div>
+      <div>${`<svg width="34" height="24" viewBox="0 0 44 30" aria-hidden="true">${compteurM(22, 15, "#e5533d", 11, false)}</svg>`}<span><b>Eau chaude</b> : l'eau froide envoyée vers la production d'eau chaude. Elle n'est pas retirée : elle est comprise dans le reste.</span></div>
+      <div><i class="pl-ic-reste"></i><span><b>Reste</b> = compteur au-dessus − ses sous-compteurs : l'eau consommée là où il n'y a pas de compteur dédié (sanitaires, cuisine, arrosage… ou une fuite).</span></div>
+      <div><i class="pl-ic-pc">%</i><span>Part du compteur juste au-dessus. Ex. « 18 % » : ce départ consomme 18 % de l'eau du compteur qui l'alimente.</span></div>
+    </div></details>
     ${sitesReseau.length ? sitesReseau.map(carteSite).join("") : `<p class="hint">Aucun site avec des sous-compteurs pour cette énergie.</p>`}
     ${sitesSimples.length ? `<details class="pl-simples" ${f.simples ? "open" : ""}><summary>📋 ${sitesSimples.length} site(s) avec un compteur unique (sans sous-compteur) <span>▾</span></summary>
       <div class="pl-simples-liste">${sitesSimples.map(s => parSite.get(s.id).map(c => { const v = valeur(c); return `<div class="pl-simple" style="--c:${categorieSite(s).couleur}"><b>${esc(nomPropre(s.nom))}</b><small>${esc(court(c.nom || E.label, 40))}</small><span>${v === null ? "<em>pas de mesure</em>" : `<b>${nf(v)}</b> ${unite}`}</span></div>`; }).join("")).join("")}</div></details>` : ""}
@@ -175,6 +202,7 @@ export function renderPlanReseaux(zone, o) {
   zone.querySelectorAll("[data-pl-per]").forEach(b => b.onclick = () => { f.periode = b.dataset.plPer; re(); });
   zone.querySelector("#pl-asso").onchange = (e) => { f.asso = e.target.value; re(); };
   zone.querySelector(".pl-simples")?.addEventListener("toggle", (e) => { f.simples = e.target.open; });
+  zone.querySelector(".pl-aide")?.addEventListener("toggle", (e) => { f.aideFermee = !e.target.open; });
   const champ = zone.querySelector("#pl-q");
   champ.oninput = () => { f.q = champ.value; const pos = champ.selectionStart; re(); const n = document.getElementById("pl-q"); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
 }

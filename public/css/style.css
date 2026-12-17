@@ -5324,7 +5324,7 @@ body.ptu-ouvert{overflow:hidden}
 .poste-code-masque{-webkit-text-security:disc;text-security:disc;font-family:text-security-disc,monospace}
 /* ===== Plans des réseaux (compteurs-plan.js) ===== */
 .pl-legende{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:12px;color:var(--text-dim)}
-.pl-legende span{display:flex;align-items:center;gap:6px}
+.pl-legende span{display:flex;align-items:center;gap:4px}
 .pl-legende i{display:inline-block;width:22px;height:12px;border-radius:4px;border:2px solid var(--text-dim)}
 .pl-legende .pl-l-gen{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 20%,transparent)}
 .pl-legende .pl-l-sous{border-color:#2a78d6}
@@ -5403,3 +5403,12 @@ body.ptu-ouvert{overflow:hidden}
 .pl-plan{padding:6px 10px 10px}
 .pl-svg{display:block;max-width:none}
 .pl-m{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:2.5px solid currentColor;color:#2a78d6;font:800 10px system-ui}
+
+.pl-aide{border-radius:14px;border:1px solid var(--border);background:var(--panel)}
+.pl-aide > summary{cursor:pointer;padding:10px 16px;font-weight:700;font-size:14px}
+.pl-aide-liste{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:8px 20px;padding:0 16px 14px}
+.pl-aide-liste > div{display:flex;align-items:flex-start;gap:8px;font-size:12.5px;line-height:1.45;color:var(--text-dim)}
+.pl-aide-liste b{color:var(--text)}
+.pl-aide-liste svg{flex:none}
+.pl-ic-reste{flex:none;width:30px;height:20px;border:2px dashed #8a93a0;border-radius:6px;margin:2px}
+.pl-ic-pc{flex:none;width:30px;text-align:center;font:800 13px system-ui;font-style:normal;color:var(--text);margin-top:2px}
