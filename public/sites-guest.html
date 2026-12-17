@@ -36,6 +36,16 @@
   .bienv button { width:100%; background:#2e7d4f; color:#fff; border:0; border-radius:12px; padding:14px; font-size:17px; font-weight:700; margin-top:6px; cursor:pointer; }
   .qui { text-align:center; color:#6b7280; font-size:14px; margin:0 0 12px; }
   .qui a { color:#1f3a5f; }
+  .sg { background: #fff; border: 1px solid #dfe3e9; border-radius: 12px; margin-bottom: 8px; overflow: hidden; }
+  .sg > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 13px 14px; cursor: pointer; border-left: 4px solid #c9a227; }
+  .sg > summary::-webkit-details-marker { display: none; }
+  .sg-ic { font-size: 22px; }
+  .sg-t b { display: block; font-size: 16px; color: #1f3a5f; }
+  .sg-t small { color: #6b7280; }
+  .sg-fl { margin-left: auto; font-size: 22px; color: #c9a227; transition: transform .2s; }
+  .sg[open] .sg-fl { transform: rotate(90deg); }
+  .sg[open] > summary { border-bottom: 1px solid #eef1f5; }
+  .sg-l { padding: 8px 8px 0; background: #f7f8fa; }
   footer { text-align: center; font-size: 12px; color: #6b7280; padding: 20px 10px 30px; }
 </style>
 </head>
@@ -56,15 +66,28 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   let sites = [], q = "";
+  const ouverts = new Set();
   function rendre() {
     const l = sites.filter(s => !q || norm(`${s.nom} ${s.adresse} ${s.association} ${s.groupe}`).includes(norm(q)));
-    const groupes = {};
-    l.forEach(s => { (groupes[s.association || "Autres sites"] ||= []).push(s); });
-    const blocs = Object.keys(groupes).sort((a, b) => a.localeCompare(b, "fr")).map(g => `<h2>${esc(g)}</h2>${groupes[g].sort((a, b) => a.nom.localeCompare(b.nom, "fr")).map(s => s.pdf
+    const carte = (s) => s.pdf
       ? `<a class="site" href="dossier-pdf-guest.html?dossier=${encodeURIComponent(s.id)}&liste=${encodeURIComponent(jeton || "1")}"><div><b>${esc(s.nom)}</b><small>${esc(s.adresse || "")}</small></div><span class="go">Ouvrir ›</span></a>`
       // Pas encore de PDF publié : fiche simplifiée (sans photos) en attendant.
-      : `<a class="site" href="site-dossier-guest.html?dossier=${encodeURIComponent(s.id)}"><div><b>${esc(s.nom)}</b><small>${esc(s.adresse || "")}</small></div><span class="go">Ouvrir ›<br><small style="color:#d9f2e3;font-weight:500;font-size:11px">sans photos</small></span></a>`).join("")}`).join("");
+      : `<a class="site" href="site-dossier-guest.html?dossier=${encodeURIComponent(s.id)}"><div><b>${esc(s.nom)}</b><small>${esc(s.adresse || "")}</small></div><span class="go">Ouvrir ›<br><small style="color:#d9f2e3;font-weight:500;font-size:11px">sans photos</small></span></a>`;
+    const tri = (a, b) => a.nom.localeCompare(b.nom, "fr", { numeric: true });
+    const groupes = {};
+    l.forEach(s => { (groupes[s.association || "Autres sites"] ||= []).push(s); });
+    // Dans chaque association : les sites seuls d'abord, puis chaque sous-catégorie
+    // (ex. Dispositif MNA) repliée dans son propre bloc, ouverte pendant une recherche.
+    const blocs = Object.keys(groupes).sort((a, b) => a.localeCompare(b, "fr")).map(g => {
+      const seuls = groupes[g].filter(s => !s.groupe).sort(tri);
+      const sous = {};
+      groupes[g].filter(s => s.groupe).forEach(s => (sous[s.groupe] ||= []).push(s));
+      return `<h2>${esc(g)}</h2>${seuls.map(carte).join("")}${Object.keys(sous).sort((a, b) => a.localeCompare(b, "fr")).map(sg => `
+        <details class="sg" ${q || ouverts.has(g + "|" + sg) ? "open" : ""} data-sg="${esc(g + "|" + sg)}"><summary><span class="sg-ic">🏠</span><span class="sg-t"><b>${esc(sg)}</b><small>${sous[sg].length} site${sous[sg].length > 1 ? "s" : ""} · touchez pour ${q ? "replier" : "afficher"}</small></span><span class="sg-fl">›</span></summary>
+        <div class="sg-l">${sous[sg].sort(tri).map(carte).join("")}</div></details>`).join("")}`;
+    }).join("");
     app.querySelector("#liste").innerHTML = blocs || `<p class="vide">Aucun site ne correspond à « ${esc(q)} ».</p>`;
+    app.querySelectorAll("details.sg").forEach(d => d.addEventListener("toggle", () => { if (q) return; d.open ? ouverts.add(d.dataset.sg) : ouverts.delete(d.dataset.sg); }));
   }
   // Accès daté (…?a=CODE, créé depuis Dossiers de site) : sites choisis, du … au ….
   const params = new URLSearchParams(location.search), jeton = params.get("a");

@@ -30,7 +30,7 @@ export async function ouvrirNouvelAcces({ type = "", dossiers = null, user = nul
   const chargerDossiers = () => st.dossiers ? Promise.resolve(st.dossiers) : import("./site-dossier-data.js").then(m => new Promise(ok => { let fini = false; const u = m.watchSitesDossiers(l => { if (fini) return; fini = true; ok((l || []).filter(d => !d.supprimeLe)); setTimeout(() => u?.(), 0); }); })).then(l => (st.dossiers = l));
   const chargerMenage = () => st.sitesMenage ? Promise.resolve(st.sitesMenage) : import("./sites-data.js").then(m => new Promise(ok => { let fini = false; const u = m.watchSites(l => { if (fini) return; fini = true; ok(l || []); setTimeout(() => u?.(), 0); }); })).then(l => (st.sitesMenage = l));
   const listeSites = () => st.type === "sites"
-    ? (st.dossiers || []).map(d => ({ id: d.id, nom: d.nom || "", groupe: d.association || "Autres sites", defaut: !/^nouvelle r[ée]sidence$/i.test(String(d.nom || "").trim()) }))
+    ? (st.dossiers || []).map(d => ({ id: d.id, nom: d.nom || "", groupe: d.association || "Autres sites", sous: d.groupe || "", defaut: !/^nouvelle r[ée]sidence$/i.test(String(d.nom || "").trim()) }))
     : (st.sitesMenage || []).map(s => ({ id: s.id, nom: s.name || "", groupe: s.dispositif || "Dispositif MNA", defaut: false }));
 
   function dessiner() {
@@ -65,7 +65,9 @@ export async function ouvrirNouvelAcces({ type = "", dossiers = null, user = nul
 
       <div class="na-etape"><span class="na-num">4</span><b>Quels sites ?</b><span class="na-compte">${coches.size} coché${coches.size > 1 ? "s" : ""}</span></div>
       ${pret ? `<div class="na-outils"><input data-q type="search" placeholder="🔍 Chercher un site" value="${esc(st.q)}"><button type="button" class="nav-btn" data-tout="1">Tout cocher</button><button type="button" class="nav-btn" data-tout="0">Tout décocher</button></div>
-      <div class="na-sites">${Object.keys(groupes).sort((a, b) => a.localeCompare(b, "fr")).map(g => `<div class="na-groupe"><div class="na-groupe-t">${esc(g)}</div>${groupes[g].sort((a, b) => a.nom.localeCompare(b.nom, "fr", { numeric: true })).map(s => `<label class="na-site ${coches.has(s.id) ? "on" : ""}"><input type="checkbox" data-site="${esc(s.id)}" ${coches.has(s.id) ? "checked" : ""}> ${esc(s.nom)}</label>`).join("")}</div>`).join("") || `<p class="hint">Aucun site ne correspond.</p>`}</div>`
+      <div class="na-sites">${Object.keys(groupes).sort((a, b) => a.localeCompare(b, "fr")).map(g => `<div class="na-groupe"><div class="na-groupe-t">${esc(g)}</div>${(() => { const tri = (a, b) => a.nom.localeCompare(b.nom, "fr", { numeric: true }); const caseH = (s) => `<label class="na-site ${coches.has(s.id) ? "on" : ""}"><input type="checkbox" data-site="${esc(s.id)}" ${coches.has(s.id) ? "checked" : ""}> ${esc(s.nom)}</label>`;
+        const seuls = groupes[g].filter(s => !s.sous).sort(tri), sous = {}; groupes[g].filter(s => s.sous).forEach(s => (sous[s.sous] ||= []).push(s));
+        return seuls.map(caseH).join("") + Object.keys(sous).sort((a, b) => a.localeCompare(b, "fr")).map(sg => { const ids = sous[sg].map(s => s.id), n = ids.filter(i => coches.has(i)).length; return `<div class="na-sous"><div class="na-sous-t"><b>🏠 ${esc(sg)}</b><small>${n}/${ids.length}</small><button type="button" class="na-sous-btn" data-sous-tout="${esc(ids.join(","))}">${n === ids.length ? "Tout décocher" : "Tout cocher"}</button></div>${sous[sg].sort(tri).map(caseH).join("")}</div>`; }).join(""); })()}</div>`).join("") || `<p class="hint">Aucun site ne correspond.</p>`}</div>`
         : `<p class="hint">⏳ Chargement des sites…</p>`}
 
       ${st.erreur ? `<p class="na-err">❌ ${esc(st.erreur)}</p>` : ""}
@@ -91,6 +93,7 @@ export async function ouvrirNouvelAcces({ type = "", dossiers = null, user = nul
     });
     const q = fond.querySelector("[data-q]");
     if (q) q.oninput = () => { st.q = q.value; const pos = q.selectionStart; dessiner(); const n = fond.querySelector("[data-q]"); n.focus(); n.setSelectionRange(pos, pos); };
+    fond.querySelectorAll("[data-sous-tout]").forEach(b => b.onclick = () => { const ids = b.dataset.sousTout.split(","), tous = ids.every(i => st.coches.has(i)); ids.forEach(i => tous ? st.coches.delete(i) : st.coches.add(i)); dessiner(); });
     fond.querySelectorAll("[data-site]").forEach(c => c.onchange = () => { c.checked ? st.coches.add(c.dataset.site) : st.coches.delete(c.dataset.site); c.closest(".na-site").classList.toggle("on", c.checked); const n = fond.querySelector(".na-compte"); if (n) n.textContent = `${st.coches.size} coché${st.coches.size > 1 ? "s" : ""}`; });
     fond.querySelectorAll("[data-tout]").forEach(b => b.onclick = () => { const visibles = [...fond.querySelectorAll("[data-site]")].map(c => c.dataset.site); visibles.forEach(id => b.dataset.tout === "1" ? st.coches.add(id) : st.coches.delete(id)); dessiner(); });
     fond.querySelector("[data-creer]")?.addEventListener("click", creer);
