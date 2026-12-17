@@ -735,6 +735,7 @@ function renderInvites(container, user) {
           <button class="ac-btn ac-pri" data-mail-inv="${inv.id}">✉️ Mail / Image</button>
           <button class="ac-btn" data-copy-sms="${inv.id}">📋 Copier</button>
           <a class="ac-btn" href="${guestLink(inv.id)}?apercu=1" target="_blank" rel="noopener">👁️ Aperçu</a>
+          <button class="ac-btn" data-qui="${inv.id}" data-qui-titre="${esc(inv.label || "")}">👥 Qui l'utilise</button>
         </div>
         <div class="ac-grp">
           ${inv.type === "sites" ? "" : `<button class="ac-btn${inv.infos ? "" : " ac-warn"}" data-infos-inv="${inv.id}">ℹ️ Infos${inv.infos ? " ✓" : ""}</button>`}

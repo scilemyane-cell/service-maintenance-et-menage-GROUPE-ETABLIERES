@@ -5449,3 +5449,20 @@ body.ptu-ouvert{overflow:hidden}
 .na-sous-t b { flex: 1; }
 .na-sous-t small { opacity: .7; }
 .na-sous-btn { border: 1px solid var(--border, #cfd6e0); background: transparent; color: inherit; border-radius: 8px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+
+/* « 👥 Qui utilise ce lien » */
+.qu-boite { max-width: 620px; }
+.qu-corps { display: grid; gap: 8px; max-height: 70vh; overflow: auto; }
+.qu-vide { text-align: center; padding: 26px 10px; color: var(--text-dim); }
+.qu-resume { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--panel-alt, rgba(0,0,0,.04)); }
+.qu-pastille { width: 10px; height: 10px; border-radius: 50%; background: #9aa3af; flex: none; }
+.qu-pastille.on { background: #22c55e; box-shadow: 0 0 0 4px rgba(34,197,94,.2); }
+.qu-pers { border: 1px solid var(--border); border-left: 4px solid #9aa3af; border-radius: 12px; padding: 10px 12px; }
+.qu-pers.on { border-left-color: #22c55e; }
+.qu-l1 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.qu-soc { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); }
+.qu-etat { margin-left: auto; font-size: 13px; font-weight: 700; }
+.qu-cons { margin-top: 6px; font-size: 13px; }
+.qu-cons summary { cursor: pointer; }
+.qu-cons div { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px dashed var(--border); }
+.qu-cons small { color: var(--text-dim); white-space: nowrap; }

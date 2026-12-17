@@ -6,6 +6,7 @@
 //    le compte de stockage de l'appli, réservé aux comptes connectés).
 //  • invitation.type « compteurs-lecture » : consultation seule de tous les sites
 //    (tableau de bord, rapport énergie, historique par compteur, export CSV).
+import { signalerPresence } from "./acces-presence.js";
 import { esc } from "./astreinte-logic.js";
 import {
   watchCompteursListe, listerSitesAvecCompteurs, listerTousLesReleves, listerHistoriqueCompteur,
@@ -28,7 +29,7 @@ const valeursTexte = (c, r) => {
 };
 
 export function mountRelevesGuest(app, { invitation, user, apercu }) {
-  if (invitation.type === "compteurs-lecture") return mountLecture(app, { invitation });
+  if (invitation.type === "compteurs-lecture") { signalerPresence({ lien: invitation.id, type: "compteurs-lecture", libelle: invitation.label || "Lecture seule", apercu }); return mountLecture(app, { invitation }); }
   return mountSaisie(app, { invitation, user, apercu });
 }
 
@@ -93,6 +94,7 @@ function mountSaisie(app, { invitation, user, apercu }) {
   const CLE = `smm-releveur-${invitation.id}`;
   let ident = null;
   try { ident = JSON.parse(localStorage.getItem(CLE) || "null"); } catch { /* */ }
+  if (ident) signalerPresence({ lien: invitation.id, type: "compteurs", prenom: ident.prenom, nom: ident.nom, apercu });
   const sitesLien = (invitation.sites || []).filter(s => s?.id).map(s => ({ id: s.id, nom: s.name || "Site", association: s.association || "" }));
   const idsSites = new Set(sitesLien.map(s => s.id));
   const ui = { siteId: sitesLien.length === 1 ? sitesLien[0].id : null, compteurId: null, saisie: null };
@@ -128,6 +130,7 @@ function mountSaisie(app, { invitation, user, apercu }) {
       if (!prenom || !nom) { zone.querySelector("#rg-err").textContent = "Indique ton prénom et ton nom."; return; }
       ident = { prenom, nom };
       try { localStorage.setItem(CLE, JSON.stringify(ident)); } catch { /* le nom restera pour cette visite */ }
+      signalerPresence({ lien: invitation.id, type: "compteurs", prenom, nom, apercu });
       dessiner();
     };
   }

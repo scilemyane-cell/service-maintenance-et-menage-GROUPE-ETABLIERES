@@ -5,6 +5,7 @@
 //    le téléphone s'en souvient (même appareil = mêmes fiches en cours).
 //  • La fiche se remplit jour par jour ; « Terminer et envoyer » la transmet
 //    au responsable, qui la vérifie et la valide avant l'envoi au MNA.
+import { signalerPresence } from "./acces-presence.js";
 import { addDays, dateKey, fmtShort, esc } from "./astreinte-logic.js";
 import { watchSites } from "./sites-data.js";
 import { watchFiches, saveFiche, ficheId, journaliserConnexion } from "./fiches-data.js";
@@ -25,6 +26,7 @@ function joursDeLaSemaine(inv, weekStart) {
 
 let state = { sites: [], fiches: [] };
 let ui = { weekStart: null, siteId: null, jour: null };
+let signalerIdentite = () => {};
 let local = null, unsubs = [], conteneur = null, user = null, invitation = null, saveTimer = null, identite = null;
 
 const cleIdentite = () => `presta-${invitation.id}`;
@@ -57,6 +59,8 @@ function cleanup() { unsubs.forEach(u => u()); unsubs = []; }
 export function mountGuestFiche(container, u, inv) {
   cleanup();
   conteneur = container; user = u; invitation = inv; identite = lireIdentite();
+  const presence = () => identite && signalerPresence({ lien: inv.id, type: "menage", prenom: identite.prenom, nom: identite.nom, societe: identite.societe, apercu: new URLSearchParams(location.search).get("apercu") === "1" });
+  presence(); signalerIdentite = presence;
   const auj = dateKey(new Date());
   // Semaine affichée : celle d'aujourd'hui si elle fait partie de l'accès.
   const lundi = dateKey(addDays(new Date(), -((new Date().getDay() + 6) % 7)));
@@ -119,7 +123,7 @@ function formulaireIdentite() {
   conteneur.querySelector("#gf-id-form").addEventListener("submit", (e) => {
     e.preventDefault(); const f = new FormData(e.target);
     identite = { prenom: String(f.get("prenom")).trim(), nom: String(f.get("nom")).trim(), societe: String(f.get("societe")).trim() };
-    ecrireIdentite(identite); render();
+    ecrireIdentite(identite); signalerIdentite(); render();
   });
 }
 

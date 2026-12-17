@@ -86,6 +86,7 @@ function rendreAnnuaire(container, user) {
         <div class="hint">${!i.fin ? `♾️ permanent${i.debut ? ` depuis le ${frD(i.debut)}` : ""}` : `du ${frD(i.debut)} au ${frD(i.fin)}`} · ${nb} site${nb > 1 ? "s" : ""}${nb && nb <= 4 ? ` : ${escH((i.sites || []).map(x => x.name).join(", "))}` : ""}</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
           <a class="nav-btn" href="${lienAcces(i)}?apercu=1" target="_blank" rel="noopener" style="text-decoration:none">👁️ Aperçu</a>
+          <button type="button" class="nav-btn" data-qui="${escH(i.id)}" data-qui-titre="${escH(i.label || "")}">👥 Qui l'utilise</button>
           <button type="button" class="nav-btn" data-an-modifier="${escH(i.id)}">✏️ Modifier</button>
           <button type="button" class="nav-btn" data-an-copier="${escH(i.id)}">📋 Copier le lien</button>
           ${i.active === false ? `<button type="button" class="nav-btn" data-an-actif="${escH(i.id)}" data-v="1">✅ Réactiver</button>` : `<button type="button" class="nav-btn" data-an-actif="${escH(i.id)}" data-v="0">⛔ Couper</button>`}

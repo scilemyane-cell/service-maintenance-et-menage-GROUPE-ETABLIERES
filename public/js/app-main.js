@@ -1,5 +1,7 @@
   import { watchAuth, logout, roleLabel } from "./auth.js";
   import "./ui-feedback.js";
+  import { brancherQuiUtilise } from "./acces-presence.js";
+  brancherQuiUtilise(); // bouton « 👥 Qui l'utilise » des accès sans compte
   import { aDesParametres, ouvrirParametresTuile, fermerParametresTuile } from "./parametres-tuiles.js";
   import "./champs-fichier-surs.js"; // photo prise pendant un redessin de l'écran : plus perdue
   import { installerGardeDates } from "./saisie-dates.js";
