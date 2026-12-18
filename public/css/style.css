@@ -5526,3 +5526,37 @@ body.ptu-ouvert{overflow:hidden}
 .fj-vign.avant figcaption { color: #c25e00; }
 .fj-vign.apres figcaption { color: #11845b; }
 .fj-vign-del { position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; border-radius: 50%; border: none; background: #d23; color: #fff; font-size: 13px; line-height: 1; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+
+/* Fiche produit pro (stock ménage) : dangers, EPI, documents */
+.fp-pastilles { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-top: 6px; }
+.fp-picto { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+.fp-picto-emo { position: absolute; line-height: 1; }
+.fp-epi-mini { font-size: 18px; }
+.fp-doc-mini { font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 6px; background: var(--panel-alt, rgba(0,0,0,.05)); }
+.fp-a { border-color: #11845b !important; color: #11845b; font-weight: 700; }
+.fp-form { margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; }
+.fp-form > summary { cursor: pointer; padding: 10px 12px; font-weight: 700; }
+.fp-form-in { padding: 4px 12px 12px; display: grid; gap: 10px; }
+.fp-sec-t { font-weight: 700; font-size: 13px; margin-bottom: 6px; }
+.fp-choix { display: flex; flex-wrap: wrap; gap: 8px; }
+.fp-pick { display: flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; cursor: pointer; font-size: 13px; }
+.fp-pick input { margin: 0; }
+.fp-pick:has(input:checked) { border-color: #11845b; background: rgba(17,132,91,.08); }
+.fp-epi-ic { font-size: 18px; }
+.fp-eco { display: flex; align-items: center; gap: 8px; }
+.fp-detail { max-width: 560px; }
+.fp-docs { display: grid; gap: 8px; margin-bottom: 12px; }
+.fp-doc { display: block; padding: 13px 14px; border-radius: 11px; font-weight: 700; text-decoration: none; text-align: center; }
+.fp-doc.fds { background: #7a1620; color: #fff; }
+.fp-doc.ft { background: #16467a; color: #fff; }
+.fp-securite { background: var(--panel-alt, rgba(0,0,0,.04)); border-radius: 12px; padding: 12px; display: grid; gap: 12px; margin-bottom: 12px; }
+.fp-bloc-t { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-dim); margin-bottom: 6px; }
+.fp-row { display: flex; flex-wrap: wrap; gap: 14px; }
+.fp-picto-lbl { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 72px; text-align: center; font-size: 11px; }
+.fp-epi { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 24px; }
+.fp-epi small { font-size: 11px; }
+.fp-nodanger { color: #11845b; font-weight: 700; }
+.fp-infos { display: grid; gap: 2px; }
+.fp-l { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px dashed var(--border); font-size: 13px; }
+.fp-l span { color: var(--text-dim); flex: none; }
+.fp-l b { text-align: right; font-weight: 600; }

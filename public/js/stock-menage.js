@@ -16,6 +16,7 @@ import { watchSitesDossiers } from "./site-dossier-data.js";
 import { renderQrWithLogo, printQrCard } from "./qr-logo.js";
 import { dessinerFluxSVG } from "./flux-svg.js";
 import { renderUniteField, attacherUniteField } from "./unites-stock.js";
+import { renderBlocFormFiche, lireFormFiche, renderPastillesFiche, ouvrirFicheProduit, aUneFiche } from "./stock-fiche-pro.js";
 
 let mountedContainer = null;
 let mountedUser = null;
@@ -446,8 +447,10 @@ function renderCarteProduit(p) {
           <p style="margin:0;font-weight:700">${esc(p.nom)}</p>
           <p style="margin:2px 0 0;font-size:12px;${enAlerte ? "color:var(--red);font-weight:700" : enSurstock ? "color:var(--gold);font-weight:700" : "color:var(--text-dim)"}">${enAlerte ? "⚠️ " : enSurstock ? "📦 " : ""}Stock : ${p.stockActuel || 0} ${esc(p.unite || "")} ${enAlerte ? "(sous le stock minimum)" : enSurstock ? "(au-dessus du stock maximum)" : ""}</p>
           <p style="margin:2px 0 0;font-size:11px;color:var(--text-dim)">Min : ${p.stockMin || 0} · Max : ${p.stockMax || "—"}${(p.uniteParEmballage || p.uniteParPalette) ? ` · Conditionnement : ${p.uniteParEmballage ? p.uniteParEmballage + " " + esc(p.unite || "") + "/emballage" : ""}${p.uniteParEmballage && p.uniteParPalette ? " · " : ""}${p.uniteParPalette ? p.uniteParPalette + " emballages/palette" : ""}` : ""}</p>
+          ${renderPastillesFiche(p.fiche)}
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="nav-btn ${aUneFiche(p.fiche) ? "fp-a" : ""}" data-fiche-sm="${p.id}" style="padding:6px 10px;font-size:12px">📄 Fiche</button>
           ${mountedUser?.lectureSeule ? "" : `<button class="nav-btn" data-sortie="${p.id}" style="padding:6px 10px;font-size:12px">📤 Sortie</button>`}
           <button class="nav-btn" data-entree="${p.id}" style="padding:6px 10px;font-size:12px">📥 Entrée</button>
           <button class="nav-btn" data-qr-sm="${p.id}" style="padding:6px 10px;font-size:12px">🔲 QR</button>
@@ -483,6 +486,7 @@ function renderFormProduit(p) {
         <label>Conditionnement — unités par emballage<input type="number" min="0" id="${prefix}-condemballage" value="${data.uniteParEmballage || 0}" placeholder="ex. 6 rouleaux/paquet"></label>
         <label>Conditionnement — emballages par palette<input type="number" min="0" id="${prefix}-condpalette" value="${data.uniteParPalette || 0}" placeholder="ex. 60 paquets/palette"></label>
       </div>
+      ${renderBlocFormFiche(prefix, data.fiche || {})}
       <div style="display:flex;gap:8px;margin-top:10px">
         <button class="add-btn" data-save-sm="${p ? p.id : 'new'}">💾 Enregistrer</button>
         <button class="nav-btn" data-cancel-sm="${p ? p.id : 'new'}">Annuler</button>
@@ -497,6 +501,9 @@ function attacherEcouteursProduits() {
     ui.editingId = ui.editingId === btn.dataset.editSm ? null : btn.dataset.editSm;
     ui.addingOpen = false;
     render();
+  }));
+  mountedContainer.querySelectorAll("[data-fiche-sm]").forEach(btn => btn.addEventListener("click", () => {
+    const p = state.produits.find(x => x.id === btn.dataset.ficheSm); if (p) ouvrirFicheProduit(p);
   }));
   mountedContainer.querySelectorAll("[data-del-sm]").forEach(btn => btn.addEventListener("click", async () => {
     const p = state.produits.find(x => x.id === btn.dataset.delSm);
@@ -521,6 +528,7 @@ function attacherEcouteursProduits() {
       stockMax: parseInt(document.getElementById(`${prefix}-stockmax`).value, 10) || 0,
       uniteParEmballage: parseInt(document.getElementById(`${prefix}-condemballage`).value, 10) || 0,
       uniteParPalette: parseInt(document.getElementById(`${prefix}-condpalette`).value, 10) || 0,
+      fiche: lireFormFiche(prefix),
     };
     if (id === "new") payload.zone = ui.zone; // la zone d'un produit existant ne change jamais après coup depuis ce formulaire
     statusEl.innerHTML = `<span style="color:var(--text-dim)">⏳ Enregistrement…</span>`;
