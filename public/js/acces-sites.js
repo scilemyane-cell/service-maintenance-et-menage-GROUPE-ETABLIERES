@@ -159,28 +159,9 @@ export async function ouvrirNouvelAcces({ type = "", dossiers = null, user = nul
 // Section « 🔗 Accès prestataires » de l'onglet ⚙️ Paramètres des Dossiers de site :
 // bouton de création + accès aux dossiers de site en cours (copier, aperçu, couper).
 export async function mountAccesDossiers(c, user) {
-  const { watchInvitations, setInvitationActive } = await import("./invitations-data.js");
-  const lien = (i) => `${location.origin}/m/${i.id}`;
-  const etat = (i) => { const auj = iso(Date.now()); return i.active === false ? ["⛔ Coupé", "var(--text-dim)"] : i.fin && auj > i.fin ? ["⌛ Expiré", "var(--text-dim)"] : i.debut && auj < i.debut ? ["⏳ À venir", "var(--gold)"] : ["✅ Actif", "#1baf7a"]; };
-  let liste = [], toutVoir = false;
-  const dessiner = () => {
-    if (!document.contains(c)) { unsub?.(); return; }
-    const enCours = liste.filter(i => i.type === "sites" && i.active !== false && !(i.fin && iso(Date.now()) > i.fin)).sort((a, b) => String(b.debut || "").localeCompare(String(a.debut || "")));
-    const autres = liste.filter(i => i.type === "sites" && !enCours.includes(i));
-    const carte = (i) => { const [lib, col] = etat(i), nb = (i.sites || []).length; return `<div class="na-acces" style="border-left-color:${col}">
-      <div><b>${esc(i.label || "—")}</b> <span style="color:${col};font-weight:700;font-size:12px">${lib}</span><br>
-      <small class="hint">${i.fin ? `du ${frJ(i.debut)} au ${frJ(i.fin)}` : "♾️ permanent"} · ${nb} site${nb > 1 ? "s" : ""}${nb && nb <= 3 ? ` : ${esc((i.sites || []).map(x => x.name).join(", "))}` : ""}</small></div>
-      <div class="na-acces-btn"><button class="nav-btn" data-cp="${esc(i.id)}">📋 Copier le lien</button><a class="nav-btn" href="${lien(i)}?apercu=1" target="_blank" rel="noopener">👁️ Aperçu</a><button class="nav-btn" data-qui="${esc(i.id)}" data-qui-titre="${esc(i.label || "")}">👥 Qui l'utilise</button>${i.active !== false ? `<button class="nav-btn" data-off="${esc(i.id)}">⛔ Couper</button>` : `<button class="nav-btn" data-on="${esc(i.id)}">↩️ Réactiver</button>`}</div></div>`; };
-    c.innerHTML = `<button class="add-btn" data-na-nouveau style="width:100%;font-size:15px;padding:12px">➕ Nouvel accès prestataire</button>
-      <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px">${enCours.length ? enCours.map(carte).join("") : `<p class="hint" style="margin:0">Aucun accès en cours.</p>`}</div>
-      ${autres.length ? `<details style="margin-top:10px" ${toutVoir ? "open" : ""}><summary class="hint" style="cursor:pointer">Accès expirés ou coupés (${autres.length})</summary><div style="margin-top:8px;display:flex;flex-direction:column;gap:8px">${autres.map(carte).join("")}</div></details>` : ""}
-      <p class="hint" style="margin:10px 0 0">Tous les accès (aussi les fiches ménage) : tuile Prestataires › 🔗 Accès.</p>`;
-    c.querySelector("[data-na-nouveau]").onclick = () => ouvrirNouvelAcces({ type: "sites", user });
-    c.querySelector("details")?.addEventListener("toggle", (e) => { toutVoir = e.target.open; });
-    c.querySelectorAll("[data-cp]").forEach(b => b.onclick = async () => { const i = liste.find(x => x.id === b.dataset.cp); try { await navigator.clipboard.writeText(lien(i)); window.toast?.("✓ Lien copié"); } catch { prompt("Lien :", lien(i)); } });
-    c.querySelectorAll("[data-off]").forEach(b => b.onclick = async () => { if (!confirm("Couper cet accès ? Le prestataire ne pourra plus l'ouvrir.")) return; try { await setInvitationActive(b.dataset.off, false); } catch (e) { alert("Impossible : " + (e.message || e)); } });
-    c.querySelectorAll("[data-on]").forEach(b => b.onclick = async () => { try { await setInvitationActive(b.dataset.on, true); } catch (e) { alert("Impossible : " + (e.message || e)); } });
-  };
-  const unsub = watchInvitations((l) => { liste = l || []; dessiner(); });
-  dessiner();
+  // Raccourci : créer un accès aux dossiers de site. La gestion (liste, copier,
+  // aperçu, qui l'utilise, couper) est centralisée dans Prestataires › 🔗 Accès.
+  c.innerHTML = `<button class="add-btn" data-na-nouveau style="width:100%;font-size:15px;padding:12px">➕ Nouvel accès prestataire (dossiers de site)</button>
+    <p class="hint" style="margin:12px 0 0">Tous les accès prestataires — dossiers de site <b>et</b> fiches ménage — se créent et se gèrent au même endroit : tuile <b>Prestataires › 🔗 Accès</b> (copier le lien, aperçu, « 👥 Qui l'utilise », couper).</p>`;
+  c.querySelector("[data-na-nouveau]").onclick = () => ouvrirNouvelAcces({ type: "sites", user });
 }
