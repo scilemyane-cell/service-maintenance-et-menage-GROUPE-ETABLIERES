@@ -10,6 +10,7 @@ import { creerT, lireLangue, ecrireLangue, LANGUES } from "./i18n-menage.js";
 import { addDays, dateKey, fmtShort, esc } from "./astreinte-logic.js";
 import { watchSites } from "./sites-data.js";
 import { watchFiches, saveFiche, ficheId, journaliserConnexion } from "./fiches-data.js";
+import { ajouterPhoto, watchPhotosFiche, supprimerPhoto } from "./fiches-photos.js";
 
 const JOURS_SEMAINE = ["LUN", "MAR", "MER", "JEU", "VEN"];
 const NOMS = { LUN: "Lundi", MAR: "Mardi", MER: "Mercredi", JEU: "Jeudi", VEN: "Vendredi", SAM: "Samedi", DIM: "Dimanche" };
@@ -25,8 +26,9 @@ function joursDeLaSemaine(inv, weekStart) {
   return l.length ? l : JOURS_SEMAINE;
 }
 
-let state = { sites: [], fiches: [] };
+let state = { sites: [], fiches: [], photos: [] };
 let ui = { weekStart: null, siteId: null, jour: null };
+let photoSub = null, photoSubId = null; // abonnement aux photos de la fiche ouverte
 let langue = lireLangue() || "";
 let T = creerT(langue || "fr");
 let signalerIdentite = () => {};
@@ -59,7 +61,7 @@ const STYLE_GF = `<style>
       .gf-att{background:#fff4dc;color:#8a5a00;border:1px solid #f0c060;border-radius:10px;padding:10px 12px;font-weight:600}
     </style>`;
 
-function cleanup() { unsubs.forEach(u => u()); unsubs = []; }
+function cleanup() { unsubs.forEach(u => u()); unsubs = []; photoSub?.(); photoSub = null; photoSubId = null; }
 
 export function mountGuestFiche(container, u, inv) {
   cleanup();
@@ -185,6 +187,9 @@ function render() {
   const { id, data, site } = currentFiche();
   const sites = sitesInvitation(invitation);
   if (!site) { conteneur.innerHTML = `<div class="hint">Chargement du site…</div>`; return; }
+  // Abonnement aux photos de la fiche ouverte (change avec le site / la semaine).
+  if (photoSubId !== id) { photoSub?.(); photoSubId = id; state.photos = []; photoSub = watchPhotosFiche(id, (ph) => { state.photos = ph || []; render(); }); }
+  const photosPiece = (nomRoom, j) => state.photos.filter(p => p.piece === nomRoom && (p.jour || "") === j).sort((a, b) => (a.moment === "avant" ? 0 : 1) - (b.moment === "avant" ? 0 : 1) || a.le - b.le);
   const consultation = !!invitation.consultationJusqua;
   const verrou = !!data.validee || consultation || !!invitation.apercuResponsable;
   const jour = ui.jour;
@@ -238,6 +243,11 @@ function render() {
             ${verrou ? "" : `<button class="fj-obs-btn ${obs ? "a-obs" : ""}" data-obs-btn="${ko}" title="${esc(T("remarquePlace"))}">💬</button>`}
             <div class="fj-obs ${obs ? "ouverte" : ""}" data-obs-zone="${ko}"><input data-obs="${ko}" value="${esc(obs)}" placeholder="${esc(T("remarquePlace"))}" ${verrou ? "disabled" : ""}></div>
           </div>`; }).join("")}
+          <div class="fj-photos">
+            ${verrou ? "" : `<label class="fj-photo-add avant">📷 ${esc(T("avant"))}<input type="file" accept="image/*" capture="environment" data-ph-room="${esc(room.name)}" data-ph-moment="avant" hidden></label>
+            <label class="fj-photo-add apres">📷 ${esc(T("apres"))}<input type="file" accept="image/*" capture="environment" data-ph-room="${esc(room.name)}" data-ph-moment="apres" hidden></label>`}
+            ${photosPiece(room.name, jour).map(p => `<figure class="fj-vign ${p.moment}"><img src="${esc(p.data || p.url || "")}" alt="" loading="lazy"><figcaption>${p.moment === "avant" ? esc(T("avant")) : p.moment === "apres" ? esc(T("apres")) : ""}</figcaption>${verrou ? "" : `<button class="fj-vign-del" data-ph-del="${esc(p.id)}" aria-label="✕">✕</button>`}</figure>`).join("")}
+          </div>
         </div>`; }).join("")}
       </div>
       <div class="form-card"><label class="hint">${esc(T("obsGenerales"))}</label>
@@ -257,6 +267,24 @@ function render() {
   conteneur.querySelectorAll("[data-jour]").forEach(b => b.addEventListener("click", () => { ui.jour = b.dataset.jour; render(); }));
   conteneur.querySelectorAll("[data-obs]").forEach(inp => inp.addEventListener("input", () => { data.obs[inp.dataset.obs] = inp.value; conteneur.querySelector(`[data-obs-btn="${inp.dataset.obs}"]`)?.classList.toggle("a-obs", !!inp.value); sauver(id, data, 800); }));
   conteneur.querySelector("#gf-obs-generales")?.addEventListener("input", (e) => { data.observationsGenerales = e.target.value; sauver(id, data, 800); });
+  // Photos par zone : avant / après (compressées, gardées hors ligne si pas de réseau).
+  conteneur.querySelectorAll("[data-ph-room]").forEach(inp => inp.addEventListener("change", async (e) => {
+    const fichier = e.target.files?.[0]; if (!fichier) return;
+    const etat = conteneur.querySelector("#gf-etat"); if (etat) etat.textContent = "⏳ " + T("photoEnvoi");
+    try {
+      const { compresserImage } = await import("./demandes-photos.js");
+      const dataUrl = await compresserImage(fichier);
+      if (!state.fiches.some(x => x.id === id)) await saveFiche(id, data); // la fiche doit exister
+      await ajouterPhoto({ ficheId: id, siteId: ui.siteId, siteName: site.name, weekStart: ui.weekStart, agentUid: user?.uid || "", agentNom: nomAgent(), piece: inp.dataset.phRoom, jour, moment: inp.dataset.phMoment || "", data: dataUrl, par: nomAgent(), societe: identite?.societe || "" });
+      if (etat) etat.textContent = navigator.onLine ? "✓ " + T("photoOk") : "✓ " + T("photoHorsligne");
+      setTimeout(() => { const el = conteneur.querySelector("#gf-etat"); if (el && /✓/.test(el.textContent)) el.textContent = ""; }, 4000);
+    } catch (err) { if (etat) etat.textContent = ""; alert("Photo : " + (err?.message || err)); }
+    finally { e.target.value = ""; }
+  }));
+  conteneur.querySelectorAll("[data-ph-del]").forEach(b => b.addEventListener("click", async () => {
+    if (!confirm(T("supprPhoto"))) return;
+    try { await supprimerPhoto(b.dataset.phDel); } catch (err) { alert("Impossible : " + (err?.message || err)); }
+  }));
   conteneur.querySelector("#gf-submit")?.addEventListener("click", () => {
     data.submitted = !data.submitted;
     if (data.submitted) data.envoyeeLe = Date.now(); else { data.validee = false; }

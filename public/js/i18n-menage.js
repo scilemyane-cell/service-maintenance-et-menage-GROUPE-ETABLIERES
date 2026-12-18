@@ -27,6 +27,8 @@ const UI = {
     envoyee: "Fiche envoyée au responsable. Vous pouvez encore la rouvrir pour corriger.",
     validee: "Fiche vérifiée et validée par le responsable. Merci !",
     changer: "Changer de personne sur ce téléphone ?", langue: "Langue",
+    avant: "Avant", apres: "Après", photoEnvoi: "Envoi de la photo…", photoOk: "Photo ajoutée",
+    photoHorsligne: "Photo gardée — envoi au retour du réseau", supprPhoto: "Supprimer cette photo ?",
   },
   ar: {
     choisirLangue: "اختر لغتك", bienvenue: "مرحباً",
@@ -44,6 +46,8 @@ const UI = {
     envoyee: "تمّ إرسال الورقة إلى المسؤول. يمكنك إعادة فتحها للتصحيح.",
     validee: "تمّ التحقق من الورقة واعتمادها من المسؤول. شكراً!",
     changer: "تغيير الشخص على هذا الهاتف؟", langue: "اللغة",
+    avant: "قبل", apres: "بعد", photoEnvoi: "جارٍ إرسال الصورة…", photoOk: "تمت إضافة الصورة",
+    photoHorsligne: "تم حفظ الصورة — سترسل عند عودة الشبكة", supprPhoto: "حذف هذه الصورة؟",
   },
   en: {
     choisirLangue: "Choose your language", bienvenue: "Welcome",
@@ -61,6 +65,8 @@ const UI = {
     envoyee: "Sheet sent to the manager. You can still reopen it to correct.",
     validee: "Sheet checked and approved by the manager. Thank you!",
     changer: "Switch person on this phone?", langue: "Language",
+    avant: "Before", apres: "After", photoEnvoi: "Sending photo…", photoOk: "Photo added",
+    photoHorsligne: "Photo saved — will send when back online", supprPhoto: "Delete this photo?",
   },
 };
 

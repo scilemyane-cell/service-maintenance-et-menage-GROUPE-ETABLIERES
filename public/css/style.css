@@ -5511,3 +5511,18 @@ body.ptu-ouvert{overflow:hidden}
 /* « Qui l'utilise » : bouton retirer un nom du lien */
 .qu-retirer { margin-left: 8px; border: 1px solid var(--border); background: transparent; color: #c2410c; border-radius: 8px; padding: 3px 9px; font: inherit; font-size: 12px; cursor: pointer; }
 .qu-retirer:hover { background: #fdeee7; }
+
+/* Photos par zone sur la fiche ménage prestataire (avant / après) */
+.fj-photos { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 2px 2px; align-items: flex-start; }
+.fj-photo-add { display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 10px; font-weight: 700; font-size: 14px; cursor: pointer; border: 1.5px dashed; }
+.fj-photo-add.avant { color: #c25e00; border-color: #e3a86b; background: rgba(226,94,0,.06); }
+.fj-photo-add.apres { color: #11845b; border-color: #7cccab; background: rgba(17,132,91,.06); }
+.fj-photo-add:active { transform: scale(.97); }
+.fj-vign { position: relative; margin: 0; width: 84px; }
+.fj-vign img { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; display: block; border: 2px solid var(--border); }
+.fj-vign.avant img { border-color: #e3a86b; }
+.fj-vign.apres img { border-color: #7cccab; }
+.fj-vign figcaption { font-size: 11px; font-weight: 700; text-align: center; margin-top: 2px; }
+.fj-vign.avant figcaption { color: #c25e00; }
+.fj-vign.apres figcaption { color: #11845b; }
+.fj-vign-del { position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; border-radius: 50%; border: none; background: #d23; color: #fff; font-size: 13px; line-height: 1; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
