@@ -18,12 +18,17 @@ const NOMS = { LUN: "Lundi", MAR: "Mardi", MER: "Mercredi", JEU: "Jeudi", VEN: "
 // semaine affichée (remplacement) ; ces jours-là, TOUTES les pièces et tâches.
 const WEEKEND = ["SAM", "DIM"];
 let JOURS = JOURS_SEMAINE;
-function joursDeLaSemaine(inv, weekStart) {
-  // Seulement les jours compris dans les dates de l'accès (ex. samedi–dimanche
-  // pour un remplacement le week-end) ; accès sans dates : lundi → vendredi.
-  if (!inv.debut) return JOURS_SEMAINE;
-  const l = [...JOURS_SEMAINE, ...WEEKEND].filter((_, i) => { const d = dateKey(addDays(new Date(weekStart + "T00:00:00"), i)); return d >= inv.debut && (!inv.fin || d <= inv.fin); });
-  return l.length ? l : JOURS_SEMAINE;
+function joursDeLaSemaine(inv, weekStart, site = null, data = null) {
+  // Onglets de jours = jours de travail réels du site (union des jours de ses
+  // pièces : Cécile Sauvage = lun/mer/ven). Samedi/dimanche uniquement s'ils ont
+  // déjà été cochés (remplacement en cours). Le tout limité aux dates de l'accès.
+  const TOUS = [...JOURS_SEMAINE, ...WEEKEND];
+  let base = site ? JOURS_SEMAINE.filter(j => new Set((site.rooms || []).flatMap(r => r.days || [])).has(j)) : [...JOURS_SEMAINE];
+  if (!base.length) base = [...JOURS_SEMAINE];
+  const we = WEEKEND.filter(d => Object.keys(data?.cells || {}).some(k => data.cells[k] && k.endsWith("-" + d)));
+  let jours = [...base, ...we];
+  if (inv.debut) { const f = jours.filter(j => { const d = dateKey(addDays(new Date(weekStart + "T00:00:00"), TOUS.indexOf(j))); return d >= inv.debut && (!inv.fin || d <= inv.fin); }); if (f.length) jours = f; }
+  return jours.length ? jours : base;
 }
 
 let state = { sites: [], fiches: [], photos: [] };
@@ -192,6 +197,9 @@ function render() {
   const photosPiece = (nomRoom, j) => state.photos.filter(p => p.piece === nomRoom && (p.jour || "") === j).sort((a, b) => (a.moment === "avant" ? 0 : 1) - (b.moment === "avant" ? 0 : 1) || a.le - b.le);
   const consultation = !!invitation.consultationJusqua;
   const verrou = !!data.validee || consultation || !!invitation.apercuResponsable;
+  // Jours affichés selon les jours de travail réels de CE site.
+  JOURS = joursDeLaSemaine(invitation, ui.weekStart, site, data);
+  if (!JOURS.includes(ui.jour)) ui.jour = JOURS[0];
   const jour = ui.jour;
   const itemsPiece = (ri, j) => { const r = site.rooms[ri]; if (!WEEKEND.includes(j) && !(r.days || []).includes(j)) return []; return (r.tasks || []).map((task, ti) => ({ ti, task, key: `${ri}-${ti}-${j}`, fait: !!data.cells[`${ri}-${ti}-${j}`] })); };
   const compteJour = (j) => { const l = (site.rooms || []).flatMap((_, ri) => itemsPiece(ri, j)); return { total: l.length, faits: l.filter(x => x.fait).length }; };
@@ -263,7 +271,7 @@ function render() {
   conteneur.querySelector("#gf-chg-langue")?.addEventListener("click", () => { langue = ""; ecranLangue(); });
   conteneur.querySelector("#gf-pas-moi")?.addEventListener("click", () => { if (confirm(T("changer"))) { try { localStorage.removeItem(cleIdentite()); } catch { /* */ } identite = null; render(); } });
   conteneur.querySelector("#gf-site")?.addEventListener("change", (e) => { ui.siteId = e.target.value; render(); });
-  conteneur.querySelector("#gf-week")?.addEventListener("change", (e) => { ui.weekStart = e.target.value; JOURS = joursDeLaSemaine(invitation, ui.weekStart); if (!JOURS.includes(ui.jour)) ui.jour = JOURS[0]; render(); });
+  conteneur.querySelector("#gf-week")?.addEventListener("change", (e) => { ui.weekStart = e.target.value; render(); });
   conteneur.querySelectorAll("[data-jour]").forEach(b => b.addEventListener("click", () => { ui.jour = b.dataset.jour; render(); }));
   conteneur.querySelectorAll("[data-obs]").forEach(inp => inp.addEventListener("input", () => { data.obs[inp.dataset.obs] = inp.value; conteneur.querySelector(`[data-obs-btn="${inp.dataset.obs}"]`)?.classList.toggle("a-obs", !!inp.value); sauver(id, data, 800); }));
   conteneur.querySelector("#gf-obs-generales")?.addEventListener("input", (e) => { data.observationsGenerales = e.target.value; sauver(id, data, 800); });
