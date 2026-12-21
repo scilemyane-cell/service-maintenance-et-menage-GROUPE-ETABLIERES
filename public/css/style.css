@@ -5560,3 +5560,8 @@ body.ptu-ouvert{overflow:hidden}
 .fp-l { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px dashed var(--border); font-size: 13px; }
 .fp-l span { color: var(--text-dim); flex: none; }
 .fp-l b { text-align: right; font-weight: 600; }
+
+/* Plan des réseaux : plage de dates personnalisée */
+.pl-dates { align-items: center; gap: 10px; }
+.pl-dates label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-dim); }
+.pl-dates input[type="date"] { padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); font: inherit; }

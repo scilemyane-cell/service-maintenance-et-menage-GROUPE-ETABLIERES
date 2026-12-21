@@ -69,7 +69,10 @@ export const estEauChaude = (c) => !!c && c.type === "eau" && (c.eauChaude === t
 // Sous-compteur DÉDUIT du compteur au-dessus (cas normal) ou seulement pour
 // INFO (ex. eau chaude : c'est de l'eau que le site consomme quand même).
 // Par défaut, l'eau chaude n'est pas déduite ; réglable compteur par compteur.
-export const estDeduit = (c) => c.nonDeduit === true ? false : c.nonDeduit === false ? true : !estEauChaude(c);
+// Uniforme : un compteur d'eau chaude (ECS) est TOUJOURS « compris dans le reste »
+// (pour info, jamais déduit) — même présentation partout, avec « dont eau chaude ».
+// Les autres compteurs restent déduits, sauf s'ils sont marqués « pour info ».
+export const estDeduit = (c) => estEauChaude(c) ? false : c.nonDeduit === true ? false : true;
 
 // Ordre choisi par glisser-déposer (champ « ordre » du compteur), sinon alphabétique.
 const lgt = (c) => String(c.logement || "").trim();
@@ -310,7 +313,9 @@ export function renderSchema(container, { compteurs, releves, sites = [], associ
     const fond = document.createElement("div"); fond.className = "sx-feuille-fond";
     fond.innerHTML = `<div class="sx-feuille"><div class="sx-feuille-tete"><b>${esc(c.nom || "")}</b><small>${esc(nomCourt(c.dossierNom))}${c.logement ? ` · Logement ${esc(c.logement)}` : ""}</small><button type="button" data-f-x>✕</button></div>
       <label class="sx-f-l">↳ Alimenté par (le compteur juste au-dessus)<select data-f-parent>${r.optionsParent(c)}</select></label>
-      ${aParent ? `<label class="sx-f-c"><input type="checkbox" data-f-deduit ${estDeduit(c) ? "checked" : ""}> Déduire du compteur au-dessus <small>Coche pour retirer ce compteur du total au-dessus (ex. eau chaude sur un sous-compteur séparé, à déduire de l'eau froide). Décoche pour un compteur « pour info », déjà compris dans le total.</small></label>` : `<p class="sx-f-aide">C'est un compteur général (rien au-dessus).</p>`}
+      ${!aParent ? `<p class="sx-f-aide">C'est un compteur général (rien au-dessus).</p>`
+        : estEauChaude(c) ? `<p class="sx-f-aide">💧 Eau chaude : toujours <b>comprise dans le total</b> (pour info). Elle s'affiche « dont eau chaude » sur le reste, jamais déduite — pareil partout.</p>`
+        : `<label class="sx-f-c"><input type="checkbox" data-f-deduit ${estDeduit(c) ? "checked" : ""}> Déduire du compteur au-dessus <small>Coche pour retirer ce compteur du total au-dessus. Décoche pour un compteur « pour info », déjà compris dans le total.</small></label>`}
       ${aParent ? (() => { const P = compteurs.find(x => x.id === r.parentDe(c)); return `<button type="button" class="sx-f-inv" data-f-inverser>⇅ Inverser : mettre ce compteur AU-DESSUS de « ${esc(nomCourt(P?.dossierNom))} — ${esc(P?.nom || "")} »<small>Ce compteur devient le général ; l'autre passe dessous, avec les compteurs qui étaient à côté.</small></button>`; })() : ""}
       <button type="button" class="sx-f-ok" data-f-x>Fermer</button></div>`;
     document.body.append(fond);

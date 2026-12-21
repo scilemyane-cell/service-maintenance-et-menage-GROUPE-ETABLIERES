@@ -22,8 +22,19 @@ export function renderPlanReseaux(zone, o) {
   if (!f.energie || !energies.some(E => E.id === f.energie)) f.energie = (energies.find(E => E.id === "eau") || energies[0])?.id || "";
   const E = ENERGIES.find(x => x.id === f.energie) || ENERGIES[0];
   const conso = o._conso || (o._conso = calculConso(o.releves));
-  const fin = Date.now(), jours = (PERIODES.find(p => p[0] === f.periode) || PERIODES[2])[2], debut = fin - jours * JOUR;
-  const libPeriode = (PERIODES.find(p => p[0] === f.periode) || PERIODES[2])[1].toLowerCase();
+  // Période : boutons prédéfinis, ou plage « de date à date » (periode = "perso").
+  const perso = f.periode === "perso" && f.pDebut && f.pFin && f.pDebut <= f.pFin;
+  let fin, debut, jours;
+  if (perso) {
+    debut = new Date(f.pDebut + "T00:00:00").getTime();
+    fin = new Date(f.pFin + "T23:59:59").getTime();
+    jours = Math.max(1, Math.round((fin - debut) / JOUR));
+  } else {
+    jours = (PERIODES.find(p => p[0] === f.periode) || PERIODES[2])[2];
+    fin = Date.now(); debut = fin - jours * JOUR;
+  }
+  const dfr = (s) => new Date(s + "T00:00:00").toLocaleDateString("fr-FR");
+  const libPeriode = perso ? `${dfr(f.pDebut)} → ${dfr(f.pFin)}` : (PERIODES.find(p => p[0] === f.periode) || PERIODES[2])[1].toLowerCase();
   const unite = uniteValeur({ type: E.id });
 
   const liste = normaliserEauChaude(o.compteurs.filter(c => c.type === E.id));
@@ -208,7 +219,8 @@ export function renderPlanReseaux(zone, o) {
     </div>
     <div class="rg-filtres">
       <div class="rg-groupe">${energies.map(x => `<button class="rg-chip ${x.id === E.id ? "on" : ""}" data-pl-en="${x.id}">${x.icone} ${esc(x.label)}</button>`).join("")}</div>
-      <div class="rg-groupe">${PERIODES.map(([id, lib]) => `<button class="rg-chip ${f.periode === id ? "on" : ""}" data-pl-per="${id}">${lib}</button>`).join("")}</div>
+      <div class="rg-groupe">${PERIODES.map(([id, lib]) => `<button class="rg-chip ${f.periode === id ? "on" : ""}" data-pl-per="${id}">${lib}</button>`).join("")}<button class="rg-chip ${f.periode === "perso" ? "on" : ""}" data-pl-per="perso">📅 De date à date</button></div>
+      ${f.periode === "perso" ? `<div class="rg-groupe pl-dates"><label>Du <input type="date" id="pl-d1" value="${esc(f.pDebut || "")}"></label><label>au <input type="date" id="pl-d2" value="${esc(f.pFin || "")}"></label>${!perso ? `<span class="hint">Choisis les deux dates.</span>` : ""}</div>` : ""}
       <div class="rg-groupe"><select id="pl-asso"><option value="">Toutes les structures</option>${[...new Set(o.sites.map(s => s.association || "Autres sites"))].sort((a, b) => rangAssociation(a) - rangAssociation(b) || a.localeCompare(b, "fr")).map(a => `<option ${f.asso === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>
         <input id="pl-q" type="search" placeholder="🔍 Site ou compteur…" value="${esc(f.q)}"></div>
     </div>
@@ -227,7 +239,9 @@ export function renderPlanReseaux(zone, o) {
   const re = () => { const y = window.scrollY; renderPlanReseaux(zone, o); window.scrollTo({ top: y }); };
   zone.querySelector("#pl-retour")?.addEventListener("click", () => o.onRetour());
   zone.querySelectorAll("[data-pl-en]").forEach(b => b.onclick = () => { f.energie = b.dataset.plEn; re(); });
-  zone.querySelectorAll("[data-pl-per]").forEach(b => b.onclick = () => { f.periode = b.dataset.plPer; re(); });
+  zone.querySelectorAll("[data-pl-per]").forEach(b => b.onclick = () => { f.periode = b.dataset.plPer; if (f.periode === "perso" && !f.pFin) { const t = new Date(); f.pFin = t.toISOString().slice(0, 10); f.pDebut = new Date(t.getFullYear(), t.getMonth() - 1, t.getDate()).toISOString().slice(0, 10); } re(); });
+  zone.querySelector("#pl-d1") && (zone.querySelector("#pl-d1").onchange = (e) => { f.pDebut = e.target.value; re(); });
+  zone.querySelector("#pl-d2") && (zone.querySelector("#pl-d2").onchange = (e) => { f.pFin = e.target.value; re(); });
   zone.querySelector("#pl-asso").onchange = (e) => { f.asso = e.target.value; re(); };
   zone.querySelector(".pl-simples")?.addEventListener("toggle", (e) => { f.simples = e.target.open; });
   zone.querySelector(".pl-aide")?.addEventListener("toggle", (e) => { f.aideFermee = !e.target.open; });
