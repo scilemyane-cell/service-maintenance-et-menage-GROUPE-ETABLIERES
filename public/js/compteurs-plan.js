@@ -134,13 +134,22 @@ export function renderPlanReseaux(zone, o) {
         out.push(caseFin(cx, y + 92, e, parentV));
       } else {
         const p = pct(e.v, parentV);
+        // L'eau chaude (ECS) d'un compteur se branche sur son tronc, entre lui et
+        // ses sous-compteurs de lieu — pas sur la même rangée qu'eux (plus clair).
+        const ecsTaps = e.enf.filter(k => k.ecs && !k.enf.length);
+        const autres = e.enf.filter(k => !(k.ecs && !k.enf.length));
         out.push(`<line x1="${cx}" y1="${y}" x2="${cx}" y2="${y + H}" style="${st}"/>`);
         out.push(compteurM(cx, y + 48, coul));
         out.push(`<g data-pl-c="${esc(e.c.id)}"><title>${esc(e.c.nom || "")}</title>${t(cx + 22, y + 44, nomCase(e.c), "font:800 12.5px Montserrat,system-ui;fill:var(--text)", "start")}${t(cx + 22, y + 60, e.v === null ? "pas de mesure" : `${nf(e.v)} ${unite}${p !== null ? ` · ${p} %` : ""}`, "font:700 11.5px 'IBM Plex Mono',monospace;fill:var(--text-dim)", "start")}</g>`);
-        const xs = [x, x + w];
-        departs(e, x, y + H, e.v, out);
-        out.push(`<line x1="${Math.min(cx, x + largeur(e.enf[0]) / 2)}" y1="${y + H}" x2="${Math.max(cx, x + w - largeur(e.enf[e.enf.length - 1]) / 2)}" y2="${y + H}" style="stroke:${coul};stroke-width:6;stroke-linecap:round"/>`);
-        void xs;
+        ecsTaps.forEach((k, i) => {
+          const byTop = y + 100 + i * 74, bxC = Math.max(x + W / 2, cx - 84);
+          out.push(`<line x1="${cx}" y1="${byTop + 32}" x2="${bxC + W / 2}" y2="${byTop + 32}" style="stroke:${ROUGE};stroke-width:4;stroke-dasharray:9 6;fill:none"/>`);
+          out.push(compteurM((cx + bxC + W / 2) / 2, byTop + 32, ROUGE, 12, false));
+          out.push(caseFin(bxC, byTop, k, e.v));
+        });
+        const eA = { enf: autres.length ? autres : e.enf }, wA = largeur(eA), xA = cx - wA / 2;
+        departs(eA, xA, y + H, e.v, out);
+        out.push(`<line x1="${Math.min(cx, xA + largeur(eA.enf[0]) / 2)}" y1="${y + H}" x2="${Math.max(cx, xA + wA - largeur(eA.enf[eA.enf.length - 1]) / 2)}" y2="${y + H}" style="stroke:${coul};stroke-width:6;stroke-linecap:round"/>`);
       }
       x += w + G;
     });
