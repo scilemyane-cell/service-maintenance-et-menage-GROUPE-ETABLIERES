@@ -167,7 +167,10 @@ export function reseauxHTML({ liste, E, conso, debut, fin, sites = [], associati
     const pc = (x) => b ? (x || 0) / b * 100 : null;
     const ded = e.filter(estDeduit);
     const formule = b === null ? "" : `${fmt(b, 0)} ${ded.map(x => `− ${fmt(brut(x) || 0, 0)}`).join(" ")}`;
-    const reste = !ded.length ? "" : `<li class="sx-li-reste">${noeud(null, { virtuel: true, valeur: p !== null ? Math.max(0, p) : null, part: p !== null ? pc(Math.max(0, p)) : null, titre: `Usage direct — ${nomCourt(c.dossierNom || c.nom)}`, sous: formule ? `${formule} ${unite}` : `hors ${ded.map(x => x.nom || "sous-compteur").join(", ")}`, alerte: p !== null && p < 0 ? "les sous-compteurs dépassent le général : relevés à vérifier" : "" })}</li>`;
+    // Eau chaude : comprise dans le reste (jamais déduite). On le dit, comme le plan.
+    const ecsSum = e.filter(estEauChaude).reduce((t, x) => t + (brut(x) || 0), 0);
+    const sousReste = (formule ? `${formule} ${unite}` : `hors ${ded.map(x => x.nom || "sous-compteur").join(", ")}`) + (ecsSum > 0 ? ` · dont eau chaude ${fmt(ecsSum, 0)}` : "");
+    const reste = !ded.length ? "" : `<li class="sx-li-reste">${noeud(null, { virtuel: true, valeur: p !== null ? Math.max(0, p) : null, part: p !== null ? pc(Math.max(0, p)) : null, titre: `Usage direct — ${nomCourt(c.dossierNom || c.nom)}`, sous: sousReste, alerte: p !== null && p < 0 ? "les sous-compteurs dépassent le général : relevés à vérifier" : "" })}</li>`;
     // Plusieurs compteurs déduits sur le MÊME site (ex. 2 compteurs du centre
     // équestre) : case « Total » qui les additionne, juste après eux.
     const parSite = new Map(); ded.forEach(x => parSite.set(x.dossierId || x.dossierNom, [...(parSite.get(x.dossierId || x.dossierNom) || []), x]));
