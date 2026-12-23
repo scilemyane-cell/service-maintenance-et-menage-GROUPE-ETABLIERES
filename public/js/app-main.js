@@ -666,10 +666,10 @@
       {
         id: "notes-frais", label: "Notes de frais", icon: "🧾", desc: "Notes de frais de déplacements (CG01) par lien : km calculés automatiquement, tickets lus par l'IA, PDF pour Zeendoc",
         subtabs: [
-          { id: "moi", label: "Ma note de frais", icon: "📷", roles: GESTION, mount: mountNotesFraisMoi },
-          { id: "tableau", label: "Tableau de bord", icon: "📊", roles: GESTION, mount: mountNotesFraisTableau },
-          { id: "recues", label: "Notes reçues", icon: "🧾", roles: GESTION, mount: mountNotesFraisRecues },
-          { id: "parametres", label: "Paramètres", icon: "⚙️", roles: GESTION, mount: mountNotesFraisParametres },
+          { id: "moi", label: "Ma note de frais", icon: "📷", roles: ALL, mount: mountNotesFraisMoi },
+          { id: "tableau", label: "Tableau de bord", icon: "📊", roles: ADMIN_ONLY, mount: mountNotesFraisTableau },
+          { id: "recues", label: "Notes reçues", icon: "🧾", roles: ADMIN_ONLY, mount: mountNotesFraisRecues },
+          { id: "parametres", label: "Paramètres", icon: "⚙️", roles: ADMIN_ONLY, mount: mountNotesFraisParametres },
         ],
       },
       {
