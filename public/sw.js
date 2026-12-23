@@ -76,6 +76,11 @@ self.addEventListener("fetch", (e) => {
     const cache = await caches.open(CACHE);
     const garde = await cache.match(req);
     if (garde && immuable) return garde; // nom unique : ne change jamais
+    // Modules des pages « lien » (js/*.js hors dist) : réseau d'abord, sinon une mise à jour
+    // n'apparaissait qu'au chargement suivant (copie gardée servie en premier).
+    if (memeSite && /\/js\/[^/]+\.js$/.test(url.pathname)) {
+      try { const r = await fetch(req); if (r.ok) cache.put(req, r.clone()); return r; } catch { return garde || Response.error(); }
+    }
     const reseau = fetch(req).then(r => { if (r.ok || r.type === "opaque") cache.put(req, r.clone()); return r; });
     if (garde) { reseau.catch(() => {}); return garde; } // mise à jour en arrière-plan
     try { return await reseau; } catch { return (await cache.match(req, { ignoreSearch: true })) || Response.error(); }

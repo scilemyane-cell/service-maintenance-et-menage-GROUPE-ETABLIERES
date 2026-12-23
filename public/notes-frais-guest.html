@@ -327,12 +327,13 @@
       <button class="x" data-sup-trajet="${x.id}" title="Supprimer">✕</button></div>`;
   function itemTicket(k) {
     const src = imgSure(k.data);
-    const contenu = k.lecture ? `<b>✨ Lecture du ticket par l'IA…</b><span class="petit" data-lecture="${k.id}">Je repère le type de ticket…</span><div class="barre-ia"><i></i></div>`
+    const contenu = k.lecture && !k.data ? `<b>📤 Préparation du ticket…</b><span class="petit">Mise en forme de la photo</span><div class="barre-ia"><i></i></div>`
+      : k.lecture ? `<b>✨ Lecture du ticket par l'IA…</b><span class="petit" data-lecture="${k.id}">Je repère le type de ticket…</span><div class="barre-ia"><i></i></div>`
       : !k.ia ? `<b style="color:var(--urg)">Ticket non lu</b><span class="petit">${esc(k.iaErreur || "La lecture n'a pas abouti.")}</span><button class="lien" data-relire="${k.id}" style="margin-top:6px">🔄 Relancer la lecture</button>`
       : `<b>${esc(TYPES_TICKET[k.type] || "Frais")}</b>${k.commercant ? ` <span class="petit" style="display:inline">· ${esc(k.commercant)}</span>` : ""}${k.libelle ? `<span class="petit">${esc(k.libelle)}</span>` : ""}<span class="petit">${k.heure ? `Ticket de ${esc(k.heure)} · ` : ""}${k.prisLe ? `${k.prisSource === "import" ? "joint" : "photo"} le ${esc(dateHeure(k.prisLe))}` : ""}</span>${alertesTicket(k, { trajets, tickets, mois: note.mois }).map(a => `<span class="alerte">⚠️ ${esc(a)}</span>`).join("")}${ticketsSansTrajet(trajets, [k]).length ? (k.date ? `<button class="lien" data-trajet-du="${esc(k.date)}" style="margin-top:6px">➕ Déclarer le déplacement du ${esc(frCourt(k.date))}</button>` : `<span class="alerte">Date illisible : reprenez une photo plus nette.</span>`) : ""}`;
     const vign = src ? (k.lecture ? `<span class="vign"><img src="${src}" alt="Ticket"></span>` : `<img src="${src}" alt="Ticket" data-voir="${k.id}">`) : `<span class="ic">${ICONES_TICKET[k.type] || "🧾"}</span>`;
     return `<div class="item${k.lecture ? " lecture" : k.vientDetreLu ? " lu" : ""}">${vign}<div class="m">${contenu}${k.vientDetreLu ? `<span class="ia" style="color:var(--ok)">✓ Ticket lu</span>` : ""}</div>
-      ${k.ia ? `<span class="p">${esc(euros(k.montant))}</span>` : ""}<button class="x" data-sup-ticket="${k.id}" title="Supprimer">✕</button></div>`;
+      ${k.ia ? `<span class="p">${esc(euros(k.montant))}</span>` : ""}${String(k.id).startsWith("tmp") ? "" : `<button class="x" data-sup-ticket="${k.id}" title="Supprimer">✕</button>`}</div>`;
   }
 
   function rendreNote() {
@@ -454,39 +455,52 @@
   }
   async function ajouterTickets(fichiers) {
     for (const fi of fichiers) {
-      const camera = fichiers.__camera, exif = await dateExif(fi);
-      const prisLe = exif || (camera ? Date.now() : (fi.lastModified || Date.now()));
-      let images;
-      try { images = await fichierEnImages(fi); } catch (x) { alert(`${fi.name} : ${x.message}`); continue; }
-      if (!images.length) continue;
-      const emp = await empreinte(images[0]);
-      let doublonDe = "";
-      if (emp) { try { const q = await getDocs(query(collection(db, "notes-frais-tickets"), where("uid", "==", uid), where("empreinte", "==", emp))); const d = q.docs[0]?.data(); if (d) doublonDe = d.date ? frCourt(d.date) : nomMois(d.mois); } catch { } }
-      const doublonAutre = !doublonDe && await verifierRegistre(emp ? "f" + emp : "");
-      const v = { uid, lien: token, noteId: note.id, mois: note.mois, empreinte: emp, ...(doublonDe ? { doublonDe } : {}), ...(doublonAutre ? { doublonAutre: true } : {}), type: "autre", montant: 0, date: "", commercant: "", libelle: "", data: images[0], pages: images.slice(1), nomFichier: String(fi.name || "").slice(0, 120), prisLe, prisSource: camera || exif ? "photo" : "import", jointLe: Date.now(), creeLe: Date.now() };
-      let id;
-      try { id = (await addDoc(collection(db, "notes-frais-tickets"), v)).id; }
-      catch (x) { console.error(x); alert("Envoi du ticket impossible (connexion ou fichier trop lourd)."); continue; }
-      const k = { id, ...v, lecture: true }; tickets.push(k); rendreNote(); lire(k);
+      // Carte affichée tout de suite, avant même l'envoi : on voit que ça travaille.
+      const k = { id: "tmp" + Math.random().toString(36).slice(2), type: "autre", montant: 0, date: "", data: "", lecture: true };
+      tickets.push(k); rendreNote();
+      try {
+        const camera = fichiers.__camera, exif = await dateExif(fi);
+        const prisLe = exif || (camera ? Date.now() : (fi.lastModified || Date.now()));
+        const images = await fichierEnImages(fi);
+        if (!images.length) throw new Error("fichier vide");
+        k.data = images[0]; rendreNote();
+        const emp = await empreinte(images[0]);
+        // Lecture par l'IA lancée en même temps que l'envoi du ticket.
+        const lecture = lireIA(images[0]);
+        let doublonDe = "";
+        if (emp) { try { const q = await getDocs(query(collection(db, "notes-frais-tickets"), where("uid", "==", uid), where("empreinte", "==", emp))); const d = q.docs[0]?.data(); if (d) doublonDe = d.date ? frCourt(d.date) : nomMois(d.mois); } catch { } }
+        const doublonAutre = !doublonDe && await verifierRegistre(emp ? "f" + emp : "");
+        const v = { uid, lien: token, noteId: note.id, mois: note.mois, empreinte: emp, ...(doublonDe ? { doublonDe } : {}), ...(doublonAutre ? { doublonAutre: true } : {}), type: "autre", montant: 0, date: "", commercant: "", libelle: "", data: images[0], pages: images.slice(1), nomFichier: String(fi.name || "").slice(0, 120), prisLe, prisSource: camera || exif ? "photo" : "import", jointLe: Date.now(), creeLe: Date.now() };
+        const r = await addDoc(collection(db, "notes-frais-tickets"), v);
+        Object.assign(k, v, { id: r.id }); rendreNote();
+        await finirLecture(k, lecture);
+      } catch (x) {
+        console.error(x);
+        tickets = tickets.filter(t => t !== k); rendreNote();
+        alert(`${fi.name || "Ticket"} : ${/vide|illisible|Format/i.test(x?.message) ? x.message : "envoi impossible (connexion ou fichier trop lourd)."}`);
+      }
     }
   }
   // Texte qui défile pendant la lecture, pour montrer que l'IA travaille.
   const ETAPES_IA = ["Je repère le type de ticket…", "Je lis le montant…", "Je lis la date et l'heure…", "Je repère l'enseigne…", "Je vérifie les informations…", "Encore un instant…"];
   setInterval(() => { document.querySelectorAll("[data-lecture]").forEach(el => { const n = (+el.dataset.n || 0) + 1; el.dataset.n = n; el.textContent = ETAPES_IA[Math.min(n, ETAPES_IA.length - 1)] + (n >= ETAPES_IA.length - 1 ? ` (${n * 2} s)` : ""); }); }, 2000);
-  async function lire(k) {
+  async function lireIA(data) {
+    const { lireTicket } = await import("./js/ia.js");
+    const l = (await lireTicket({ data })).filter(x => x.montant || x.date || x.libelle);
+    if (!l.length || !l.some(x => x.montant)) throw new Error("rien lu");
+    const types = [...new Set(l.map(x => x.type))];
+    return {
+      type: types.length === 1 ? types[0] : "autre",
+      montant: Math.round(l.reduce((s, x) => s + x.montant, 0) * 100) / 100,
+      date: l.find(x => x.date)?.date || "", heure: l.find(x => x.heure)?.heure || "",
+      commercant: [...new Set(l.map(x => x.commercant).filter(Boolean))].join(", ").slice(0, 80),
+      libelle: (l.length > 1 ? `${l.length} tickets : ` : "") + l.map(x => x.libelle || TYPES_TICKET[x.type]).filter(Boolean).join(" ; ").slice(0, 200),
+      ia: true, iaLe: Date.now(),
+    };
+  }
+  async function finirLecture(k, promesse) {
     try {
-      const { lireTicket } = await import("./js/ia.js");
-      const l = (await lireTicket({ data: k.data })).filter(x => x.montant || x.date || x.libelle);
-      if (!l.length || !l.some(x => x.montant)) throw new Error("rien lu");
-      const types = [...new Set(l.map(x => x.type))];
-      const maj = {
-        type: types.length === 1 ? types[0] : "autre",
-        montant: Math.round(l.reduce((s, x) => s + x.montant, 0) * 100) / 100,
-        date: l.find(x => x.date)?.date || "", heure: l.find(x => x.heure)?.heure || "",
-        commercant: [...new Set(l.map(x => x.commercant).filter(Boolean))].join(", ").slice(0, 80),
-        libelle: (l.length > 1 ? `${l.length} tickets : ` : "") + l.map(x => x.libelle || TYPES_TICKET[x.type]).filter(Boolean).join(" ; ").slice(0, 200),
-        ia: true, iaLe: Date.now(),
-      };
+      const maj = await promesse;
       // Même ticket photographié à nouveau par quelqu'un d'autre : même type, date, heure et montant.
       if (maj.heure && maj.date && !k.doublonAutre && await verifierRegistre("t" + await empreinte(`${maj.type}|${maj.date}|${maj.heure}|${maj.montant.toFixed(2)}`))) maj.doublonAutre = true;
       Object.assign(k, maj); k.lecture = false; k.vientDetreLu = true; setTimeout(() => { k.vientDetreLu = false; }, 2500);
@@ -494,6 +508,7 @@
     } catch (x) { console.warn("Lecture IA :", x); k.lecture = false; k.iaErreur = /rien lu/.test(x?.message) ? "Aucun montant lisible : reprenez une photo plus nette." : String(x?.message || x).slice(0, 220); }
     if (note && document.getElementById("b-terminer")) rendreNote();
   }
+  const lire = (k) => finirLecture(k, lireIA(k.data));
 
   // =================== Validation : récapitulatif, signature, clôture ===================
   function ecranValidation() {
