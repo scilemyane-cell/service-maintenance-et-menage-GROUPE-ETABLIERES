@@ -17,6 +17,23 @@ const RE_IMG = /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/i;
 const imgSure = (v) => RE_IMG.test(String(v || "")) ? v : "";
 const frDate = (iso) => iso ? new Date(iso + "T12:00:00").toLocaleDateString("fr-FR") : "—";
 
+// ---------- Ma note de frais (dans l'appli) ----------
+// Même interface que le lien (photo, import, km automatiques, PDF), ouverte avec le compte de l'appli.
+export async function mountNotesFraisMoi(container, user) {
+  container.innerHTML = `<div class="hint">Chargement…</div>`;
+  let id = null;
+  try {
+    const s = await getDocs(query(collection(db, LIENS), where("interne", "==", true)));
+    id = s.docs.find(d => d.data().actif !== false)?.id || null;
+    if (!id) {
+      id = crypto.getRandomValues(new Uint32Array(3)).reduce((t, x) => t + x.toString(36), "").slice(0, 16);
+      await setDoc(doc(db, LIENS, id), { label: "Appli SMM (interne)", interne: true, actif: true, creeLe: serverTimestamp(), creePar: user?.nom || user?.email || "" });
+    }
+  } catch (e) { container.innerHTML = `<div class="form-card" style="color:var(--red)">❌ ${esc(e.message)}<br><small>Les règles Firestore « notes de frais » ne sont pas encore publiées.</small></div>`; return; }
+  if (!document.contains(container)) return;
+  container.innerHTML = `<iframe src="notes-frais-guest.html?l=${encodeURIComponent(id)}" title="Ma note de frais" style="width:100%;height:calc(100vh - 170px);min-height:560px;border:0;border-radius:14px;background:#f4f1ea" allow="camera; clipboard-write"></iframe>`;
+}
+
 // ---------- Paramètres : les liens ----------
 let liens = [], unsubLiens = null;
 export function mountNotesFraisParametres(container, user) {
