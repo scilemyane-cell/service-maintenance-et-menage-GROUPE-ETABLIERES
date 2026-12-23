@@ -138,6 +138,9 @@
   const mountContratsRH = aLaDemande(() => import("./contrats-rh.js"), "mountContratsRH");
   const mountDureteEau = aLaDemande(() => import("./durete-eau.js"), "mountDureteEau");
   const mountEquipeTerrain = aLaDemande(() => import("./equipe-terrain.js"), "mountEquipeTerrain");
+  const charger_notes_frais = () => import("./notes-frais.js");
+  const mountNotesFraisRecues = aLaDemande(charger_notes_frais, "mountNotesFraisRecues");
+  const mountNotesFraisParametres = aLaDemande(charger_notes_frais, "mountNotesFraisParametres");
   // SSIAP360 : appli de formation SSIAP / SST, affichée dans l'appli (même connexion).
   const mountSsiap360 = (c, u) => {
     window.__smmRole = u?.role || null;
@@ -656,6 +659,13 @@
         id: "durete-eau", label: "Dureté de l'eau", icon: "💧", desc: "Contrôle de la dureté de l'eau (TH) tous les 3 mois par le technicien en charge de chaque site",
         subtabs: [
           { id: "controles", label: "Contrôles", icon: "💧", roles: [...GESTION, "technicien", "direction"], mount: mountDureteEau },
+        ],
+      },
+      {
+        id: "notes-frais", label: "Notes de frais", icon: "🧾", desc: "Notes de frais de déplacements (CG01) par lien : km calculés automatiquement, tickets lus par l'IA, PDF pour Zeendoc",
+        subtabs: [
+          { id: "recues", label: "Notes reçues", icon: "🧾", roles: GESTION, mount: mountNotesFraisRecues },
+          { id: "parametres", label: "Paramètres", icon: "⚙️", roles: GESTION, mount: mountNotesFraisParametres },
         ],
       },
       {

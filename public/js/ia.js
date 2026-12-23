@@ -406,3 +406,30 @@ ${notes}`); // modèle complet : les modèles « lite » créaient des fautes
   // Repli : correcteur seul, sans transformer les infinitifs en participes.
   return corrigerOrthographe(notes, { participes: false, heuristiques: false, prudent: true });
 }
+
+// Lecture d'un justificatif de note de frais (photo de ticket de péage, carburant,
+// parking, repas…) : l'IA renvoie type, montant TTC, date et libellé. Plusieurs
+// tickets sur la même photo → un élément par ticket.
+export async function lireTicket({ data, mime = "image/jpeg" }) {
+  const b64 = String(data || "").split(",")[1] || "";
+  if (!b64) throw new Error("Image vide");
+  const t = await genererTexte([{ text: `Tu lis un ou plusieurs justificatifs de frais (France) pour une note de frais : ticket de péage, ticket de carburant, parking, restaurant, hôtel, transport…
+Pour CHAQUE ticket visible sur l'image, donne :
+- "type" : un seul mot parmi "peage", "carburant", "parking", "repas", "hotel", "transport", "autre"
+- "montant" : montant total TTC payé, en euros, nombre avec un point décimal (ex. 54.20)
+- "date" : date du ticket au format AAAA-MM-JJ (vide si illisible)
+- "commercant" : enseigne ou société (ex. "Vinci Autoroutes", "TotalEnergies")
+- "libelle" : description courte utile (ex. "Péage A83 Nantes → Sainte-Hermine", "Gazole 32,5 L")
+N'invente rien : un champ illisible reste vide (montant 0).
+Réponds UNIQUEMENT par un tableau JSON, sans Markdown. Exemple : [{"type":"peage","montant":4.6,"date":"2026-12-03","commercant":"Vinci Autoroutes","libelle":"Péage A87 La Roche-sur-Yon"}]` }, { inlineData: { data: b64, mimeType: mime } }]);
+  const m = t.match(/\[[\s\S]*\]/) || t.match(/\{[\s\S]*\}/);
+  let r; try { r = JSON.parse(m ? m[0] : t); } catch { throw new Error("Réponse de l'IA illisible"); }
+  const TYPES = ["peage", "carburant", "parking", "repas", "hotel", "transport", "autre"];
+  return (Array.isArray(r) ? r : [r]).map(x => ({
+    type: TYPES.includes(String(x?.type || "").toLowerCase()) ? String(x.type).toLowerCase() : "autre",
+    montant: Math.round((parseFloat(String(x?.montant ?? 0).replace(",", ".")) || 0) * 100) / 100,
+    date: /^\d{4}-\d{2}-\d{2}$/.test(String(x?.date || "")) ? x.date : "",
+    commercant: String(x?.commercant || "").slice(0, 80),
+    libelle: String(x?.libelle || "").slice(0, 160),
+  }));
+}

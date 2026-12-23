@@ -12,6 +12,10 @@
         "destination": "/demande-guest.html"
       },
       {
+        "source": "/nf/**",
+        "destination": "/notes-frais-guest.html"
+      },
+      {
         "source": "/m/**",
         "destination": "/guest.html"
       },

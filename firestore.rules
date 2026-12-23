@@ -139,6 +139,35 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow write: if isEditor();
     }
+    // Notes de frais par lien (notes-frais-guest.html, connexion anonyme) :
+    // chacun ne voit et ne modifie que ses propres données ; les responsables voient tout.
+    function lienNfActif(l) {
+      return l is string && exists(/databases/$(database)/documents/liens-notefrais/$(l))
+        && get(/databases/$(database)/documents/liens-notefrais/$(l)).data.actif == true;
+    }
+    match /liens-notefrais/{token} {
+      allow read: if isSignedIn();
+      allow write: if isEditor();
+    }
+    match /notes-frais-profils/{uid} {
+      allow read: if isEditor() || (isSignedIn() && request.auth.uid == uid);
+      allow create: if isSignedIn() && request.auth.uid == uid && request.resource.data.uid == uid && lienNfActif(request.resource.data.lien);
+      allow update: if isEditor() || (isSignedIn() && request.auth.uid == uid && resource.data.uid == uid && request.resource.data.uid == uid);
+      allow delete: if isEditor();
+    }
+    match /notes-frais-trajets/{docId} {
+      allow read: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid && lienNfActif(request.resource.data.lien)
+        && request.resource.data.km is number && request.resource.data.km >= 0 && request.resource.data.km < 3000;
+      allow update: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid);
+      allow delete: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid);
+    }
+    match /notes-frais-tickets/{docId} {
+      allow read: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid && lienNfActif(request.resource.data.lien);
+      allow update: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid);
+      allow delete: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid);
+    }
     match /demandes-externes/{docId} {
       allow read: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid);
       allow create: if isSignedIn()
