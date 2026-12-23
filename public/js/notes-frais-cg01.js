@@ -52,13 +52,19 @@ export async function chercherAdresses(q) {
   q = String(q || "").trim(); if (q.length < 3) return [];
   const req = async (u) => { try { const r = await fetch(u); if (!r.ok) return null; return (await r.json()).features || []; } catch { return null; } };
   const [adr, poi] = await Promise.all([
-    req(`https://data.geopf.fr/geocodage/search?limit=5&q=${encodeURIComponent(q)}`),
-    req(`https://data.geopf.fr/geocodage/search?index=poi&limit=4&q=${encodeURIComponent(q)}`),
+    // Résultats favorisés autour de la Vendée (lat/lon), comme sur le terrain.
+    req(`https://data.geopf.fr/geocodage/search?limit=8&lat=46.67&lon=-1.43&q=${encodeURIComponent(q)}`),
+    req(`https://data.geopf.fr/geocodage/search?index=poi&limit=5&lat=46.67&lon=-1.43&q=${encodeURIComponent(q)}`),
   ]);
   let l = [...(poi || []).map(f => ({ ...versAdresse({ ...f, properties: { ...f.properties, _type: "poi" } }), score: f.properties?._score || f.properties?.score || 0 })), ...(adr || []).map(f => ({ ...versAdresse(f), score: f.properties?.score || 0 }))];
   if (!adr && !poi) { const b = await req(`https://api-adresse.data.gouv.fr/search/?limit=6&q=${encodeURIComponent(q)}`); if (!b) throw new Error("Recherche d'adresse indisponible (réseau)."); l = b.map(versAdresse); }
   const vus = new Set();
-  return l.sort((a, b) => (b.score || 0) - (a.score || 0)).filter(a => a.label && !vus.has(a.label) && vus.add(a.label)).slice(0, 7);
+  // Outre-mer (97x/98x) seulement si la recherche le précise (code postal ou nom tapé).
+  const dom = /\b9[78]\d{3}\b|guadeloupe|martinique|guyane|r[ée]union|mayotte|cal[ée]donie|polyn[ée]sie/i.test(q);
+  l = l.filter(a => dom || !/^9[78]/.test(String(a.cp || "")));
+  // Distance à la Vendée : à score proche, le plus près passe devant.
+  const d = (a) => Math.hypot((a.lat || 0) - 46.67, ((a.lon || 0) + 1.43) * 0.69);
+  return l.sort((a, b) => ((b.score || 0) - d(b) * 0.02) - ((a.score || 0) - d(a) * 0.02)).filter(a => a.label && !vus.has(a.label) && vus.add(a.label)).slice(0, 7);
 }
 // Adresse la plus proche d'un point pointé sur la carte.
 export async function adresseAuPoint(lon, lat) {

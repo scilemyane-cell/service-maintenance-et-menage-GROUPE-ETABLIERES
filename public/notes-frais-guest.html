@@ -151,6 +151,15 @@
   import { doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, collection, query, where } from "./js/firestore-compte.js";
   import { ASSOCIATIONS, STATUTS, SITES_PAR_ASSO, TYPES_TICKET, ICONES_TICKET, chercherAdresses, pointerSurCarte, distanceKm, totaux, euros, nomMois, genererPdf, livrerPdf, fichierEnImages, dateExif, dateHeure, brouillonZeendoc, empreinte, alertesTicket, ticketsSansTrajet } from "./js/notes-frais-cg01.js";
 
+  // Page restée en mémoire (téléphone, réseau lent) alors qu'une version plus récente est en ligne :
+  // on recharge une fois la dernière version.
+  const VERSION_PAGE = "__VERSION_PAGE__";
+  fetch("version.json", { cache: "no-store" }).then(r => r.json()).then(v => {
+    if (/^\d+$/.test(VERSION_PAGE) && +v.version > +VERSION_PAGE && !sessionStorage.getItem("nf-recharge-" + v.version)) {
+      sessionStorage.setItem("nf-recharge-" + v.version, "1");
+      const u = new URL(location.href); u.searchParams.set("v", v.version); location.replace(u.toString());
+    }
+  }).catch(() => {});
   // Adresse : lien …/nf/CODE, ou ?l=CODE, ou ?interne=1 (depuis l'appli / SSO).
   const PARAMS = new URLSearchParams(location.search);
   let token = PARAMS.get("l") || (location.pathname.match(/^\/nf\/([A-Za-z0-9_-]+)/) || [])[1] || null;
@@ -292,7 +301,8 @@
       ${autres.length ? `<h2>En cours</h2>${autres.map(carteNote).join("")}` : ""}
       <h2>Mes notes clôturées</h2>
       ${closes.length ? closes.map(carteNote).join("") : `<div class="carte vide"><span class="ic">🗂️</span>Vos notes clôturées apparaîtront ici.</div>`}
-      ${auth.currentUser && !auth.currentUser.isAnonymous && !DANS_APPLI ? `<p style="text-align:center;margin-top:24px"><button class="lien" id="b-deco">Se déconnecter</button></p>` : ""}`;
+      ${auth.currentUser && !auth.currentUser.isAnonymous && !DANS_APPLI ? `<p style="text-align:center;margin-top:24px"><button class="lien" id="b-deco">Se déconnecter</button></p>` : ""}
+      <p class="petit" style="text-align:center;margin-top:28px;opacity:.6">Version ${esc(/^\d+$/.test(VERSION_PAGE) ? VERSION_PAGE : "dev")}</p>`;
     document.getElementById("b-profil").addEventListener("click", () => ecranProfil(false));
     document.getElementById("b-deco")?.addEventListener("click", () => signOut(auth).then(() => location.replace("index.html")));
     document.getElementById("b-creer").addEventListener("click", () => duMois ? ouvrirNote(duMois) : choisirMois());
@@ -448,6 +458,8 @@
       const err = f.el.querySelector("#ft-err");
       if (s.km == null) { err.textContent = "Kilomètres pas encore calculés."; return; }
       if (!fo.nature.value.trim()) { err.textContent = "Indiquez le motif de la mission."; return; }
+      if (s.kmAller > 1400) { err.textContent = `Trajet de ${s.kmAller} km : vérifiez l'adresse d'arrivée (commune en double ? outre-mer ?).`; return; }
+      if (s.kmAller > 400 && !confirm(`Trajet de ${s.kmAller} km aller. L'adresse d'arrivée est-elle la bonne ?\n${s.arrivee?.label || ""}`)) return;
       const v = { uid, lien: token, noteId: note.id, mois: note.mois, date: fo.date.value, depart: s.depart, arrivee: s.arrivee, allerRetour: fo.ar.checked, vehicule: fo.vehicule.value, kmAller: s.kmAller, km: s.km, source: s.source, nature: fo.nature.value.trim().slice(0, 200), creeLe: Date.now() };
       ok.disabled = true;
       try { const r = await addDoc(collection(db, "notes-frais-trajets"), v); trajets.push({ id: r.id, ...v }); f.fermer(); rendreNote(); }

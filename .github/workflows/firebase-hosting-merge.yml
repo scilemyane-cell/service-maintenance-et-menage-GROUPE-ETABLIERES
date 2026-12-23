@@ -43,6 +43,7 @@ jobs:
             [ -f public/sw.js ] && sed -i "s#__VERSION__#$V-$canal#" public/sw.js
             # Pages invités (liens envoyés par SMS) : forcer le rechargement à chaque version.
             for g in public/*guest*.html public/agent.html; do sed -i "s#css/style.css\"#css/style.css?v=$V\"#" "$g"; done
+            sed -i "s#__VERSION_PAGE__#$V#" public/notes-frais-guest.html
             sed -i "s#\./js/guest-fiche\.js\"#./js/guest-fiche.js?v=$V\"#" public/guest.html
           }
           construire stable-src stable
