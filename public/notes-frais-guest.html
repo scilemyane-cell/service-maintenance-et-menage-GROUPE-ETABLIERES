@@ -116,6 +116,21 @@
   .item.lecture .barre-ia { height:6px; border-radius:3px; background:rgba(183,121,31,.2); overflow:hidden; margin-top:8px; }
   .item.lecture .barre-ia i { display:block; height:100%; width:40%; background:var(--or); border-radius:3px; animation:charge 1.3s ease-in-out infinite; }
   .item.lu { animation:lu 1.8s ease-out; }
+  .scanner { position:fixed; inset:0; z-index:60; background:rgba(15,20,28,.82); display:flex; align-items:center; justify-content:center; padding:20px; animation:fondu .2s; }
+  .scanner .boite { background:var(--carte); border-radius:22px; width:100%; max-width:380px; padding:22px; text-align:center; box-shadow:0 20px 60px rgba(0,0,0,.4); }
+  .scanner .photo { position:relative; width:180px; height:240px; margin:6px auto 16px; border-radius:14px; overflow:hidden; background:var(--bg); box-shadow:0 0 0 3px #f5b21b, 0 0 30px rgba(245,178,27,.5); }
+  .scanner .photo img { width:100%; height:100%; object-fit:cover; }
+  .scanner .photo::after { content:""; position:absolute; left:-10%; right:-10%; height:4px; background:#f5b21b; box-shadow:0 0 16px 6px rgba(245,178,27,.85); animation:scan 1.1s ease-in-out infinite alternate; }
+  .scanner.fini .photo { box-shadow:0 0 0 3px var(--ok), 0 0 30px rgba(22,121,74,.45); }
+  .scanner.fini .photo::after { display:none; }
+  .scanner h3 { margin:0 0 6px; font-size:19px; }
+  .scanner .etape { color:var(--doux); font-size:14px; min-height:20px; }
+  .scanner .compte { font-size:12px; font-weight:700; color:var(--or); text-transform:uppercase; letter-spacing:.06em; margin-bottom:6px; min-height:14px; }
+  .scanner .resultat { font-size:26px; font-weight:800; color:var(--ok); margin:8px 0 2px; }
+  .scanner .barre-ia { height:6px; border-radius:3px; background:rgba(183,121,31,.2); overflow:hidden; margin:14px 0 0; }
+  .scanner .barre-ia i { display:block; height:100%; width:40%; background:var(--or); border-radius:3px; animation:charge 1.3s ease-in-out infinite; }
+  .apercu { display:grid; gap:12px; margin-top:6px; }
+  .apercu img { width:100%; border-radius:10px; border:1px solid var(--ligne); box-shadow:var(--ombre); background:#fff; cursor:zoom-in; }
   @keyframes pulse { 50% { box-shadow:0 0 0 6px rgba(245,178,27,.18); } }
   @keyframes scan { from { top:0; } to { top:calc(100% - 3px); } }
   @keyframes charge { from { transform:translateX(-100%); } to { transform:translateX(250%); } }
@@ -229,7 +244,8 @@
         <label>Site<select name="site" id="fp-site"></select></label>
         <label>Adresse de départ habituelle<input id="fp-adr" autocomplete="off" placeholder="ex. 21 chemin du Vieux Renard Challans" value="${esc(p.adresse?.label)}">
           <span class="petit" style="display:block;font-weight:400;margin-top:4px">Votre lieu de travail habituel : proposé comme départ de chaque déplacement.</span></label>
-        <label class="case"><input type="checkbox" name="virement" ${p.virement ? "checked" : ""}>Remboursement par virement (RIB à joindre)</label>
+        <label class="case" style="margin-bottom:0"><input type="checkbox" name="virement" ${p.virement ? "checked" : ""}>Remboursement par virement (RIB à joindre)</label>
+        <div id="fp-rib" style="margin-bottom:14px"></div>
         <p class="err" id="fp-err"></p>
         <button class="btn large">${premiere ? "Continuer" : "Enregistrer"}</button>
       </form>`;
@@ -238,12 +254,14 @@
     majSites(); f.association.addEventListener("change", majSites);
     champAdresse(document.getElementById("fp-adr"), (a) => { adresse = a; }, "Pointez votre lieu de départ habituel", adresse);
     document.getElementById("fp-ret")?.addEventListener("click", accueil);
+    const aRib = brancherRib(f.virement, document.getElementById("fp-rib"));
     f.addEventListener("submit", async (e) => {
       e.preventDefault();
       const err = document.getElementById("fp-err");
       if (!f.prenom.value.trim() || !f.nom.value.trim()) { err.textContent = "Merci d'indiquer prénom et nom."; return; }
       if (!adresse) { err.textContent = "Choisissez l'adresse dans la liste, puis validez le point sur la carte."; return; }
-      const v = { uid, lien: token, ...(auth.currentUser?.email ? { email: auth.currentUser.email.toLowerCase() } : {}), prenom: f.prenom.value.trim(), nom: f.nom.value.trim(), association: f.association.value, statut: f.statut.value, site: f.site.value, adresse, virement: f.virement.checked, majLe: Date.now(), ...(premiere ? { creeLe: Date.now() } : {}) };
+      if (f.virement.checked && !aRib()) { err.textContent = "Joignez votre RIB pour un remboursement par virement (ou décochez la case)."; return; }
+      const v = { uid, lien: token, ...(auth.currentUser?.email ? { email: auth.currentUser.email.toLowerCase() } : {}), prenom: f.prenom.value.trim(), nom: f.nom.value.trim(), association: f.association.value, statut: f.statut.value, site: f.site.value, adresse, virement: f.virement.checked, ...(ribAttente ? { rib: ribAttente, ribLe: Date.now() } : {}), majLe: Date.now(), ...(premiere ? { creeLe: Date.now() } : {}) };
       const b = f.querySelector(".btn"); b.disabled = true;
       try { await setDoc(doc(db, "notes-frais-profils", uid), v, { merge: true }); profil = { ...(profil || {}), ...v }; await accueil(); }
       catch (x) { console.error(x); err.textContent = "Enregistrement impossible (connexion ?)."; b.disabled = false; }
@@ -453,32 +471,63 @@
     try { const r = await getDoc(doc(db, "notes-frais-empreintes", h)); if (r.exists()) autre = r.data().uid !== uid; else await setDoc(doc(db, "notes-frais-empreintes", h), { uid, le: Date.now() }); } catch { }
     return autre;
   }
+  // Fenêtre plein écran pendant la lecture : la photo est « scannée », puis le résultat s'affiche.
+  function scanner() {
+    const v = document.createElement("div"); v.className = "scanner";
+    v.innerHTML = `<div class="boite"><div class="compte" data-compte></div><div class="photo" data-photo><span style="display:grid;place-items:center;height:100%;font-size:40px">🧾</span></div>
+      <h3 data-titre>Préparation du ticket…</h3><div class="etape" data-etape>Mise en forme de la photo</div><div data-res></div><div class="barre-ia" data-barre><i></i></div></div>`;
+    document.body.appendChild(v);
+    const $ = (k) => v.querySelector(`[data-${k}]`);
+    let n = 0; const tic = setInterval(() => { if (v.classList.contains("fini") || !$("photo").querySelector("img")) return; n++; $("etape").textContent = ETAPES_IA[Math.min(n, ETAPES_IA.length - 1)]; }, 1100);
+    return {
+      ticket(i, total, src) { v.classList.remove("fini"); $("compte").textContent = total > 1 ? `Ticket ${i} sur ${total}` : ""; if (src) $("photo").innerHTML = `<img src="${src}" alt="">`; $("titre").textContent = src ? "✨ L'IA lit votre ticket…" : "Préparation du ticket…"; $("etape").textContent = src ? ETAPES_IA[0] : "Mise en forme de la photo"; $("res").innerHTML = ""; $("barre").hidden = false; n = 0; },
+      resultat(k) {
+        v.classList.add("fini"); $("barre").hidden = true;
+        if (k.ia) { $("titre").textContent = "✓ Ticket lu"; $("etape").textContent = `${TYPES_TICKET[k.type] || "Frais"}${k.commercant ? " · " + k.commercant : ""}`; $("res").innerHTML = `<div class="resultat">${esc(euros(k.montant))}</div><div class="petit">${esc(k.date ? frJour(k.date) : "date non lue")}${k.heure ? ` à ${esc(k.heure)}` : ""}</div>`; }
+        else { $("titre").textContent = "Ticket non lu"; $("etape").textContent = k.iaErreur || "La lecture n'a pas abouti."; }
+      },
+      fermer() { clearInterval(tic); v.remove(); },
+    };
+  }
+  const pause = (ms) => new Promise(r => setTimeout(r, ms));
+
   async function ajouterTickets(fichiers) {
-    for (const fi of fichiers) {
-      // Carte affichée tout de suite, avant même l'envoi : on voit que ça travaille.
-      const k = { id: "tmp" + Math.random().toString(36).slice(2), type: "autre", montant: 0, date: "", data: "", lecture: true };
-      tickets.push(k); rendreNote();
-      try {
-        const camera = fichiers.__camera, exif = await dateExif(fi);
-        const prisLe = exif || (camera ? Date.now() : (fi.lastModified || Date.now()));
-        const images = await fichierEnImages(fi);
-        if (!images.length) throw new Error("fichier vide");
-        k.data = images[0]; rendreNote();
-        const emp = await empreinte(images[0]);
-        // Lecture par l'IA lancée en même temps que l'envoi du ticket.
-        const lecture = lireIA(images[0]);
-        let doublonDe = "";
-        if (emp) { try { const q = await getDocs(query(collection(db, "notes-frais-tickets"), where("uid", "==", uid), where("empreinte", "==", emp))); const d = q.docs[0]?.data(); if (d) doublonDe = d.date ? frCourt(d.date) : nomMois(d.mois); } catch { } }
-        const doublonAutre = !doublonDe && await verifierRegistre(emp ? "f" + emp : "");
-        const v = { uid, lien: token, noteId: note.id, mois: note.mois, empreinte: emp, ...(doublonDe ? { doublonDe } : {}), ...(doublonAutre ? { doublonAutre: true } : {}), type: "autre", montant: 0, date: "", commercant: "", libelle: "", data: images[0], pages: images.slice(1), nomFichier: String(fi.name || "").slice(0, 120), prisLe, prisSource: camera || exif ? "photo" : "import", jointLe: Date.now(), creeLe: Date.now() };
-        const r = await addDoc(collection(db, "notes-frais-tickets"), v);
-        Object.assign(k, v, { id: r.id }); rendreNote();
-        await finirLecture(k, lecture);
-      } catch (x) {
-        console.error(x);
-        tickets = tickets.filter(t => t !== k); rendreNote();
-        alert(`${fi.name || "Ticket"} : ${/vide|illisible|Format/i.test(x?.message) ? x.message : "envoi impossible (connexion ou fichier trop lourd)."}`);
+    const sc = scanner();
+    try {
+      for (let i = 0; i < fichiers.length; i++) {
+        sc.ticket(i + 1, fichiers.length, "");
+        const k = await ajouterUnTicket(fichiers[i], fichiers.__camera, (src) => sc.ticket(i + 1, fichiers.length, src));
+        if (k) { sc.resultat(k); await pause(k.ia ? 1600 : 2600); }
       }
+    } finally { sc.fermer(); rendreNote(); }
+  }
+  async function ajouterUnTicket(fi, camera, onImage) {
+    const k = { id: "tmp" + Math.random().toString(36).slice(2), type: "autre", montant: 0, date: "", data: "", lecture: true };
+    tickets.push(k); rendreNote();
+    const debut = Date.now();
+    try {
+      const exif = await dateExif(fi);
+      const prisLe = exif || (camera ? Date.now() : (fi.lastModified || Date.now()));
+      const images = await fichierEnImages(fi);
+      if (!images.length) throw new Error("fichier vide");
+      k.data = images[0]; onImage?.(images[0]); rendreNote();
+      const emp = await empreinte(images[0]);
+      const lecture = lireIA(images[0]); // lecture par l'IA lancée en même temps que l'envoi
+      let doublonDe = "";
+      if (emp) { try { const q = await getDocs(query(collection(db, "notes-frais-tickets"), where("uid", "==", uid), where("empreinte", "==", emp))); const d = q.docs[0]?.data(); if (d) doublonDe = d.date ? frCourt(d.date) : nomMois(d.mois); } catch { } }
+      const doublonAutre = !doublonDe && await verifierRegistre(emp ? "f" + emp : "");
+      const v = { uid, lien: token, noteId: note.id, mois: note.mois, empreinte: emp, ...(doublonDe ? { doublonDe } : {}), ...(doublonAutre ? { doublonAutre: true } : {}), type: "autre", montant: 0, date: "", commercant: "", libelle: "", data: images[0], pages: images.slice(1), nomFichier: String(fi.name || "").slice(0, 120), prisLe, prisSource: camera || exif ? "photo" : "import", jointLe: Date.now(), creeLe: Date.now() };
+      const r = await addDoc(collection(db, "notes-frais-tickets"), v);
+      Object.assign(k, v, { id: r.id });
+      await finirLecture(k, lecture);
+      // Le scan reste visible au moins 2,5 s : sinon une lecture rapide passe inaperçue.
+      const reste = 2500 - (Date.now() - debut); if (reste > 0) await pause(reste);
+      return k;
+    } catch (x) {
+      console.error(x);
+      tickets = tickets.filter(t => t !== k); rendreNote();
+      alert(`${fi.name || "Ticket"} : ${/vide|illisible|Format/i.test(x?.message) ? x.message : "envoi impossible (connexion ou fichier trop lourd)."}`);
+      return null;
     }
   }
   // Texte qui défile pendant la lecture, pour montrer que l'IA travaille.
@@ -524,33 +573,40 @@
         <div class="total" style="background:var(--okc);margin:12px -16px -16px;padding:16px;border-radius:0 0 18px 18px;border-top:0"><span style="font-weight:700;color:var(--ok)">Total à rembourser</span><b style="font-size:30px;color:var(--ok)">${esc(euros(t.total))}</b></div>
       </div>
       <div class="carte"><label class="case" style="margin:0"><input type="checkbox" id="v-virement" ${profil.virement ? "checked" : ""}>Remboursement par virement (RIB à joindre)</label>
-        <div id="zone-rib" style="margin-top:10px" ${profil.virement ? "" : "hidden"}></div>
-        <input type="file" id="f-rib" accept="image/*,application/pdf" hidden></div>
+        <div id="zone-rib"></div></div>
       <div class="carte"><b>✍️ Signature</b> <span class="petit">(facultatif)</span><div id="zone-sig" style="margin-top:10px"></div></div>
       <p class="err" id="v-err"></p>
       <div class="pied"><div><div class="resume">Une fois validée, la note est clôturée et ne peut plus être modifiée.</div><button class="btn vert" id="b-valider">✓ Valider ma note</button></div></div>`;
     document.getElementById("b-ret").addEventListener("click", rendreNote);
-    dessinerSignature(); dessinerRib();
-    document.getElementById("v-virement").addEventListener("change", (e) => { document.getElementById("zone-rib").hidden = !e.target.checked; });
-    document.getElementById("f-rib").addEventListener("change", async (e) => {
-      const f = e.target.files[0]; e.target.value = ""; if (!f) return;
-      const z = document.getElementById("zone-rib"); z.innerHTML = `<p class="petit">⏳ Ajout du RIB…</p>`;
-      try {
-        const images = await fichierEnImages(f);
-        profil.rib = images; profil.ribLe = Date.now();
-        await updateDoc(doc(db, "notes-frais-profils", uid), { rib: images, ribLe: profil.ribLe });
-      } catch (x) { alert("RIB non enregistré : " + (x?.message || x)); }
-      dessinerRib();
-    });
+    dessinerSignature(); brancherRib(document.getElementById("v-virement"), document.getElementById("zone-rib"));
     document.getElementById("b-valider").addEventListener("click", cloturer);
   }
-  function dessinerRib() {
-    const z = document.getElementById("zone-rib"); if (!z) return;
-    const l = (profil.rib || []).map(imgSure).filter(Boolean);
-    z.innerHTML = l.length
-      ? `<div class="item" style="margin:0"><img src="${l[0]}" alt="RIB"><div class="m"><b>✓ RIB joint</b><span class="petit">Ajouté le ${esc(new Date(profil.ribLe || Date.now()).toLocaleDateString("fr-FR"))} · repris sur vos prochaines notes</span><button class="lien" id="rib-chg" style="margin-top:4px">Remplacer</button></div></div>`
-      : `<button class="btn2" id="rib-aj" style="width:100%">📎 Joindre mon RIB (photo ou PDF)</button><p class="petit">Joint une seule fois : il sera repris automatiquement sur vos prochaines notes.</p>`;
-    z.querySelector("#rib-aj, #rib-chg")?.addEventListener("click", () => document.getElementById("f-rib").click());
+  // RIB : zone affichée quand « virement » est coché (écran Mes informations et validation).
+  let ribAttente = null; // RIB choisi à la première connexion, avant que la fiche existe
+  function brancherRib(caseEl, zone) {
+    const fichier = document.createElement("input"); fichier.type = "file"; fichier.accept = "image/*,application/pdf"; fichier.hidden = true; zone.after(fichier);
+    const rib = () => (profil?.rib || ribAttente || []).map(imgSure).filter(Boolean);
+    const dessiner = () => {
+      zone.hidden = !caseEl.checked;
+      const l = rib();
+      zone.innerHTML = l.length
+        ? `<div class="item" style="margin:10px 0 0"><img src="${l[0]}" alt="RIB"><div class="m"><b>✓ RIB joint</b><span class="petit">Repris automatiquement sur vos notes</span><button type="button" class="lien" data-rib style="margin-top:4px">Remplacer</button></div></div>`
+        : `<button type="button" class="btn2" data-rib style="width:100%;margin-top:10px;border-color:var(--accent);color:var(--accent)">📎 Joindre mon RIB (photo ou PDF)</button><p class="petit" style="margin:6px 0 0">Obligatoire pour un remboursement par virement. Joint une seule fois.</p>`;
+      zone.querySelector("[data-rib]").addEventListener("click", () => fichier.click());
+    };
+    caseEl.addEventListener("change", dessiner);
+    fichier.addEventListener("change", async () => {
+      const f = fichier.files[0]; fichier.value = ""; if (!f) return;
+      zone.innerHTML = `<p class="petit" style="margin-top:10px">⏳ Ajout du RIB…</p>`;
+      try {
+        const images = await fichierEnImages(f);
+        if (profil?.uid) { await updateDoc(doc(db, "notes-frais-profils", uid), { rib: images, ribLe: Date.now() }); profil.rib = images; profil.ribLe = Date.now(); }
+        else ribAttente = images;
+      } catch (x) { alert("RIB non enregistré : " + (x?.message || x)); }
+      dessiner();
+    });
+    dessiner();
+    return () => rib().length > 0;
   }
   function dessinerSignature() {
     const z = document.getElementById("zone-sig"); if (!z) return;
@@ -620,13 +676,16 @@
     racine.querySelector("[data-partager]")?.addEventListener("click", async () => { try { await navigator.clipboard.writeText(a); } catch { } livrerPdf(pdf, { partager: true }); });
     racine.querySelectorAll("[data-telecharger]").forEach(b => b.addEventListener("click", () => livrerPdf(pdf)));
   }
+  const blocApercu = (pdf) => (pdf.apercus || []).length ? `<h2>Aperçu du document (${pdf.apercus.length} page${pdf.apercus.length > 1 ? "s" : ""})</h2><div class="apercu">${pdf.apercus.map((src, i) => `<img src="${src}" alt="Page ${i + 1}" data-page="${i}">`).join("")}</div>` : "";
+  function brancherApercu(racine, pdf) { racine.querySelectorAll("[data-page]").forEach(im => im.addEventListener("click", () => feuille(`<img src="${pdf.apercus[+im.dataset.page]}" alt="" style="width:100%;border-radius:10px;background:#fff"><button class="btn2" data-fermer style="width:100%;margin-top:12px">Fermer</button>`))); }
   async function ecranSucces(pdf, n) {
     const { a, html } = await blocEnvoi(n);
     app.innerHTML = `${entete()}<div class="carte succes"><div class="ic">✅</div><h1 style="font-size:22px">Note clôturée</h1>
       <p class="sous" style="margin-bottom:0">${esc(nomMois(n.mois))} · ${esc(String(n.km || 0))} km · <b>${esc(euros(n.total))}</b></p></div>
       <div class="carte">${html}</div>
-      <button class="btn2" id="b-fin" style="width:100%">Retour à mes notes</button>`;
-    brancherEnvoi(app, pdf, n, a);
+      <button class="btn2" id="b-fin" style="width:100%">Retour à mes notes</button>
+      ${blocApercu(pdf)}`;
+    brancherEnvoi(app, pdf, n, a); brancherApercu(app, pdf);
     document.getElementById("b-fin").addEventListener("click", accueil);
   }
   async function ecranCloturee(n) {
@@ -644,6 +703,7 @@
       const pdf = await genererPdf({ profil: { ...profil, ...(n.profil || {}) }, mois: n.mois, trajets: a.docs.map(d => d.data()), tickets: c.docs.map(d => d.data()), signature: profil.signature, test: !!n.test, rib: profil.rib || [] });
       const z = document.getElementById("z-envoi"); if (!z) return;
       const b = await blocEnvoi(n); z.innerHTML = b.html; brancherEnvoi(z, pdf, n, b.a);
+      z.insertAdjacentHTML("afterend", `<div id="z-apercu">${blocApercu(pdf)}</div>`); brancherApercu(document.getElementById("z-apercu"), pdf);
     } catch (x) { const z = document.getElementById("z-envoi"); if (z) z.innerHTML = `<p class="err">PDF impossible : ${esc(x?.message || x)}</p>`; }
   }
 </script>

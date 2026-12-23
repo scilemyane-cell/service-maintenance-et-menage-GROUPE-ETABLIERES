@@ -279,13 +279,14 @@ export async function genererPdf({ profil, mois, trajets, tickets, signature, te
     if (!racine.querySelector("img.cg-fond")?.naturalWidth) throw new Error("formulaire officiel CG01 non chargé (connexion ?)");
     await new Promise(r => setTimeout(r, 150));
     const doc = await html2pdf().set({ jsPDF: { unit: "mm", format: "a4", orientation: "portrait" } }).from("<div></div>", "string").toPdf().get("pdf");
-    const pages = [...racine.querySelectorAll(".cg01-page, .nf-just")];
+    const pages = [...racine.querySelectorAll(".cg01-page, .nf-just")], apercus = [];
     for (let k = 0; k < pages.length; k++) {
       const canvas = await html2canvas(pages[k], { scale: 2, useCORS: true, backgroundColor: "#ffffff", logging: false, onclone: (d) => d.querySelectorAll("div").forEach(n => { if (n.style.opacity === "0.01") n.style.opacity = "1"; }) });
       if (k) doc.addPage();
-      doc.addImage(canvas.toDataURL("image/jpeg", 0.9), "JPEG", 0, 0, 210, 296);
+      const img = canvas.toDataURL("image/jpeg", 0.9); apercus.push(img);
+      doc.addImage(img, "JPEG", 0, 0, 210, 296);
     }
-    return { blob: doc.output("blob"), nom: (test ? "ESSAI - " : "") + nomFichier(profil, mois), nbPages: pages.length };
+    return { blob: doc.output("blob"), nom: (test ? "ESSAI - " : "") + nomFichier(profil, mois), nbPages: pages.length, apercus };
   } finally { racine.remove(); }
 }
 
