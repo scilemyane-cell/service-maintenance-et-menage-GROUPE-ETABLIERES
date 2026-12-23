@@ -620,6 +620,8 @@
     dessiner();
     return () => rib().length > 0;
   }
+  // Signature tracée mais pas encore « gardée » : récupérée automatiquement à la validation.
+  let signatureEnCours = () => "";
   function dessinerSignature() {
     const z = document.getElementById("zone-sig"); if (!z) return;
     if (imgSure(profil.signature)) {
@@ -631,9 +633,11 @@
     const c = z.querySelector("#sig"), r = c.getBoundingClientRect(); c.width = r.width * 2; c.height = r.height * 2;
     const g = c.getContext("2d"); g.lineWidth = 4; g.lineCap = "round"; g.strokeStyle = "#0b1f6b";
     let dessine = false, vide = true;
+    const exporter = () => { const d = document.createElement("canvas"); d.width = 600; d.height = Math.round(600 * c.height / c.width); const dg = d.getContext("2d"); dg.fillStyle = "#fff"; dg.fillRect(0, 0, d.width, d.height); dg.drawImage(c, 0, 0, d.width, d.height); return d.toDataURL("image/jpeg", 0.8); };
+    signatureEnCours = () => vide ? "" : exporter();
     const pt = (e) => { const b = c.getBoundingClientRect(); return [(e.clientX - b.left) * 2, (e.clientY - b.top) * 2]; };
-    c.addEventListener("pointerdown", (e) => { dessine = true; vide = false; c.setPointerCapture(e.pointerId); g.beginPath(); g.moveTo(...pt(e)); });
-    c.addEventListener("pointermove", (e) => { if (dessine) { g.lineTo(...pt(e)); g.stroke(); } });
+    c.addEventListener("pointerdown", (e) => { e.preventDefault(); dessine = true; vide = false; c.setPointerCapture(e.pointerId); g.beginPath(); g.moveTo(...pt(e)); g.lineTo(...pt(e)); g.stroke(); });
+    c.addEventListener("pointermove", (e) => { if (dessine) { e.preventDefault(); g.lineTo(...pt(e)); g.stroke(); } });
     c.addEventListener("pointerup", () => { dessine = false; });
     z.querySelector("#sig-raz").addEventListener("click", () => { g.clearRect(0, 0, c.width, c.height); vide = true; });
     z.querySelector("#sig-ok").addEventListener("click", async () => {
@@ -651,6 +655,8 @@
     if (virement && !(profil.rib || []).length) { err.textContent = "Joignez votre RIB pour un remboursement par virement (ou décochez la case)."; return; }
     b.disabled = true; b.textContent = "⏳ Création du PDF…"; err.textContent = "";
     try {
+      // Signature tracée sans avoir appuyé sur « Garder » : on la prend quand même.
+      if (!imgSure(profil.signature)) { const sg = signatureEnCours(); if (sg) { profil.signature = sg; updateDoc(doc(db, "notes-frais-profils", uid), { signature: sg }).catch(() => {}); } }
       if (virement !== !!profil.virement) { profil.virement = virement; updateDoc(doc(db, "notes-frais-profils", uid), { virement }).catch(() => {}); }
       const t = totaux(trajets, tickets);
       const fiche = { prenom: profil.prenom, nom: profil.nom, association: profil.association, statut: profil.statut, site: profil.site || "", virement };
