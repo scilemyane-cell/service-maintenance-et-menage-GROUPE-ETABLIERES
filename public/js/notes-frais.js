@@ -159,7 +159,7 @@ export async function mountNotesFraisRecues(container) {
   container.querySelectorAll("[data-pdf]").forEach(b => b.addEventListener("click", async () => {
     const l = lignes.find(y => y.n.id === b.dataset.pdf); if (!l) return;
     const lib = b.textContent; b.disabled = true; b.textContent = "⏳ PDF…";
-    try { await livrerPdf(await genererPdf({ profil: { ...l.p, ...(l.n.profil || {}) }, mois: l.n.mois, trajets: l.tr, tickets: l.tk, signature: l.p.signature, test: !!l.n.test })); }
+    try { await livrerPdf(await genererPdf({ profil: { ...l.p, ...(l.n.profil || {}) }, mois: l.n.mois, trajets: l.tr, tickets: l.tk, signature: l.p.signature, test: !!l.n.test, rib: l.p.rib || [] })); }
     catch (e) { alert("PDF impossible : " + (e?.message || e)); }
     finally { b.disabled = false; b.textContent = lib; }
   }));

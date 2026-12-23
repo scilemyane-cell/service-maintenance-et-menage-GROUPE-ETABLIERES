@@ -249,6 +249,14 @@ export function pagesJustificatifs({ profil, mois, tickets, trajets: trajetsCtrl
   </div>`).join("");
 }
 
+// RIB joint (remboursement par virement) : une page par image, à la suite des justificatifs.
+export function pagesRib({ profil, mois, rib }) {
+  return (rib || []).map(imgSure).filter(Boolean).map((src, i, l) => `<div class="nf-just">
+    <h2>RIB — ${esc(nomPrenom(profil))} — ${esc(nomMois(mois))}${l.length > 1 ? ` (${i + 1}/${l.length})` : ""}</h2>
+    <div class="nf-j"><b>Relevé d'identité bancaire joint pour le remboursement par virement</b><div><img src="${src}" alt=""></div></div>
+    <div class="nf-pied">Annexe à la note de frais CG01 — RIB</div></div>`).join("");
+}
+
 // ---------- PDF ----------
 function chargerScript(nom, src, integrity) {
   if (window[nom]) return Promise.resolve(window[nom]);
@@ -257,13 +265,13 @@ function chargerScript(nom, src, integrity) {
 }
 export const nomFichier = (profil, mois) => `Note de frais - ${nomPrenom(profil)} - ${nomMois(mois)}`.replace(/[^\p{L}\p{N} -]/gu, "").replace(/\s+/g, " ").trim() + ".pdf";
 
-export async function genererPdf({ profil, mois, trajets, tickets, signature, test = false }) {
+export async function genererPdf({ profil, mois, trajets, tickets, signature, test = false, rib = [] }) {
   injecterCss();
   const html2pdf = await chargerScript("html2pdf", "https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js", "sha512-GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSuIgh7mbzZ8zBps+dvLusV+eNQATqgA/HdeKFVgA5v3S/cIrLF7QnIg==");
   const html2canvas = window.html2canvas || await chargerScript("html2canvas", "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js");
   const racine = document.createElement("div");
   racine.style.cssText = "position:fixed;left:0;top:0;width:210mm;opacity:0.01;pointer-events:none;z-index:-1;background:#fff";
-  racine.innerHTML = pagesFormulaire({ profil, mois, trajets, tickets, signature, test }) + pagesJustificatifs({ profil, mois, tickets, trajets });
+  racine.innerHTML = pagesFormulaire({ profil, mois, trajets, tickets, signature, test }) + pagesJustificatifs({ profil, mois, tickets, trajets }) + (profil.virement ? pagesRib({ profil, mois, rib }) : "");
   document.body.appendChild(racine);
   try {
     const images = [...racine.querySelectorAll("img")];

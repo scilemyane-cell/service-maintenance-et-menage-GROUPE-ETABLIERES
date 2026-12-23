@@ -465,13 +465,34 @@
         <div class="total"><span class="petit">Total à rembourser</span><b>${esc(euros(t.total))}</b></div>
         ${nbAlertes ? `<p class="alerte" style="font-size:13px;margin-top:10px">⚠️ ${pl(nbAlertes, "point")} à vérifier par votre manager (signalé${nbAlertes > 1 ? "s" : ""} sur les justificatifs).</p>` : ""}
       </div>
-      <div class="carte"><label class="case" style="margin:0"><input type="checkbox" id="v-virement" ${profil.virement ? "checked" : ""}>Remboursement par virement (RIB à joindre)</label></div>
+      <div class="carte"><label class="case" style="margin:0"><input type="checkbox" id="v-virement" ${profil.virement ? "checked" : ""}>Remboursement par virement (RIB à joindre)</label>
+        <div id="zone-rib" style="margin-top:10px" ${profil.virement ? "" : "hidden"}></div>
+        <input type="file" id="f-rib" accept="image/*,application/pdf" hidden></div>
       <div class="carte"><b>✍️ Signature</b> <span class="petit">(facultatif)</span><div id="zone-sig" style="margin-top:10px"></div></div>
       <p class="err" id="v-err"></p>
       <div class="pied"><div><div class="resume">Une fois validée, la note est clôturée et ne peut plus être modifiée.</div><button class="btn vert" id="b-valider">✓ Valider ma note</button></div></div>`;
     document.getElementById("b-ret").addEventListener("click", rendreNote);
-    dessinerSignature();
+    dessinerSignature(); dessinerRib();
+    document.getElementById("v-virement").addEventListener("change", (e) => { document.getElementById("zone-rib").hidden = !e.target.checked; });
+    document.getElementById("f-rib").addEventListener("change", async (e) => {
+      const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+      const z = document.getElementById("zone-rib"); z.innerHTML = `<p class="petit">⏳ Ajout du RIB…</p>`;
+      try {
+        const images = await fichierEnImages(f);
+        profil.rib = images; profil.ribLe = Date.now();
+        await updateDoc(doc(db, "notes-frais-profils", uid), { rib: images, ribLe: profil.ribLe });
+      } catch (x) { alert("RIB non enregistré : " + (x?.message || x)); }
+      dessinerRib();
+    });
     document.getElementById("b-valider").addEventListener("click", cloturer);
+  }
+  function dessinerRib() {
+    const z = document.getElementById("zone-rib"); if (!z) return;
+    const l = (profil.rib || []).map(imgSure).filter(Boolean);
+    z.innerHTML = l.length
+      ? `<div class="item" style="margin:0"><img src="${l[0]}" alt="RIB"><div class="m"><b>✓ RIB joint</b><span class="petit">Ajouté le ${esc(new Date(profil.ribLe || Date.now()).toLocaleDateString("fr-FR"))} · repris sur vos prochaines notes</span><button class="lien" id="rib-chg" style="margin-top:4px">Remplacer</button></div></div>`
+      : `<button class="btn2" id="rib-aj" style="width:100%">📎 Joindre mon RIB (photo ou PDF)</button><p class="petit">Joint une seule fois : il sera repris automatiquement sur vos prochaines notes.</p>`;
+    z.querySelector("#rib-aj, #rib-chg")?.addEventListener("click", () => document.getElementById("f-rib").click());
   }
   function dessinerSignature() {
     const z = document.getElementById("zone-sig"); if (!z) return;
@@ -501,12 +522,13 @@
   async function cloturer() {
     const b = document.getElementById("b-valider"), err = document.getElementById("v-err");
     const virement = document.getElementById("v-virement").checked;
+    if (virement && !(profil.rib || []).length) { err.textContent = "Joignez votre RIB pour un remboursement par virement (ou décochez la case)."; return; }
     b.disabled = true; b.textContent = "⏳ Création du PDF…"; err.textContent = "";
     try {
       if (virement !== !!profil.virement) { profil.virement = virement; updateDoc(doc(db, "notes-frais-profils", uid), { virement }).catch(() => {}); }
       const t = totaux(trajets, tickets);
       const fiche = { prenom: profil.prenom, nom: profil.nom, association: profil.association, statut: profil.statut, site: profil.site || "", virement };
-      const pdf = await genererPdf({ profil: { ...profil, ...fiche }, mois: note.mois, trajets, tickets, signature: profil.signature, test: !!note.test });
+      const pdf = await genererPdf({ profil: { ...profil, ...fiche }, mois: note.mois, trajets, tickets, signature: profil.signature, test: !!note.test, rib: profil.rib || [] });
       b.textContent = "⏳ Clôture…";
       const numero = notes.filter(n => n.mois === note.mois && n.statut === "cloturee").length + 1;
       const maj = { statut: "cloturee", le: Date.now(), numero, km: t.km, indemnites: t.indemnites, frais: t.frais, total: t.total, nbTrajets: trajets.length, nbTickets: tickets.length, profil: fiche };
@@ -561,7 +583,7 @@
         getDocs(query(collection(db, "notes-frais-trajets"), where("uid", "==", uid), where("noteId", "==", n.id))),
         getDocs(query(collection(db, "notes-frais-tickets"), where("uid", "==", uid), where("noteId", "==", n.id))),
       ]);
-      const pdf = await genererPdf({ profil: { ...profil, ...(n.profil || {}) }, mois: n.mois, trajets: a.docs.map(d => d.data()), tickets: c.docs.map(d => d.data()), signature: profil.signature, test: !!n.test });
+      const pdf = await genererPdf({ profil: { ...profil, ...(n.profil || {}) }, mois: n.mois, trajets: a.docs.map(d => d.data()), tickets: c.docs.map(d => d.data()), signature: profil.signature, test: !!n.test, rib: profil.rib || [] });
       const z = document.getElementById("z-envoi"); if (!z) return;
       const b = await blocEnvoi(n); z.innerHTML = b.html; brancherEnvoi(z, pdf, n, b.a);
     } catch (x) { const z = document.getElementById("z-envoi"); if (z) z.innerHTML = `<p class="err">PDF impossible : ${esc(x?.message || x)}</p>`; }
