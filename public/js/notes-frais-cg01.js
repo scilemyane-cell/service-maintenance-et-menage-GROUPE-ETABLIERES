@@ -150,7 +150,7 @@ export function lignesFormulaire(trajets, tickets) {
   const t = [...(trajets || [])].sort((x, y) => String(x.date).localeCompare(String(y.date)) || (x.creeLe || 0) - (y.creeLe || 0));
   const restants = [...(tickets || [])];
   const fmt = (k) => `${TYPES_TICKET[k.type] || "Frais"} ${euros(k.montant)}`;
-  const lignes = t.map(x => ({ date: x.date, lieuDepart: x.depart?.label || x.depart?.ville || "", villeDestination: x.arrivee?.label || x.arrivee?.ville || "", nature: x.nature || "", km: Number(x.km) || 0, tickets: [] }));
+  const lignes = t.map(x => ({ date: x.date, lieuDepart: x.depart?.label || x.depart?.ville || "", villeDestination: x.arrivee?.label || x.arrivee?.ville || "", nature: (x.nature || "") + (x.vehicule === "service" ? " (véhicule de service)" : ""), km: x.vehicule === "service" ? "VS" : (Number(x.km) || 0), tickets: [] }));
   for (const l of lignes) {
     if (l.tickets.length || lignes.find(y => y.date === l.date) !== l) continue;
     for (let i = restants.length - 1; i >= 0; i--) if (restants[i].date === l.date) l.tickets.unshift(restants.splice(i, 1)[0]);
@@ -161,7 +161,8 @@ export function lignesFormulaire(trajets, tickets) {
   return lignes;
 }
 export function totaux(trajets, tickets) {
-  const km = (trajets || []).reduce((s, x) => s + (Number(x.km) || 0), 0);
+  // Véhicule de service : le trajet est déclaré (contrôle) mais ne donne pas d'indemnités km.
+  const km = (trajets || []).filter(x => x.vehicule !== "service").reduce((s, x) => s + (Number(x.km) || 0), 0);
   const frais = (tickets || []).reduce((s, x) => s + (Number(x.montant) || 0), 0);
   return { km, frais, indemnites: Math.round(km * TARIF_KM * 100) / 100, total: Math.round((km * TARIF_KM + frais) * 100) / 100 };
 }
@@ -376,6 +377,12 @@ export function alertesTicket(k, { trajets = [], tickets = [], mois = "" } = {})
   if (k.doublonDe) a.push(`même justificatif déjà envoyé (${k.doublonDe})`);
   if (k.date && mois && !k.date.startsWith(mois)) a.push(`daté du ${frDate(k.date)}, hors du mois de la note`);
   if (k.montant && tickets.some(x => x !== k && (x.id ? x.id !== k.id : true) && x.type === k.type && x.date === k.date && Math.abs((x.montant || 0) - k.montant) < 0.005)) a.push("deux tickets identiques (même type, date et montant)");
-  if (["peage", "carburant", "parking"].includes(k.type) && k.date && !trajets.some(t => t.date === k.date)) a.push("aucun déplacement déclaré ce jour-là");
+  if (k.date && !trajets.some(t => t.date === k.date)) a.push("aucun déplacement déclaré ce jour-là");
   return a;
+}
+
+// Tickets sans déplacement déclaré le même jour (obligatoire, sauf hôtel) : la note ne peut pas être validée.
+export const TYPES_SANS_TRAJET = ["hotel"];
+export function ticketsSansTrajet(trajets, tickets) {
+  return (tickets || []).filter(k => k.ia && !TYPES_SANS_TRAJET.includes(k.type) && (!k.date || !(trajets || []).some(t => t.date === k.date)));
 }

@@ -116,7 +116,7 @@
   import { auth, db } from "./js/firebase-init.js";
   import { signInAnonymously, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
   import { doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, collection, query, where } from "./js/firestore-compte.js";
-  import { ASSOCIATIONS, STATUTS, SITES_PAR_ASSO, TYPES_TICKET, ICONES_TICKET, chercherAdresses, pointerSurCarte, distanceKm, totaux, euros, nomMois, genererPdf, livrerPdf, fichierEnImages, dateExif, dateHeure, brouillonZeendoc, empreinte, alertesTicket } from "./js/notes-frais-cg01.js";
+  import { ASSOCIATIONS, STATUTS, SITES_PAR_ASSO, TYPES_TICKET, ICONES_TICKET, chercherAdresses, pointerSurCarte, distanceKm, totaux, euros, nomMois, genererPdf, livrerPdf, fichierEnImages, dateExif, dateHeure, brouillonZeendoc, empreinte, alertesTicket, ticketsSansTrajet } from "./js/notes-frais-cg01.js";
 
   // Adresse : lien …/nf/CODE, ou ?l=CODE, ou ?interne=1 (depuis l'appli / SSO).
   const PARAMS = new URLSearchParams(location.search);
@@ -295,14 +295,14 @@
     rendreNote();
   }
 
-  const itemTrajet = (x) => `<div class="item"><span class="ic">🚗</span><div class="m"><b>${esc(x.km)} km</b> <span class="petit" style="display:inline">· ${x.allerRetour ? "aller-retour" : "aller simple"}</span>
+  const itemTrajet = (x) => `<div class="item"><span class="ic">${x.vehicule === "service" ? "🚐" : "🚗"}</span><div class="m"><b>${esc(x.km)} km</b> <span class="petit" style="display:inline">· ${x.allerRetour ? "aller-retour" : "aller simple"}${x.vehicule === "service" ? " · véhicule de service (pas d'indemnités)" : ""}</span>
       <span class="petit">${esc(x.depart?.label)} → ${esc(x.arrivee?.label)}</span><span class="petit">${esc(x.nature)}</span></div>
       <button class="x" data-sup-trajet="${x.id}" title="Supprimer">✕</button></div>`;
   function itemTicket(k) {
     const src = imgSure(k.data);
     const contenu = k.lecture ? `<b>Lecture du ticket…</b><span class="ia">✨ L'IA lit le montant, la date et l'heure</span>`
       : !k.ia ? `<b style="color:var(--urg)">Ticket non lu</b><span class="petit">${esc(k.iaErreur || "La lecture n'a pas abouti.")}</span><button class="lien" data-relire="${k.id}" style="margin-top:6px">🔄 Relancer la lecture</button>`
-      : `<b>${esc(TYPES_TICKET[k.type] || "Frais")}</b>${k.commercant ? ` <span class="petit" style="display:inline">· ${esc(k.commercant)}</span>` : ""}${k.libelle ? `<span class="petit">${esc(k.libelle)}</span>` : ""}<span class="petit">${k.heure ? `Ticket de ${esc(k.heure)} · ` : ""}${k.prisLe ? `${k.prisSource === "import" ? "joint" : "photo"} le ${esc(dateHeure(k.prisLe))}` : ""}</span>${alertesTicket(k, { trajets, tickets, mois: note.mois }).map(a => `<span class="alerte">⚠️ ${esc(a)}</span>`).join("")}`;
+      : `<b>${esc(TYPES_TICKET[k.type] || "Frais")}</b>${k.commercant ? ` <span class="petit" style="display:inline">· ${esc(k.commercant)}</span>` : ""}${k.libelle ? `<span class="petit">${esc(k.libelle)}</span>` : ""}<span class="petit">${k.heure ? `Ticket de ${esc(k.heure)} · ` : ""}${k.prisLe ? `${k.prisSource === "import" ? "joint" : "photo"} le ${esc(dateHeure(k.prisLe))}` : ""}</span>${alertesTicket(k, { trajets, tickets, mois: note.mois }).map(a => `<span class="alerte">⚠️ ${esc(a)}</span>`).join("")}${ticketsSansTrajet(trajets, [k]).length ? (k.date ? `<button class="lien" data-trajet-du="${esc(k.date)}" style="margin-top:6px">➕ Déclarer le déplacement du ${esc(frCourt(k.date))}</button>` : `<span class="alerte">Date illisible : reprenez une photo plus nette.</span>`) : ""}`;
     return `<div class="item">${src ? `<img src="${src}" alt="Ticket" data-voir="${k.id}">` : `<span class="ic">${ICONES_TICKET[k.type] || "🧾"}</span>`}<div class="m">${contenu}</div>
       ${k.ia ? `<span class="p">${esc(euros(k.montant))}</span>` : ""}<button class="x" data-sup-ticket="${k.id}" title="Supprimer">✕</button></div>`;
   }
@@ -312,8 +312,9 @@
     const elements = [...trajets.map(x => ({ d: x.date || "", k: 0, h: itemTrajet(x) })), ...tickets.map(x => ({ d: x.date || "", k: 1, h: itemTicket(x) }))].sort((a, b) => (a.d || "9").localeCompare(b.d || "9") || a.k - b.k);
     let jour = null;
     const liste = elements.map(e => { const tete = e.d !== jour ? `<div class="jour">${esc(e.d ? frJour(e.d) : "Date en cours de lecture")}</div>` : ""; jour = e.d; return tete + e.h; }).join("");
-    const pret = (trajets.length || tickets.length) && !tickets.some(k => k.lecture || !k.ia);
-    const attente = tickets.some(k => k.lecture) ? "Lecture des tickets en cours…" : tickets.some(k => !k.ia) ? "Un ticket n'a pas été lu" : "";
+    const manquants = ticketsSansTrajet(trajets, tickets);
+    const pret = (trajets.length || tickets.length) && !tickets.some(k => k.lecture || !k.ia) && !manquants.length;
+    const attente = tickets.some(k => k.lecture) ? "Lecture des tickets en cours…" : tickets.some(k => !k.ia) ? "Un ticket n'a pas été lu" : manquants.length ? `Déplacement à déclarer pour ${manquants.length > 1 ? `${manquants.length} tickets` : "un ticket"}` : "";
     app.innerHTML = `${entete()}
       <div class="barre"><button class="rond" id="b-ret" title="Mes notes">←</button><div class="t"><span class="badge brouillon">En cours</span>${note.test ? ` <span class="badge test">Essai</span>` : ""}<b>Note de ${esc(nomMois(note.mois))}</b></div></div>
       <div class="carte">
@@ -328,7 +329,8 @@
       <div class="pied"><div><div class="resume">${attente ? esc(attente) : `${pl(trajets.length, "déplacement")} · ${pl(tickets.length, "ticket")}`}<b>${esc(euros(t.total))}</b></div>
         <button class="btn vert" id="b-terminer" ${pret ? "" : "disabled"}>Terminer ma note →</button></div></div>`;
     document.getElementById("b-ret").addEventListener("click", accueil);
-    document.getElementById("b-trajet").addEventListener("click", feuilleTrajet);
+    document.getElementById("b-trajet").addEventListener("click", () => feuilleTrajet());
+    document.querySelectorAll("[data-trajet-du]").forEach(b => b.addEventListener("click", () => feuilleTrajet(b.dataset.trajetDu)));
     document.getElementById("b-ticket").addEventListener("click", feuilleTicket);
     document.getElementById("b-terminer").addEventListener("click", ecranValidation);
     document.getElementById("b-sup-note").addEventListener("click", supprimerNote);
@@ -356,13 +358,18 @@
   }
 
   // ---------- Feuille : ajouter un déplacement ----------
-  function feuilleTrajet() {
+  function feuilleTrajet(datePrevue = "") {
     const [a, m] = note.mois.split("-").map(Number);
     const fin = new Date(a, m, 0).getDate(), auj = new Date().toISOString().slice(0, 10);
     const s = { depart: profil.adresse || null, arrivee: null, km: null };
-    const f = feuille(`<h3>🚗 Nouveau déplacement</h3><p class="petit" style="margin:0 0 14px">Les kilomètres sont calculés par l'appli, sur le trajet le plus court.</p>
+    const f = feuille(`<h3>🚗 Nouveau déplacement</h3><p class="petit" style="margin:0 0 14px">À déclarer pour chaque jour où vous avez des frais, même avec un véhicule de service. Les kilomètres sont calculés par l'appli.</p>
       <form id="ft">
-        <label>Date<input type="date" name="date" required min="${note.mois}-01" max="${note.mois}-${String(fin).padStart(2, "0")}" value="${auj.startsWith(note.mois) ? auj : `${note.mois}-01`}"></label>
+        <label>Date<input type="date" name="date" required min="${note.mois}-01" max="${note.mois}-${String(fin).padStart(2, "0")}" value="${datePrevue || (auj.startsWith(note.mois) ? auj : `${note.mois}-01`)}"></label>
+        <div style="font-weight:600;font-size:14px;margin-bottom:6px">Véhicule</div>
+        <div class="deux" style="margin-bottom:14px">
+          <label class="case" style="margin:0;border:1px solid var(--ligne);border-radius:12px;padding:10px"><input type="radio" name="vehicule" value="perso" checked style="width:20px;height:20px;margin-right:8px">Mon véhicule</label>
+          <label class="case" style="margin:0;border:1px solid var(--ligne);border-radius:12px;padding:10px"><input type="radio" name="vehicule" value="service" style="width:20px;height:20px;margin-right:8px">Véhicule de service</label>
+        </div>
         <label>Départ<input id="ft-dep" autocomplete="off" value="${esc(s.depart?.label)}" placeholder="Adresse ou lieu"></label>
         <label>Arrivée<input id="ft-arr" autocomplete="off" placeholder="ex. Lycée les Établières La Roche-sur-Yon"></label>
         <label class="case"><input type="checkbox" name="ar" checked>Aller-retour</label>
@@ -380,19 +387,20 @@
       try {
         const r = await distanceKm(s.depart, s.arrivee); if (j !== jeton) return;
         s.kmAller = r.km; s.source = r.source; s.km = fo.ar.checked ? r.km * 2 : r.km;
-        boiteKm.innerHTML = `<b>${s.km} km</b> ${fo.ar.checked ? `aller-retour (2 × ${r.km} km)` : "aller simple"}<br><span class="petit">Calcul automatique, trajet le plus court (${esc(r.source)}).</span>`;
+        boiteKm.innerHTML = `<b>${s.km} km</b> ${fo.ar.checked ? `aller-retour (2 × ${r.km} km)` : "aller simple"}<br><span class="petit">${fo.vehicule.value === "service" ? "Véhicule de service : trajet déclaré pour le contrôle, sans indemnités km." : `Calcul automatique, trajet le plus court (${esc(r.source)}).`}</span>`;
         ok.disabled = false;
       } catch (x) { if (j === jeton) boiteKm.innerHTML = `<span class="err">Calcul impossible : ${esc(x.message)}.</span>`; }
     };
     champAdresse(f.el.querySelector("#ft-dep"), (v) => { s.depart = v; calculer(); }, "Pointez le lieu de départ", s.depart);
     champAdresse(f.el.querySelector("#ft-arr"), (v) => { s.arrivee = v; calculer(); }, "Pointez le lieu où vous êtes allé");
     fo.ar.addEventListener("change", () => { if (s.arrivee) calculer(); });
+    fo.querySelectorAll("[name=vehicule]").forEach(r => r.addEventListener("change", () => { if (s.arrivee) calculer(); }));
     fo.addEventListener("submit", async (e) => {
       e.preventDefault();
       const err = f.el.querySelector("#ft-err");
       if (s.km == null) { err.textContent = "Kilomètres pas encore calculés."; return; }
       if (!fo.nature.value.trim()) { err.textContent = "Indiquez le motif de la mission."; return; }
-      const v = { uid, lien: token, noteId: note.id, mois: note.mois, date: fo.date.value, depart: s.depart, arrivee: s.arrivee, allerRetour: fo.ar.checked, kmAller: s.kmAller, km: s.km, source: s.source, nature: fo.nature.value.trim().slice(0, 200), creeLe: Date.now() };
+      const v = { uid, lien: token, noteId: note.id, mois: note.mois, date: fo.date.value, depart: s.depart, arrivee: s.arrivee, allerRetour: fo.ar.checked, vehicule: fo.vehicule.value, kmAller: s.kmAller, km: s.km, source: s.source, nature: fo.nature.value.trim().slice(0, 200), creeLe: Date.now() };
       ok.disabled = true;
       try { const r = await addDoc(collection(db, "notes-frais-trajets"), v); trajets.push({ id: r.id, ...v }); f.fermer(); rendreNote(); }
       catch (x) { console.error(x); err.textContent = "Enregistrement impossible (connexion ?)."; ok.disabled = false; }
@@ -518,8 +526,8 @@
     const asso = n.profil?.association || profil.association;
     const a = n.test ? "" : await adresseZeendoc(asso);
     const html = n.test ? `<p class="bandeau-test" style="margin:0 0 12px">🧪 Note d'essai : pas d'envoi à Zeendoc. Le PDF porte la mention « ESSAI ».</p><button class="btn large" data-telecharger>⬇️ Télécharger le PDF</button>`
-      : a ? `<p class="petit" style="margin:0 0 12px">Envoi à Zeendoc (${esc(asso)}) : <b>${esc(a)}</b> <button class="lien" data-copier>Copier</button></p>
-        ${mobile() ? `<button class="btn vert large" data-partager>✉️ Envoyer le PDF par mail</button><p class="petit">Choisissez votre appli Mail, puis collez l'adresse Zeendoc comme destinataire.</p>`
+      : a ? `<p class="petit" style="margin:0 0 12px">Envoi au service comptable via Zeendoc (${esc(asso)}).</p>
+        ${mobile() ? `<button class="btn vert large" data-partager>✉️ Envoyer le PDF par mail</button><p class="petit">L'adresse de dépôt est copiée automatiquement : dans votre appli Mail, collez-la comme destinataire.</p>`
                    : `<button class="btn vert large" data-eml>✉️ Préparer le mail pour Zeendoc</button><p class="petit">Outlook s'ouvre avec le PDF joint et l'adresse Zeendoc : il reste à cliquer sur « Envoyer ».</p>`}
         <button class="btn2" data-telecharger style="width:100%;margin-top:8px">⬇️ Télécharger le PDF</button>`
       : `<p class="petit" style="margin:0 0 12px">Adresse Zeendoc de votre association pas encore renseignée : téléchargez le PDF et envoyez-le comme d'habitude.</p><button class="btn large" data-telecharger>⬇️ Télécharger le PDF</button>`;
@@ -529,7 +537,7 @@
     const objet = `Note de frais ${nomMois(n.mois)} – ${String(n.profil?.nom || profil.nom || "").toUpperCase()} ${n.profil?.prenom || profil.prenom || ""}`.trim();
     racine.querySelector("[data-copier]")?.addEventListener("click", async (e) => { try { await navigator.clipboard.writeText(a); e.target.textContent = "✓ Copiée"; } catch { prompt("Adresse Zeendoc :", a); } });
     racine.querySelector("[data-eml]")?.addEventListener("click", () => brouillonZeendoc(pdf, { a, objet, texte: `Bonjour,\n\nVeuillez trouver ci-joint ma note de frais de déplacements de ${nomMois(n.mois)} (formulaire CG01) et ses justificatifs.\nTotal : ${euros(n.total)} (${n.km || 0} km).\n\n${profil.prenom} ${String(profil.nom || "").toUpperCase()}` }));
-    racine.querySelector("[data-partager]")?.addEventListener("click", () => livrerPdf(pdf, { partager: true }));
+    racine.querySelector("[data-partager]")?.addEventListener("click", async () => { try { await navigator.clipboard.writeText(a); } catch { } livrerPdf(pdf, { partager: true }); });
     racine.querySelectorAll("[data-telecharger]").forEach(b => b.addEventListener("click", () => livrerPdf(pdf)));
   }
   async function ecranSucces(pdf, n) {
