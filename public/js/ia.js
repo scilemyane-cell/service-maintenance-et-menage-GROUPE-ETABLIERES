@@ -53,7 +53,7 @@ async function modele() {
 // est déjà prête quand on clique sur ✨.
 export function prechargerIA() { modele().catch(() => {}); }
 
-export async function genererTexte(prompt, { rapide = false } = {}) {
+export async function genererTexte(prompt, { rapide = false, delai = 15000 } = {}) {
   const { ai, getGenerativeModel } = await modele();
   let derniereErreur = null;
   const essais = [], erreurs = {};
@@ -71,7 +71,7 @@ export async function genererTexte(prompt, { rapide = false } = {}) {
         const m = getGenerativeModel(ai, { model: nom, generationConfig: { maxOutputTokens: rapide ? 1024 : 2048, temperature: 0.3, ...(ordre.__sansThinking ? {} : { thinkingConfig: /gemini-3|latest/.test(nom) ? { thinkingLevel: "MINIMAL" } : { thinkingBudget: 0 } }) } });
         essais.push(nom);
         // 15 s max par modèle : un modèle saturé ne fait pas attendre indéfiniment.
-        const r = await Promise.race([m.generateContent(prompt), new Promise((_, rej) => setTimeout(() => rej(new Error("[503] délai dépassé (15 s)")), 15000))]);
+        const r = await Promise.race([m.generateContent(prompt), new Promise((_, rej) => setTimeout(() => rej(new Error(`[503] délai dépassé (${Math.round(delai / 1000)} s)`)), delai))]);
         const t = r.response.text();
         // Réponse coupée (plafond de longueur atteint, souvent à cause de la
         // « réflexion » du modèle) : on ne la rend jamais, on passe au suivant.
@@ -418,10 +418,11 @@ Pour CHAQUE ticket visible sur l'image, donne :
 - "type" : un seul mot parmi "peage", "carburant", "parking", "repas", "hotel", "transport", "autre"
 - "montant" : montant total TTC payé, en euros, nombre avec un point décimal (ex. 54.20)
 - "date" : date du ticket au format AAAA-MM-JJ (vide si illisible)
+- "heure" : heure du ticket au format HH:MM (vide si absente)
 - "commercant" : enseigne ou société (ex. "Vinci Autoroutes", "TotalEnergies")
 - "libelle" : description courte utile (ex. "Péage A83 Nantes → Sainte-Hermine", "Gazole 32,5 L")
 N'invente rien : un champ illisible reste vide (montant 0).
-Réponds UNIQUEMENT par un tableau JSON, sans Markdown. Exemple : [{"type":"peage","montant":4.6,"date":"2026-12-03","commercant":"Vinci Autoroutes","libelle":"Péage A87 La Roche-sur-Yon"}]` }, { inlineData: { data: b64, mimeType: mime } }]);
+Réponds UNIQUEMENT par un tableau JSON, sans Markdown. Exemple : [{"type":"peage","montant":4.6,"date":"2026-12-03","heure":"08:42","commercant":"Vinci Autoroutes","libelle":"Péage A87 La Roche-sur-Yon"}]` }, { inlineData: { data: b64, mimeType: mime } }], { delai: 45000 });
   const m = t.match(/\[[\s\S]*\]/) || t.match(/\{[\s\S]*\}/);
   let r; try { r = JSON.parse(m ? m[0] : t); } catch { throw new Error("Réponse de l'IA illisible"); }
   const TYPES = ["peage", "carburant", "parking", "repas", "hotel", "transport", "autre"];
@@ -429,6 +430,7 @@ Réponds UNIQUEMENT par un tableau JSON, sans Markdown. Exemple : [{"type":"peag
     type: TYPES.includes(String(x?.type || "").toLowerCase()) ? String(x.type).toLowerCase() : "autre",
     montant: Math.round((parseFloat(String(x?.montant ?? 0).replace(",", ".")) || 0) * 100) / 100,
     date: /^\d{4}-\d{2}-\d{2}$/.test(String(x?.date || "")) ? x.date : "",
+    heure: /^\d{1,2}:\d{2}$/.test(String(x?.heure || "")) ? String(x.heure).padStart(5, "0") : "",
     commercant: String(x?.commercant || "").slice(0, 80),
     libelle: String(x?.libelle || "").slice(0, 160),
   }));
