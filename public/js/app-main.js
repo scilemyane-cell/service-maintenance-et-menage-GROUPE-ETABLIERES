@@ -951,6 +951,9 @@
     try { suivreMesActions(currentUser?.role ? utilisateurEffectif()?.uid : null); suivreAValider(currentUser?.role); suivreDemandesOuvertes(currentUser?.role); } catch (e) { console.error(e); }
 
     if (currentUser.role === null) {
+      // Salarié du groupe connecté par son compte Microsoft (SSO), sans rôle dans l'appli :
+      // il n'a accès qu'à ses notes de frais.
+      if (/@etablieres\.fr$/i.test(currentUser.email || "")) { location.replace("notes-frais-guest.html?interne=1"); return; }
       app.innerHTML = `
         <div class="login-screen">
           <div class="login-card">

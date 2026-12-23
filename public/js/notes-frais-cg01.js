@@ -347,3 +347,19 @@ export async function dateExif(f) {
   } catch { /* pas d'EXIF */ }
   return null;
 }
+
+// Brouillon de mail (.eml) avec le PDF en pièce jointe, prêt à envoyer vers l'adresse
+// Zeendoc de l'association : Outlook (PC) l'ouvre comme un nouveau mail, il reste à cliquer « Envoyer ».
+export async function brouillonZeendoc({ blob, nom }, { a, objet, texte }) {
+  const b64 = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.readAsDataURL(blob); });
+  const mot = (t) => `=?UTF-8?B?${btoa(unescape(encodeURIComponent(t)))}?=`;
+  const bord = "nf" + Date.now().toString(36);
+  const lignes = (t) => t.replace(/.{1,76}/g, "$&\r\n");
+  const eml = [`To: ${a}`, `Subject: ${mot(objet)}`, "X-Unsent: 1", "MIME-Version: 1.0", `Content-Type: multipart/mixed; boundary="${bord}"`, "",
+    `--${bord}`, "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", lignes(btoa(unescape(encodeURIComponent(texte)))),
+    `--${bord}`, `Content-Type: application/pdf; name="${mot(nom)}"`, "Content-Transfer-Encoding: base64", `Content-Disposition: attachment; filename="${mot(nom)}"`, "", lignes(b64),
+    `--${bord}--`, ""].join("\r\n");
+  const url = URL.createObjectURL(new Blob([eml], { type: "message/rfc822" }));
+  const l = document.createElement("a"); l.href = url; l.download = nom.replace(/\.pdf$/i, "") + " - envoi Zeendoc.eml"; document.body.appendChild(l); l.click(); l.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}

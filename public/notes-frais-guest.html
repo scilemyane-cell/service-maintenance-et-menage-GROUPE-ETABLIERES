@@ -67,12 +67,16 @@
 <main id="app"><p class="petit">Chargement…</p></main>
 <script type="module">
   import { auth, db } from "./js/firebase-init.js";
-  import { signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+  import { signInAnonymously, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
   import { doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, collection, query, where } from "./js/firestore-compte.js";
-  import { ASSOCIATIONS, STATUTS, SITES_PAR_ASSO, TYPES_TICKET, ICONES_TICKET, TARIF_KM, chercherAdresses, pointerSurCarte, distanceKm, totaux, euros, nomMois, genererPdf, livrerPdf, fichierEnImages, dateExif, dateHeure } from "./js/notes-frais-cg01.js";
+  import { ASSOCIATIONS, STATUTS, SITES_PAR_ASSO, TYPES_TICKET, ICONES_TICKET, TARIF_KM, chercherAdresses, pointerSurCarte, distanceKm, totaux, euros, nomMois, genererPdf, livrerPdf, fichierEnImages, dateExif, dateHeure, brouillonZeendoc } from "./js/notes-frais-cg01.js";
 
   // Lien court …/nf/CODE (ou notes-frais-guest.html?l=CODE).
-  const token = new URLSearchParams(location.search).get("l") || (location.pathname.match(/^\/nf\/([A-Za-z0-9_-]+)/) || [])[1] || null;
+  const PARAMS = new URLSearchParams(location.search);
+  let token = PARAMS.get("l") || (location.pathname.match(/^\/nf\/([A-Za-z0-9_-]+)/) || [])[1] || null;
+  const INTERNE_APPLI = window.top !== window; // affiché dans la tuile de l'appli
+  const INTERNE = PARAMS.get("interne") === "1"; // ouvert depuis l'appli (compte de l'appli ou SSO)
+  
   const app = document.getElementById("app");
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const RE_IMG = /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/i;
@@ -80,15 +84,19 @@
   const moisCourant = () => new Date().toISOString().slice(0, 7);
   const frDate = (iso) => iso ? new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit" }) : "date ?";
   const TETE = `<header><img src="img/logo-etablieres-transparent.png" alt="Groupe Établières" class="logo"><small>Groupe Établières · Notes de frais</small>`;
-  let lien = null, profil = null, uid = null, mois = moisCourant(), trajets = [], tickets = [];
+  let lien = null, profil = null, uid = null, mois = moisCourant(), trajets = [], tickets = [], notes = [];
   let saisie = null; // déplacement en cours de saisie
 
   const erreur = (m) => { app.innerHTML = `${TETE}<h1>Lien indisponible</h1></header><div class="carte"><p>${m}</p></div>`; };
 
-  if (!token) erreur("Ce lien est incomplet. Demandez le lien au service généraux / maintenance.");
+  if (!token && !INTERNE) erreur("Ce lien est incomplet. Demandez le lien au service généraux / maintenance.");
   else onAuthStateChanged(auth, async (user) => {
     if (!user) { try { await signInAnonymously(auth); } catch { erreur("Connexion impossible. Vérifiez votre connexion internet et réessayez."); } return; }
     uid = user.uid;
+    if (!token) {
+      try { const q = await getDocs(query(collection(db, "liens-notefrais"), where("interne", "==", true))); token = q.docs.find(d => d.data().actif !== false)?.id || null; } catch { }
+      if (!token) { erreur("Les notes de frais ne sont pas encore ouvertes. Contactez le service maintenance du Groupe Établières."); return; }
+    }
     try { const s = await getDoc(doc(db, "liens-notefrais", token)); lien = s.exists() ? s.data() : null; }
     catch { erreur("Connexion impossible. Réessayez dans un instant."); return; }
     if (!lien) { erreur("Ce lien n'existe pas ou plus."); return; }
@@ -128,7 +136,8 @@
 
   // ---------- Première connexion / mes informations ----------
   function ecranProfil(premiere) {
-    const p = profil || {};
+    const dn = String(auth.currentUser?.displayName || "").trim().split(/\s+/);
+    const p = profil || (auth.currentUser && !auth.currentUser.isAnonymous && dn[0] ? { prenom: dn.slice(0, -1).join(" ") || dn[0], nom: dn.length > 1 ? dn[dn.length - 1] : "" } : {});
     let adresse = p.adresse || null;
     const asso = p.association || "ECOLE";
     app.innerHTML = `${TETE}<h1>${premiere ? "Bienvenue" : "Mes informations"}</h1>
@@ -157,7 +166,7 @@
       const err = document.getElementById("fp-err");
       if (!f.prenom.value.trim() || !f.nom.value.trim()) { err.textContent = "Merci d'indiquer prénom et nom."; return; }
       if (!adresse) { err.textContent = "Choisissez l'adresse de départ dans la liste puis validez le point sur la carte."; return; }
-      const v = { uid, lien: token, prenom: f.prenom.value.trim(), nom: f.nom.value.trim(), association: f.association.value, statut: f.statut.value, site: f.site.value, adresse, virement: f.virement.checked, majLe: Date.now(), ...(premiere ? { creeLe: Date.now() } : {}) };
+      const v = { uid, lien: token, ...(auth.currentUser?.email ? { email: auth.currentUser.email.toLowerCase() } : {}), prenom: f.prenom.value.trim(), nom: f.nom.value.trim(), association: f.association.value, statut: f.statut.value, site: f.site.value, adresse, virement: f.virement.checked, majLe: Date.now(), ...(premiere ? { creeLe: Date.now() } : {}) };
       const b = f.querySelector(".btn"); b.disabled = true;
       try { await setDoc(doc(db, "notes-frais-profils", uid), v, { merge: true }); profil = { ...(profil || {}), ...v }; await chargerMois(); }
       catch (x) { console.error(x); err.textContent = "Enregistrement impossible (connexion ?)."; b.disabled = false; }
@@ -168,13 +177,16 @@
   async function chargerMois() {
     app.innerHTML = `${TETE}<h1>Notes de frais</h1></header><p class="petit">Chargement…</p>`;
     try {
-      const [a, b] = await Promise.all([
+      const [a, b, c] = await Promise.all([
         getDocs(query(collection(db, "notes-frais-trajets"), where("uid", "==", uid), where("mois", "==", mois))),
         getDocs(query(collection(db, "notes-frais-tickets"), where("uid", "==", uid), where("mois", "==", mois))),
+        getDocs(query(collection(db, "notes-frais-notes"), where("uid", "==", uid))),
       ]);
-      trajets = a.docs.map(d => ({ id: d.id, ...d.data() }));
-      tickets = b.docs.map(d => ({ id: d.id, ...d.data() }));
-    } catch (x) { console.error(x); trajets = []; tickets = []; }
+      // Seules les lignes pas encore clôturées forment la note en cours.
+      trajets = a.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => !x.noteId);
+      tickets = b.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => !x.noteId);
+      notes = c.docs.map(d => ({ id: d.id, ...d.data() })).sort((x, y) => (y.le || 0) - (x.le || 0));
+    } catch (x) { console.error(x); trajets = []; tickets = []; notes = []; }
     rendre();
   }
 
@@ -182,11 +194,11 @@
     const t = totaux(trajets, tickets);
     const tr = [...trajets].sort((x, y) => String(x.date).localeCompare(String(y.date)));
     const tk = [...tickets].sort((x, y) => String(x.date || "9").localeCompare(String(y.date || "9")) || (x.creeLe || 0) - (y.creeLe || 0));
-    const envoye = profil.envois?.[mois];
+    const closesMois = notes.filter(n => n.mois === mois);
     app.innerHTML = `${TETE}<h1>Notes de frais</h1>
-      <p class="sous">👤 <b>${esc(profil.prenom)} ${esc(String(profil.nom).toUpperCase())}</b> · ${esc(profil.association)} <button class="lien" id="b-profil">✏️ Mes informations</button></p></header>
+      <p class="sous">👤 <b>${esc(profil.prenom)} ${esc(String(profil.nom).toUpperCase())}</b> · ${esc(profil.association)} <button class="lien" id="b-profil">✏️ Mes informations</button>${auth.currentUser && !auth.currentUser.isAnonymous && !INTERNE_APPLI ? ` · <button class="lien" id="b-deco">Se déconnecter</button>` : ""}</p></header>
       <div class="carte"><div class="moisbar"><b style="white-space:nowrap">📅 Mois</b><input type="month" id="mois" value="${mois}"></div>
-        ${envoye ? `<p class="envoye" style="margin:8px 0 0">✓ PDF généré le ${new Date(envoye).toLocaleDateString("fr-FR")} — à regénérer si vous ajoutez des frais.</p>` : ""}</div>
+        ${closesMois.length ? `<p class="envoye" style="margin:8px 0 0">✓ ${closesMois.length > 1 ? `${closesMois.length} notes déjà clôturées` : "Une note déjà clôturée"} pour ce mois (voir l'historique). Ce que vous ajoutez ici forme une nouvelle note.</p>` : ""}</div>
 
       <div class="carte"><h2><span>🚗 Déplacements</span></h2>
         ${tr.length ? tr.map(x => `<div class="ligne"><div><b>${esc(frDate(x.date))}</b> · ${esc(x.km)} km ${x.allerRetour ? "A/R" : "aller"}<br>${esc(x.depart?.label || x.depart?.ville)}<br>→ ${esc(x.arrivee?.label || x.arrivee?.ville)}<br><span class="petit">${esc(x.nature)}</span></div><button class="x" data-sup-trajet="${x.id}" title="Supprimer">✕</button></div>`).join("") : `<p class="petit">Aucun déplacement ce mois-ci.</p>`}
@@ -212,8 +224,12 @@
       </div>
 
       <p class="err" id="pdf-err"></p>
-      <button class="btn vert" id="b-pdf" ${tr.length || tk.length ? "" : "disabled"}>📄 Générer la note de frais (PDF pour Zeendoc)</button>
-      <p class="petit" style="text-align:center">Formulaire officiel CG01, suivi des justificatifs. Les kilomètres sont calculés par l'appli (trajet le plus court).</p>`;
+      <button class="btn vert" id="b-pdf" ${tr.length || tk.length ? "" : "disabled"}>📄 Générer et clôturer la note (PDF pour Zeendoc)</button>
+      <p class="petit" style="text-align:center">Formulaire officiel CG01, suivi des justificatifs. Une fois générée, la note est clôturée et ne peut plus être modifiée ; vous la retrouvez dans l'historique.</p>
+
+      <div class="carte" style="margin-top:18px"><h2><span>🗂️ Mes notes de frais</span></h2>
+        ${notes.length ? notes.map(n => `<div class="ligne"><div><b>${esc(nomMois(n.mois))}</b>${n.numero > 1 ? ` <span class="petit">(note n° ${n.numero})</span>` : ""} · ${esc(String(n.km || 0))} km · <b>${esc(euros(n.total))}</b><br><span class="petit">Clôturée le ${esc(new Date(n.le).toLocaleDateString("fr-FR"))} · ${n.nbTrajets || 0} déplacement${(n.nbTrajets || 0) > 1 ? "s" : ""} · ${n.nbTickets || 0} ticket${(n.nbTickets || 0) > 1 ? "s" : ""}</span></div><button class="btn2" data-pdf-note="${esc(n.id)}">📄 PDF</button></div>`).join("") : `<p class="petit">Aucune note clôturée pour l'instant.</p>`}
+      </div>`;
     brancher();
   }
 
@@ -231,6 +247,7 @@
 
   function brancher() {
     document.getElementById("b-profil").addEventListener("click", () => ecranProfil(false));
+    document.getElementById("b-deco")?.addEventListener("click", () => signOut(auth).then(() => location.replace("index.html")));
     document.getElementById("mois").addEventListener("change", (e) => { if (e.target.value) { mois = e.target.value; chargerMois(); } });
     document.getElementById("b-trajet").addEventListener("click", formulaireTrajet);
     document.querySelectorAll("[data-sup-trajet]").forEach(b => b.addEventListener("click", async () => {
@@ -251,6 +268,7 @@
     if (sig) padSignature(sig);
     document.getElementById("sig-eff")?.addEventListener("click", async () => { profil.signature = ""; try { await updateDoc(doc(db, "notes-frais-profils", uid), { signature: "" }); } catch { } rendre(); });
     document.getElementById("b-pdf").addEventListener("click", genererNote);
+    document.querySelectorAll("[data-pdf-note]").forEach(b => b.addEventListener("click", () => pdfNote(b)));
   }
 
   // ---------- Déplacement ----------
@@ -366,14 +384,65 @@
     const b = document.getElementById("b-pdf"), err = document.getElementById("pdf-err");
     if (tickets.some(k => k.lecture)) { err.textContent = "Attendez la fin de la lecture des tickets."; return; }
     if (tickets.some(k => !k.ia || !k.montant)) { err.textContent = "Un ticket n'a pas pu être lu par l'IA : relancez la lecture ou reprenez la photo."; return; }
+    const t = totaux(trajets, tickets);
+    if (!confirm(`Clôturer la note de ${nomMois(mois)} ?\n\n${trajets.length} déplacement(s) · ${t.km} km · ${tickets.length} ticket(s)\nTotal : ${euros(t.total)}\n\nUne fois clôturée, elle ne peut plus être modifiée.`)) return;
     b.disabled = true; b.textContent = "⏳ Création du PDF…"; err.textContent = "";
     try {
       const pdf = await genererPdf({ profil, mois, trajets, tickets, signature: profil.signature });
-      await livrerPdf(pdf, { partager: matchMedia("(pointer: coarse)").matches });
-      const envois = { ...(profil.envois || {}), [mois]: Date.now() }; profil.envois = envois;
-      try { await updateDoc(doc(db, "notes-frais-profils", uid), { envois }); } catch { }
-      rendre();
-    } catch (x) { console.error(x); err.textContent = "PDF impossible : " + (x?.message || x); b.disabled = false; b.textContent = "📄 Générer la note de frais (PDF pour Zeendoc)"; }
+      b.textContent = "⏳ Clôture de la note…";
+      const numero = notes.filter(n => n.mois === mois).length + 1;
+      const note = { uid, lien: token, mois, numero, le: Date.now(), nom: profil.nom, prenom: profil.prenom, association: profil.association || "",
+        km: t.km, indemnites: t.indemnites, frais: t.frais, total: t.total, nbTrajets: trajets.length, nbTickets: tickets.length,
+        profil: { prenom: profil.prenom, nom: profil.nom, association: profil.association, statut: profil.statut, site: profil.site || "", virement: !!profil.virement } };
+      const r = await addDoc(collection(db, "notes-frais-notes"), note);
+      await Promise.all([...trajets.map(x => updateDoc(doc(db, "notes-frais-trajets", x.id), { noteId: r.id })), ...tickets.map(x => updateDoc(doc(db, "notes-frais-tickets", x.id), { noteId: r.id }))]);
+      await chargerMois();
+      ecranEnvoi(pdf, { ...note, id: r.id }, true);
+    } catch (x) { console.error(x); err.textContent = "Clôture impossible : " + (x?.message || x); b.disabled = false; b.textContent = "📄 Générer et clôturer la note (PDF pour Zeendoc)"; }
+  }
+
+  // ---------- Envoi vers Zeendoc (adresse mail de l'association) ----------
+  let configZeendoc = null;
+  async function adresseZeendoc(asso) {
+    if (!configZeendoc) { try { const c = await getDoc(doc(db, "notes-frais-config", "zeendoc")); configZeendoc = c.exists() ? c.data() : {}; } catch { configZeendoc = {}; } }
+    return String(configZeendoc[String(asso || "").toUpperCase()] || "").trim();
+  }
+  async function ecranEnvoi(pdf, n, vientDeClore) {
+    const a = await adresseZeendoc(n.profil?.association || profil.association);
+    const mobile = matchMedia("(pointer: coarse)").matches;
+    const fond = document.createElement("div");
+    fond.style.cssText = "position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:14px";
+    fond.innerHTML = `<div class="carte" style="max-width:460px;width:100%;margin:0">
+      <h2><span>${vientDeClore ? "✅ Note clôturée" : "📄 " + esc(nomMois(n.mois))}</span></h2>
+      <p style="margin-top:0">${esc(nomMois(n.mois))} · ${esc(String(n.km || 0))} km · <b>${esc(euros(n.total))}</b></p>
+      ${a ? `<p class="petit" style="margin:0 0 10px">Envoi à Zeendoc (${esc(String(n.profil?.association || profil.association || ""))}) : <b>${esc(a)}</b> <button class="lien" data-copier>Copier</button></p>
+        ${mobile ? `<button class="btn vert" data-partager>✉️ Envoyer le PDF (choisir Mail)</button><p class="petit">Dans Mail, collez l'adresse Zeendoc ci-dessus comme destinataire.</p>`
+                 : `<button class="btn vert" data-eml>✉️ Préparer le mail pour Zeendoc (Outlook)</button><p class="petit">Le mail s'ouvre avec le PDF joint et l'adresse Zeendoc : il reste à cliquer sur « Envoyer ».</p>`}`
+        : `<p class="petit">Adresse Zeendoc de votre association pas encore renseignée : téléchargez le PDF et envoyez-le comme d'habitude.</p>`}
+      <div class="rang" style="margin-top:10px"><button class="btn2" data-telecharger>⬇️ Télécharger le PDF</button><button class="btn2" data-fermer>Fermer</button></div>
+    </div>`;
+    document.body.appendChild(fond);
+    const objet = `Note de frais ${nomMois(n.mois)} – ${String(n.profil?.nom || profil.nom || "").toUpperCase()} ${n.profil?.prenom || profil.prenom || ""}`.trim();
+    fond.querySelector("[data-copier]")?.addEventListener("click", async (e) => { try { await navigator.clipboard.writeText(a); e.target.textContent = "✓ Copiée"; } catch { prompt("Adresse Zeendoc :", a); } });
+    fond.querySelector("[data-eml]")?.addEventListener("click", () => brouillonZeendoc(pdf, { a, objet, texte: `Bonjour,\n\nVeuillez trouver ci-joint ma note de frais de déplacements de ${nomMois(n.mois)} (formulaire CG01) et ses justificatifs.\nTotal : ${euros(n.total)} (${n.km || 0} km).\n\n${profil.prenom} ${String(profil.nom || "").toUpperCase()}` }));
+    fond.querySelector("[data-partager]")?.addEventListener("click", () => livrerPdf(pdf, { partager: true }));
+    fond.querySelector("[data-telecharger]").addEventListener("click", () => livrerPdf(pdf));
+    fond.querySelector("[data-fermer]").addEventListener("click", () => fond.remove());
+  }
+
+  // PDF d'une note clôturée (historique) : regénéré à l'identique à partir de ses lignes verrouillées.
+  async function pdfNote(b) {
+    const n = notes.find(x => x.id === b.dataset.pdfNote); if (!n) return;
+    const lib = b.textContent; b.disabled = true; b.textContent = "⏳…";
+    try {
+      const [a, c] = await Promise.all([
+        getDocs(query(collection(db, "notes-frais-trajets"), where("uid", "==", uid), where("noteId", "==", n.id))),
+        getDocs(query(collection(db, "notes-frais-tickets"), where("uid", "==", uid), where("noteId", "==", n.id))),
+      ]);
+      const pdf = await genererPdf({ profil: { ...profil, ...(n.profil || {}) }, mois: n.mois, trajets: a.docs.map(d => d.data()), tickets: c.docs.map(d => d.data()), signature: profil.signature });
+      ecranEnvoi(pdf, n, false);
+    } catch (x) { alert("PDF impossible : " + (x?.message || x)); }
+    finally { b.disabled = false; b.textContent = lib; }
   }
 </script>
 </body>

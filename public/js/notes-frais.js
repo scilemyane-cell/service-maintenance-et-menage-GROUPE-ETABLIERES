@@ -5,7 +5,7 @@
 //  • « notes-frais-trajets » / « notes-frais-tickets » : ses déplacements et justificatifs.
 // La page du lien est notes-frais-guest.html (adresse courte …/nf/CODE).
 import { db } from "./firebase-init.js";
-import { collection, doc, setDoc, updateDoc, getDocs, onSnapshot, query, where, serverTimestamp } from "./firestore-compte.js";
+import { collection, doc, setDoc, getDoc, updateDoc, getDocs, onSnapshot, query, where, serverTimestamp } from "./firestore-compte.js";
 import { ouvrirMailPresta } from "./mail-presta.js";
 import { genererPdf, livrerPdf, totaux, euros, nomMois, nomPrenom, TYPES_TICKET, ICONES_TICKET, STATUTS } from "./notes-frais-cg01.js";
 
@@ -35,13 +35,19 @@ export async function mountNotesFraisMoi(container, user) {
 }
 
 // ---------- Paramètres : les liens ----------
-let liens = [], unsubLiens = null;
+let liens = [], unsubLiens = null, zeendoc = {};
 export function mountNotesFraisParametres(container, user) {
   const qui = user?.nom || user?.email || "";
   const dessiner = () => {
     if (!document.contains(container)) return;
     const l = [...liens].sort((a, b) => ms(b.creeLe) - ms(a.creeLe));
     container.innerHTML = `<div class="stack">
+      <form class="form-card" id="nf-zeendoc">
+        <h3 style="margin-top:0">✉️ Adresses Zeendoc par association</h3>
+        <p class="hint">Après la clôture, la note (PDF CG01 + justificatifs) est préparée en mail vers l'adresse Zeendoc de l'association du salarié.</p>
+        ${["ECOLE", "ARMONIA", "AGROPOLIS"].map(a => `<label>${a}<input type="email" name="${a}" value="${esc(zeendoc[a] || "")}" placeholder="adresse de dépôt Zeendoc"></label>`).join("")}
+        <button class="add-btn">💾 Enregistrer les adresses</button>
+      </form>
       <div class="form-card">
         <h3 style="margin-top:0">🔗 Créer un lien « Notes de frais »</h3>
         <p class="hint">Les personnes ouvrent le lien (sans compte), indiquent nom et prénom à la première connexion, puis ajoutent déplacements et tickets. L'appli calcule les km, l'IA lit les tickets, et le PDF CG01 est prêt pour Zeendoc. Un même lien peut servir à tout le monde (ex. collé dans SharePoint) ou à un groupe de test.</p>
@@ -65,6 +71,12 @@ export function mountNotesFraisParametres(container, user) {
         </div>
       </div>`).join("") : `<p class="hint">Aucun lien pour l'instant.</p>`}
     </div>`;
+    container.querySelector("#nf-zeendoc").addEventListener("submit", async (e) => {
+      e.preventDefault(); const f = new FormData(e.target);
+      const v = Object.fromEntries(["ECOLE", "ARMONIA", "AGROPOLIS"].map(a => [a, String(f.get(a) || "").trim()]));
+      try { await setDoc(doc(db, "notes-frais-config", "zeendoc"), { ...v, majLe: Date.now(), majPar: qui }); zeendoc = v; window.toast?.("✓ Adresses Zeendoc enregistrées"); }
+      catch (err) { alert("Enregistrement impossible : " + (err?.message || err)); }
+    });
     container.querySelector("#nf-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const id = crypto.getRandomValues(new Uint32Array(3)).reduce((t, x) => t + x.toString(36), "").slice(0, 16);
@@ -90,6 +102,7 @@ export function mountNotesFraisParametres(container, user) {
       });
     }));
   };
+  getDoc(doc(db, "notes-frais-config", "zeendoc")).then(c => { zeendoc = c.exists() ? c.data() : {}; dessiner(); }).catch(() => {});
   unsubLiens?.(); unsubLiens = onSnapshot(collection(db, LIENS), (s) => { liens = s.docs.map(d => ({ id: d.id, ...d.data() })); dessiner(); },
     (e) => { container.innerHTML = `<div class="form-card" style="color:var(--red)">❌ ${esc(e.message)}<br><small>Règles Firestore « notes de frais » à publier.</small></div>`; });
   container.innerHTML = `<div class="hint">Chargement…</div>`;
@@ -99,19 +112,21 @@ export function mountNotesFraisParametres(container, user) {
 const st = { mois: new Date().toISOString().slice(0, 7), ouvert: null };
 export async function mountNotesFraisRecues(container) {
   container.innerHTML = `<div class="hint">Chargement…</div>`;
-  let profils = [], trajets = [], tickets = [];
+  let profils = [], trajets = [], tickets = [], notes = [];
   try {
-    const [p, t, k] = await Promise.all([
+    const [p, t, k, n] = await Promise.all([
       getDocs(collection(db, "notes-frais-profils")),
       getDocs(query(collection(db, "notes-frais-trajets"), where("mois", "==", st.mois))),
       getDocs(query(collection(db, "notes-frais-tickets"), where("mois", "==", st.mois))),
+      getDocs(query(collection(db, "notes-frais-notes"), where("mois", "==", st.mois))),
     ]);
+    notes = n.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.le || 0) - (b.le || 0));
     profils = p.docs.map(d => ({ id: d.id, ...d.data() }));
     trajets = t.docs.map(d => ({ id: d.id, ...d.data() }));
     tickets = k.docs.map(d => ({ id: d.id, ...d.data() }));
   } catch (e) { container.innerHTML = `<div class="form-card" style="color:var(--red)">❌ ${esc(e.message)}<br><small>Règles Firestore « notes de frais » à publier.</small></div>`; return; }
   if (!document.contains(container)) return;
-  const parPers = profils.map(p => ({ p, tr: trajets.filter(x => x.uid === p.uid), tk: tickets.filter(x => x.uid === p.uid) }))
+  const parPers = profils.map(p => ({ p, tr: trajets.filter(x => x.uid === p.uid), tk: tickets.filter(x => x.uid === p.uid), nt: notes.filter(x => x.uid === p.uid) }))
     .filter(x => x.tr.length || x.tk.length).sort((a, b) => nomPrenom(a.p).localeCompare(nomPrenom(b.p), "fr"));
   const g = totaux(trajets, tickets);
   container.innerHTML = `<div class="stack">
@@ -120,12 +135,13 @@ export async function mountNotesFraisRecues(container) {
       <span class="hint" style="flex:1">${parPers.length} personne${parPers.length > 1 ? "s" : ""} · ${g.km} km · frais ${euros(g.frais)} · total ${euros(g.total)}</span>
       <span class="hint">${profils.length} inscrit${profils.length > 1 ? "s" : ""} au total</span>
     </div>
-    ${parPers.length ? parPers.map(({ p, tr, tk }) => { const t = totaux(tr, tk), ouvert = st.ouvert === p.uid; return `<div class="form-card">
+    ${parPers.length ? parPers.map(({ p, tr, tk, nt }) => { const t = totaux(tr, tk), ouvert = st.ouvert === p.uid; return `<div class="form-card">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <div style="flex:1;min-width:200px"><b>${esc(nomPrenom(p))}</b> <small class="hint">${esc(p.association || "")} · ${esc(STATUTS[p.statut] || "")}${p.site ? ` · ${esc(p.site)}` : ""}</small><br>
-        <small>🚗 ${tr.length} déplacement${tr.length > 1 ? "s" : ""} · ${t.km} km (${euros(t.indemnites)}) · 🧾 ${tk.length} ticket${tk.length > 1 ? "s" : ""} (${euros(t.frais)}) · <b>${euros(t.total)}</b>${p.envois?.[st.mois] ? ` · <span style="color:var(--teal)">✓ PDF fait le ${new Date(p.envois[st.mois]).toLocaleDateString("fr-FR")}</span>` : ""}</small></div>
+        <small>🚗 ${tr.length} déplacement${tr.length > 1 ? "s" : ""} · ${t.km} km (${euros(t.indemnites)}) · 🧾 ${tk.length} ticket${tk.length > 1 ? "s" : ""} (${euros(t.frais)}) · <b>${euros(t.total)}</b></small><br>
+        ${nt.map(n => `<button type="button" class="add-btn" data-pdf-note="${esc(n.id)}" style="font-size:12px;margin:4px 4px 0 0">📄 Note ${nt.length > 1 ? `n° ${n.numero || ""} ` : ""}clôturée le ${new Date(n.le).toLocaleDateString("fr-FR")} · ${euros(n.total)}</button>`).join("")}
+        ${tr.some(x => !x.noteId) || tk.some(x => !x.noteId) ? `<span class="hint" style="display:inline-block;margin-top:4px">⏳ Saisie en cours (pas encore clôturée)</span> <button type="button" class="nav-btn" data-pdf="${esc(p.uid)}" style="font-size:12px">📄 Aperçu PDF en cours</button>` : ""}</div>
         <button type="button" class="nav-btn" data-detail="${esc(p.uid)}">${ouvert ? "▲ Masquer" : "▼ Détail"}</button>
-        <button type="button" class="add-btn" data-pdf="${esc(p.uid)}">📄 PDF</button>
       </div>
       ${ouvert ? `<div style="margin-top:10px;font-size:13px">
         ${[...tr].sort((a, b) => String(a.date).localeCompare(String(b.date))).map(x => `<div style="border-top:1px solid var(--border);padding:6px 0">🚗 <b>${frDate(x.date)}</b> · ${esc(x.depart?.label)} → ${esc(x.arrivee?.label)} · <b>${x.km} km</b> ${x.allerRetour ? "A/R" : "aller"} · ${esc(x.nature)}</div>`).join("")}
@@ -136,10 +152,18 @@ export async function mountNotesFraisRecues(container) {
   container.querySelector("#nf-mois").addEventListener("change", (e) => { if (e.target.value) { st.mois = e.target.value; mountNotesFraisRecues(container); } });
   container.querySelectorAll("[data-detail]").forEach(b => b.addEventListener("click", () => { st.ouvert = st.ouvert === b.dataset.detail ? null : b.dataset.detail; mountNotesFraisRecues(container); }));
   container.querySelectorAll("[data-voir]").forEach(a => a.addEventListener("click", (e) => { e.preventDefault(); const k = tickets.find(x => x.id === a.dataset.voir); const w = window.open(); if (w && k) w.document.write(`<title>Ticket</title><body style="margin:0;background:#222"><img src="${imgSure(k.data)}" style="max-width:100%">`); }));
+  container.querySelectorAll("[data-pdf-note]").forEach(b => b.addEventListener("click", async () => {
+    const n = notes.find(y => y.id === b.dataset.pdfNote); if (!n) return;
+    const p = profils.find(y => y.uid === n.uid) || {};
+    const lib = b.textContent; b.disabled = true; b.textContent = "⏳ PDF…";
+    try { await livrerPdf(await genererPdf({ profil: { ...p, ...(n.profil || {}) }, mois: n.mois, trajets: trajets.filter(x => x.noteId === n.id), tickets: tickets.filter(x => x.noteId === n.id), signature: p.signature })); }
+    catch (e) { alert("PDF impossible : " + (e?.message || e)); }
+    finally { b.disabled = false; b.textContent = lib; }
+  }));
   container.querySelectorAll("[data-pdf]").forEach(b => b.addEventListener("click", async () => {
     const x = parPers.find(y => y.p.uid === b.dataset.pdf); if (!x) return;
     const lib = b.textContent; b.disabled = true; b.textContent = "⏳ PDF…";
-    try { await livrerPdf(await genererPdf({ profil: x.p, mois: st.mois, trajets: x.tr, tickets: x.tk, signature: x.p.signature })); }
+    try { await livrerPdf(await genererPdf({ profil: x.p, mois: st.mois, trajets: x.tr.filter(y => !y.noteId), tickets: x.tk.filter(y => !y.noteId), signature: x.p.signature })); }
     catch (e) { alert("PDF impossible : " + (e?.message || e)); }
     finally { b.disabled = false; b.textContent = lib; }
   }));
