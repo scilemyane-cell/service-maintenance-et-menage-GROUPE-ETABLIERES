@@ -416,6 +416,13 @@
       </div><button class="btn2" data-fermer style="width:100%">Annuler</button>`);
     f.el.querySelectorAll("[data-src]").forEach(b => b.addEventListener("click", () => { f.fermer(); document.getElementById(b.dataset.src === "photo" ? "f-photo" : "f-import").click(); }));
   }
+  // Registre commun : même ticket déjà déposé par une autre personne ? (vérifie une empreinte précise, puis l'inscrit)
+  async function verifierRegistre(h) {
+    if (!h) return false;
+    let autre = false;
+    try { const r = await getDoc(doc(db, "notes-frais-empreintes", h)); if (r.exists()) autre = r.data().uid !== uid; else await setDoc(doc(db, "notes-frais-empreintes", h), { uid, le: Date.now() }); } catch { }
+    return autre;
+  }
   async function ajouterTickets(fichiers) {
     for (const fi of fichiers) {
       const camera = fichiers.__camera, exif = await dateExif(fi);
@@ -426,7 +433,8 @@
       const emp = await empreinte(images[0]);
       let doublonDe = "";
       if (emp) { try { const q = await getDocs(query(collection(db, "notes-frais-tickets"), where("uid", "==", uid), where("empreinte", "==", emp))); const d = q.docs[0]?.data(); if (d) doublonDe = d.date ? frCourt(d.date) : nomMois(d.mois); } catch { } }
-      const v = { uid, lien: token, noteId: note.id, mois: note.mois, empreinte: emp, ...(doublonDe ? { doublonDe } : {}), type: "autre", montant: 0, date: "", commercant: "", libelle: "", data: images[0], pages: images.slice(1), nomFichier: String(fi.name || "").slice(0, 120), prisLe, prisSource: camera || exif ? "photo" : "import", jointLe: Date.now(), creeLe: Date.now() };
+      const doublonAutre = !doublonDe && await verifierRegistre(emp ? "f" + emp : "");
+      const v = { uid, lien: token, noteId: note.id, mois: note.mois, empreinte: emp, ...(doublonDe ? { doublonDe } : {}), ...(doublonAutre ? { doublonAutre: true } : {}), type: "autre", montant: 0, date: "", commercant: "", libelle: "", data: images[0], pages: images.slice(1), nomFichier: String(fi.name || "").slice(0, 120), prisLe, prisSource: camera || exif ? "photo" : "import", jointLe: Date.now(), creeLe: Date.now() };
       let id;
       try { id = (await addDoc(collection(db, "notes-frais-tickets"), v)).id; }
       catch (x) { console.error(x); alert("Envoi du ticket impossible (connexion ou fichier trop lourd)."); continue; }
@@ -447,6 +455,8 @@
         libelle: (l.length > 1 ? `${l.length} tickets : ` : "") + l.map(x => x.libelle || TYPES_TICKET[x.type]).filter(Boolean).join(" ; ").slice(0, 200),
         ia: true, iaLe: Date.now(),
       };
+      // Même ticket photographié à nouveau par quelqu'un d'autre : même type, date, heure et montant.
+      if (maj.heure && maj.date && !k.doublonAutre && await verifierRegistre("t" + await empreinte(`${maj.type}|${maj.date}|${maj.heure}|${maj.montant.toFixed(2)}`))) maj.doublonAutre = true;
       Object.assign(k, maj); k.lecture = false;
       await updateDoc(doc(db, "notes-frais-tickets", k.id), maj);
     } catch (x) { console.warn("Lecture IA :", x); k.lecture = false; k.iaErreur = /rien lu/.test(x?.message) ? "Aucun montant lisible : reprenez une photo plus nette." : String(x?.message || x).slice(0, 220); }

@@ -384,6 +384,7 @@ export async function empreinte(dataUrl) {
 export function alertesTicket(k, { trajets = [], tickets = [], mois = "" } = {}) {
   const a = [];
   if (k.doublonDe) a.push(`même justificatif déjà envoyé (${k.doublonDe})`);
+  if (k.doublonAutre) a.push("ticket déjà déposé par un autre salarié");
   if (k.date && mois && !k.date.startsWith(mois)) a.push(`daté du ${frDate(k.date)}, hors du mois de la note`);
   if (k.montant && tickets.some(x => x !== k && (x.id ? x.id !== k.id : true) && x.type === k.type && x.date === k.date && Math.abs((x.montant || 0) - k.montant) < 0.005)) a.push("deux tickets identiques (même type, date et montant)");
   if (k.date && !trajets.some(t => t.date === k.date)) a.push("aucun déplacement déclaré ce jour-là");

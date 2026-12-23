@@ -171,6 +171,15 @@ service cloud.firestore {
       allow update: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid && resource.data.statut == 'brouillon' && request.resource.data.uid == request.auth.uid);
       allow delete: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid && resource.data.statut == 'brouillon');
     }
+    // Registre anonyme des tickets déjà déposés (empreinte du fichier ou du ticket lu) :
+    // on peut seulement vérifier une empreinte précise (pas de liste), pour signaler au
+    // deuxième salarié qui dépose le même ticket, sans rien révéler du premier.
+    match /notes-frais-empreintes/{h} {
+      allow get: if isSignedIn();
+      allow list: if isEditor();
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if isEditor();
+    }
     match /notes-frais-trajets/{docId} {
       allow read: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid);
       allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid && noteNfOuverte(request.resource.data.noteId)
