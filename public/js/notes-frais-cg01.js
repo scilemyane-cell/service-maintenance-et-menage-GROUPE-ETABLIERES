@@ -135,6 +135,25 @@ export async function pointerSurCarte(depart, { titre = "Pointez l'endroit exact
     ok.addEventListener("click", () => fermer(choix ? { ...choix, pointe: true } : null));
   });
 }
+// Itinéraire le plus rapide (autoroute) : utilisé quand un ticket de péage est déclaré le même jour,
+// pour rembourser le trajet réellement fait. Sans péage, c'est le trajet le plus court (CG01).
+export async function distanceKmAutoroute(a, b) {
+  if (!a?.lon || !b?.lon) throw new Error("Adresse non localisée");
+  try {
+    const r = await fetch(`https://data.geopf.fr/navigation/itineraire?resource=bdtopo-osrm&start=${a.lon},${a.lat}&end=${b.lon},${b.lat}&profile=car&optimization=fastest&distanceUnit=kilometer&getSteps=false&geometryFormat=polyline`);
+    if (r.ok) { const j = await r.json(); if (Number.isFinite(j.distance)) return Math.round(j.distance); }
+  } catch { /* repli */ }
+  const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=false`);
+  const j = r.ok ? await r.json() : {};
+  const d = j.routes?.[0]?.distance; if (!Number.isFinite(d)) throw new Error("Itinéraire autoroute indisponible");
+  return Math.round(d / 1000);
+}
+// Km retenus pour un déplacement : par l'autoroute si un ticket de péage est déclaré ce jour-là.
+export const parAutoroute = (t, tickets) => !!t.kmAllerAutoroute && (tickets || []).some(k => k.type === "peage" && k.date === t.date);
+export function kmEffectif(t, tickets) {
+  if (!parAutoroute(t, tickets)) return Number(t.km) || 0;
+  return t.kmAllerAutoroute * (t.allerRetour ? 2 : 1);
+}
 // Distance routière la plus courte (CG01 : « trajet le plus court »), en km entiers.
 export async function distanceKm(a, b) {
   if (!a?.lon || !b?.lon) throw new Error("Adresse non localisée");
@@ -157,7 +176,7 @@ export function lignesFormulaire(trajets, tickets) {
   const t = [...(trajets || [])].sort((x, y) => String(x.date).localeCompare(String(y.date)) || (x.creeLe || 0) - (y.creeLe || 0));
   const restants = [...(tickets || [])];
   const fmt = (k) => `${TYPES_TICKET[k.type] || "Frais"} ${euros(k.montant)}`;
-  const lignes = t.map(x => ({ date: x.date, lieuDepart: x.depart?.label || x.depart?.ville || "", villeDestination: x.arrivee?.label || x.arrivee?.ville || "", nature: (x.nature || "") + (x.vehicule === "service" ? " (véhicule de service)" : ""), km: x.vehicule === "service" ? "VS" : (Number(x.km) || 0), tickets: [] }));
+  const lignes = t.map(x => ({ date: x.date, lieuDepart: x.depart?.label || x.depart?.ville || "", villeDestination: x.arrivee?.label || x.arrivee?.ville || "", nature: (x.nature || "") + (x.vehicule === "service" ? " (véhicule de service)" : parAutoroute(x, tickets) ? " (par autoroute, péage joint)" : ""), km: x.vehicule === "service" ? "VS" : kmEffectif(x, tickets), tickets: [] }));
   for (const l of lignes) {
     if (l.tickets.length || lignes.find(y => y.date === l.date) !== l) continue;
     for (let i = restants.length - 1; i >= 0; i--) if (restants[i].date === l.date) l.tickets.unshift(restants.splice(i, 1)[0]);
@@ -169,7 +188,7 @@ export function lignesFormulaire(trajets, tickets) {
 }
 export function totaux(trajets, tickets) {
   // Véhicule de service : le trajet est déclaré (contrôle) mais ne donne pas d'indemnités km.
-  const km = (trajets || []).filter(x => x.vehicule !== "service").reduce((s, x) => s + (Number(x.km) || 0), 0);
+  const km = (trajets || []).filter(x => x.vehicule !== "service").reduce((s, x) => s + kmEffectif(x, tickets), 0);
   const frais = (tickets || []).reduce((s, x) => s + (Number(x.montant) || 0), 0);
   return { km, frais, indemnites: Math.round(km * TARIF_KM * 100) / 100, total: Math.round((km * TARIF_KM + frais) * 100) / 100 };
 }

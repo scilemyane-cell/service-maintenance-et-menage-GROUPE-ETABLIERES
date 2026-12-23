@@ -149,7 +149,7 @@
   import { auth, db } from "./js/firebase-init.js";
   import { signInAnonymously, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
   import { doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, collection, query, where } from "./js/firestore-compte.js";
-  import { ASSOCIATIONS, STATUTS, SITES_PAR_ASSO, TYPES_TICKET, ICONES_TICKET, chercherAdresses, pointerSurCarte, distanceKm, totaux, euros, nomMois, genererPdf, livrerPdf, fichierEnImages, dateExif, dateHeure, brouillonZeendoc, empreinte, alertesTicket, ticketsSansTrajet } from "./js/notes-frais-cg01.js";
+  import { ASSOCIATIONS, STATUTS, SITES_PAR_ASSO, TYPES_TICKET, ICONES_TICKET, chercherAdresses, pointerSurCarte, distanceKm, distanceKmAutoroute, kmEffectif, parAutoroute, totaux, euros, nomMois, genererPdf, livrerPdf, fichierEnImages, dateExif, dateHeure, brouillonZeendoc, empreinte, alertesTicket, ticketsSansTrajet } from "./js/notes-frais-cg01.js";
 
   // Page restée en mémoire (téléphone, réseau lent) alors qu'une version plus récente est en ligne :
   // on recharge une fois la dernière version.
@@ -350,7 +350,7 @@
     rendreNote();
   }
 
-  const itemTrajet = (x) => `<div class="item"><span class="ic">${x.vehicule === "service" ? "🚐" : "🚗"}</span><div class="m"><b>${esc(x.km)} km</b> <span class="petit" style="display:inline">· ${x.allerRetour ? "aller-retour" : "aller simple"}${x.vehicule === "service" ? " · véhicule de service (pas d'indemnités)" : ""}</span>
+  const itemTrajet = (x) => `<div class="item"><span class="ic">${x.vehicule === "service" ? "🚐" : "🚗"}</span><div class="m"><b>${esc(kmEffectif(x, tickets))} km</b>${x.vehicule !== "service" && parAutoroute(x, tickets) ? ` <span class="badge cloturee" style="text-transform:none">🛣️ par l'autoroute (péage)</span>` : ""} <span class="petit" style="display:inline">· ${x.allerRetour ? "aller-retour" : "aller simple"}${x.vehicule === "service" ? " · véhicule de service (pas d'indemnités)" : ""}</span>
       <span class="petit">${esc(x.depart?.label)} → ${esc(x.arrivee?.label)}</span><span class="petit">${esc(x.nature)}</span></div>
       <button class="x" data-sup-trajet="${x.id}" title="Supprimer">✕</button></div>`;
   function itemTicket(k) {
@@ -443,8 +443,8 @@
       if (!s.depart || !s.arrivee) { boiteKm.innerHTML = "🧭 Indiquez l'arrivée : le kilométrage s'affiche ici."; return; }
       const j = ++jeton; boiteKm.innerHTML = "⏳ Calcul de l'itinéraire…";
       try {
-        const r = await distanceKm(s.depart, s.arrivee); if (j !== jeton) return;
-        s.kmAller = r.km; s.source = r.source; s.km = fo.ar.checked ? r.km * 2 : r.km;
+        const [r, auto] = await Promise.all([distanceKm(s.depart, s.arrivee), distanceKmAutoroute(s.depart, s.arrivee).catch(() => null)]); if (j !== jeton) return;
+        s.kmAller = r.km; s.source = r.source; s.km = fo.ar.checked ? r.km * 2 : r.km; s.kmAllerAutoroute = auto && auto > r.km ? auto : null;
         boiteKm.innerHTML = `<b>${s.km} km</b> ${fo.ar.checked ? `aller-retour (2 × ${r.km} km)` : "aller simple"}<br><span class="petit">${fo.vehicule.value === "service" ? "Véhicule de service : trajet déclaré pour le contrôle, sans indemnités km." : `Calcul automatique, trajet le plus court (${esc(r.source)}).`}</span>`;
         ok.disabled = false;
       } catch (x) { if (j === jeton) boiteKm.innerHTML = `<span class="err">Calcul impossible : ${esc(x.message)}.</span>`; }
@@ -460,7 +460,7 @@
       if (!fo.nature.value.trim()) { err.textContent = "Indiquez le motif de la mission."; return; }
       if (s.kmAller > 1400) { err.textContent = `Trajet de ${s.kmAller} km : vérifiez l'adresse d'arrivée (commune en double ? outre-mer ?).`; return; }
       if (s.kmAller > 400 && !confirm(`Trajet de ${s.kmAller} km aller. L'adresse d'arrivée est-elle la bonne ?\n${s.arrivee?.label || ""}`)) return;
-      const v = { uid, lien: token, noteId: note.id, mois: note.mois, date: fo.date.value, depart: s.depart, arrivee: s.arrivee, allerRetour: fo.ar.checked, vehicule: fo.vehicule.value, kmAller: s.kmAller, km: s.km, source: s.source, nature: fo.nature.value.trim().slice(0, 200), creeLe: Date.now() };
+      const v = { uid, lien: token, noteId: note.id, mois: note.mois, date: fo.date.value, depart: s.depart, arrivee: s.arrivee, allerRetour: fo.ar.checked, vehicule: fo.vehicule.value, kmAller: s.kmAller, ...(s.kmAllerAutoroute ? { kmAllerAutoroute: s.kmAllerAutoroute } : {}), km: s.km, source: s.source, nature: fo.nature.value.trim().slice(0, 200), creeLe: Date.now() };
       ok.disabled = true;
       try { const r = await addDoc(collection(db, "notes-frais-trajets"), v); trajets.push({ id: r.id, ...v }); f.fermer(); rendreNote(); }
       catch (x) { console.error(x); err.textContent = "Enregistrement impossible (connexion ?)."; ok.disabled = false; }
