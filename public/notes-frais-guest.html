@@ -6,61 +6,108 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Groupe Établières">
 <meta property="og:title" content="Notes de frais – Groupe Établières">
-<meta property="og:description" content="Déplacements, péages, carburant : saisissez vos frais, l'appli calcule les kilomètres et lit vos tickets, puis génère la note de frais CG01 en PDF.">
+<meta property="og:description" content="Créez votre note de frais de déplacements : kilomètres calculés automatiquement, tickets lus par l'IA, formulaire CG01 prêt pour Zeendoc.">
 <meta property="og:image" content="https://service-maintenance-et-menage.web.app/img/og-acces-prestataire.png">
 <meta name="description" content="Notes de frais de déplacements du Groupe Établières (formulaire CG01).">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#1f3a5f">
 <title>Notes de frais — Groupe Établières</title>
 <meta name="robots" content="noindex">
 <style>
-  :root { --bg:#f4f1ea; --carte:#fff; --txt:#1d2433; --doux:#5b6475; --ligne:#dcd6c8; --accent:#1f5f8b; --ok:#1e7a46; --urg:#b3261e; --or:#c9a227; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#141821; --carte:#1d2330; --txt:#eef1f6; --doux:#a6afc0; --ligne:#323a4b; --accent:#6db3e8; --ok:#5cc98a; --urg:#ff8a80; } }
-  * { box-sizing: border-box; }
+  :root { --bg:#f3f5f8; --carte:#fff; --txt:#172033; --doux:#667085; --ligne:#e4e7ec; --bleu:#1f3a5f; --accent:#2563a8; --ok:#16794a; --okc:#e7f5ee; --urg:#b42318; --urgc:#fdecea; --or:#b7791f; --orc:#fdf4e3; --ombre:0 1px 2px rgba(16,24,40,.06),0 4px 14px rgba(16,24,40,.06); }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f141c; --carte:#18202c; --txt:#eef1f6; --doux:#98a2b3; --ligne:#2a3444; --bleu:#2b4c78; --accent:#6aa7ec; --ok:#4cc38a; --okc:#173426; --urg:#ff8a80; --urgc:#3a1d1b; --or:#f0b75a; --orc:#3a2c14; } }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   [hidden] { display:none !important; }
   body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
-  main { max-width:620px; margin:0 auto; padding:20px 16px 60px; }
-  header .logo { display:block; height:54px; margin:0 0 8px; }
-  header small { color:var(--accent); font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px; }
-  h1 { margin:4px 0 4px; font-size:24px; }
-  h2 { font-size:17px; margin:0 0 10px; display:flex; align-items:center; gap:8px; }
-  h2 span { flex:1; }
-  .sous { color:var(--doux); margin:0 0 16px; }
-  .carte { background:var(--carte); border:1px solid var(--ligne); border-radius:14px; padding:16px; margin-bottom:14px; }
-  label { display:block; font-weight:600; font-size:14px; margin:0 0 12px; position:relative; }
-  input, select, textarea { display:block; width:100%; margin-top:5px; padding:11px 12px; border:1px solid var(--ligne); border-radius:10px; background:var(--bg); color:var(--txt); font:inherit; }
-  input[type=checkbox] { display:inline; width:auto; margin:0 8px 0 0; }
+  main { max-width:640px; margin:0 auto; padding:16px 16px 120px; }
+  button { font:inherit; cursor:pointer; }
+  .entete { display:flex; align-items:center; gap:12px; margin:4px 0 18px; }
+  .entete img { height:40px; }
+  .entete .t { flex:1; line-height:1.2; }
+  .entete small { display:block; color:var(--doux); font-size:12px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; }
+  .entete b { font-size:18px; }
+  .rond { width:40px; height:40px; border-radius:50%; border:1px solid var(--ligne); background:var(--carte); color:var(--txt); font-size:18px; display:grid; place-items:center; flex:none; }
+  h1 { font-size:26px; margin:0 0 4px; letter-spacing:-.01em; }
+  h2 { font-size:13px; margin:26px 0 10px; color:var(--doux); text-transform:uppercase; letter-spacing:.06em; }
+  .sous { color:var(--doux); margin:0 0 18px; }
+  .carte { background:var(--carte); border:1px solid var(--ligne); border-radius:18px; padding:16px; box-shadow:var(--ombre); margin-bottom:12px; }
+  .grosbtn { display:flex; align-items:center; gap:14px; width:100%; text-align:left; background:var(--bleu); color:#fff; border:0; border-radius:20px; padding:20px; box-shadow:0 8px 24px rgba(31,58,95,.25); }
+  .grosbtn .ic { width:52px; height:52px; border-radius:16px; background:rgba(255,255,255,.16); display:grid; place-items:center; font-size:26px; flex:none; }
+  .grosbtn b { display:block; font-size:19px; }
+  .grosbtn span { font-size:14px; opacity:.9; }
+  .note { display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:var(--carte); border:1px solid var(--ligne); border-radius:16px; padding:14px; margin-bottom:10px; color:var(--txt); box-shadow:var(--ombre); }
+  .note .ic { width:42px; height:42px; border-radius:12px; display:grid; place-items:center; font-size:20px; flex:none; background:var(--bg); }
+  .note .m { flex:1; min-width:0; }
+  .note .m b { display:block; text-transform:capitalize; }
+  .note .p { text-align:right; font-weight:700; white-space:nowrap; }
+  .badge { display:inline-block; font-size:11px; font-weight:700; border-radius:20px; padding:2px 8px; text-transform:uppercase; letter-spacing:.04em; }
+  .badge.brouillon { background:var(--orc); color:var(--or); }
+  .badge.cloturee { background:var(--okc); color:var(--ok); }
+  .badge.test { background:var(--urgc); color:var(--urg); }
+  .vide { text-align:center; color:var(--doux); padding:22px 10px; font-size:14px; }
+  .vide .ic { font-size:34px; display:block; margin-bottom:6px; }
+  .barre { display:flex; align-items:center; gap:12px; margin:0 0 14px; }
+  .barre .t { flex:1; }
+  .barre .t b { display:block; font-size:20px; }
+  .tuiles { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .tuiles div { background:var(--bg); border-radius:12px; padding:10px 6px; text-align:center; }
+  .tuiles small { display:block; color:var(--doux); font-size:12px; }
+  .tuiles b { font-size:16px; }
+  .total { display:flex; justify-content:space-between; align-items:baseline; margin-top:12px; padding-top:12px; border-top:1px solid var(--ligne); }
+  .total b { font-size:24px; }
+  .actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:14px 0 6px; }
+  .action { background:var(--carte); border:1.5px solid var(--accent); color:var(--accent); border-radius:16px; padding:16px 10px; font-weight:700; display:grid; gap:4px; justify-items:center; box-shadow:var(--ombre); }
+  .action span { font-size:26px; }
+  .jour { font-size:13px; font-weight:700; color:var(--doux); margin:18px 2px 6px; }
+  .jour::first-letter { text-transform:uppercase; }
+  .item { display:flex; gap:12px; align-items:flex-start; background:var(--carte); border:1px solid var(--ligne); border-radius:14px; padding:12px; margin-bottom:8px; }
+  .item .ic { width:40px; height:40px; border-radius:10px; background:var(--bg); display:grid; place-items:center; font-size:19px; flex:none; }
+  .item img { width:46px; height:46px; object-fit:cover; border-radius:10px; flex:none; border:1px solid var(--ligne); cursor:zoom-in; }
+  .item .m { flex:1; min-width:0; font-size:14px; }
+  .item .m b { font-size:15px; }
+  .item .m .petit { display:block; }
+  .item .p { font-weight:700; white-space:nowrap; }
+  .item .x { background:none; border:0; color:var(--doux); font-size:18px; padding:0 2px; }
+  .petit { color:var(--doux); font-size:13px; }
+  .alerte { display:block; color:var(--urg); font-size:12px; font-weight:600; margin-top:3px; }
+  .ia { color:var(--or); font-size:12px; font-weight:700; display:block; }
+  .pied { position:fixed; left:0; right:0; bottom:0; background:color-mix(in srgb,var(--carte) 94%,transparent); backdrop-filter:blur(10px); border-top:1px solid var(--ligne); padding:12px 16px calc(12px + env(safe-area-inset-bottom)); z-index:20; }
+  .pied > div { max-width:640px; margin:0 auto; display:flex; gap:10px; align-items:center; }
+  .pied .resume { flex:1; font-size:13px; color:var(--doux); line-height:1.25; }
+  .pied .resume b { display:block; font-size:18px; color:var(--txt); }
+  .btn { padding:14px 18px; border:0; border-radius:14px; background:var(--accent); color:#fff; font-weight:700; font-size:16px; }
+  .btn.vert { background:var(--ok); }
+  .btn.large { width:100%; }
+  .btn:disabled { opacity:.45; }
+  .btn2 { padding:12px 14px; border:1px solid var(--ligne); border-radius:12px; background:var(--carte); color:var(--txt); font-weight:600; font-size:15px; }
+  .lien { background:none; border:0; color:var(--accent); font-size:14px; font-weight:600; padding:0; }
+  .lien.rouge { color:var(--urg); }
+  label { display:block; font-weight:600; font-size:14px; margin:0 0 14px; position:relative; }
+  input, select { display:block; width:100%; margin-top:6px; padding:12px; border:1px solid var(--ligne); border-radius:12px; background:var(--bg); color:var(--txt); font:inherit; }
+  input[type=checkbox] { display:inline; width:22px; height:22px; margin:0 10px 0 0; accent-color:var(--accent); flex:none; }
   .case { display:flex; align-items:center; font-weight:500; }
   .deux { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-  .btn { width:100%; padding:14px; border:0; border-radius:12px; background:var(--accent); color:#fff; font:inherit; font-weight:700; font-size:17px; cursor:pointer; }
-  .btn.vert { background:var(--ok); }
-  .btn:disabled { opacity:.55; }
-  .btn2 { padding:9px 13px; border:1px solid var(--ligne); border-radius:10px; background:var(--bg); color:var(--txt); font:inherit; font-size:14px; font-weight:600; cursor:pointer; }
-  .rang { display:flex; gap:8px; flex-wrap:wrap; }
-  .rang .btn2 { flex:1; }
-  .lien { background:none; border:0; color:var(--accent); font:inherit; font-size:14px; text-decoration:underline; cursor:pointer; padding:0; }
   .err { color:var(--urg); font-weight:600; font-size:14px; }
-  .petit { color:var(--doux); font-size:13px; }
-  .sugg { position:absolute; left:0; right:0; top:100%; z-index:5; background:var(--carte); border:1px solid var(--ligne); border-radius:10px; box-shadow:0 8px 20px rgba(0,0,0,.15); overflow:hidden; }
-  .sugg button { display:block; width:100%; text-align:left; padding:10px 12px; border:0; border-top:1px solid var(--ligne); background:none; color:var(--txt); font:inherit; font-size:14px; cursor:pointer; }
+  .sugg { position:absolute; left:0; right:0; top:100%; z-index:5; background:var(--carte); border:1px solid var(--ligne); border-radius:12px; box-shadow:0 10px 24px rgba(0,0,0,.16); overflow:hidden; }
+  .sugg button { display:block; width:100%; text-align:left; padding:12px; border:0; border-top:1px solid var(--ligne); background:none; color:var(--txt); font-size:14px; }
   .sugg button:first-child { border-top:0; }
-  .km { margin:4px 0 12px; padding:10px 12px; border-radius:10px; background:color-mix(in srgb,var(--accent) 10%,transparent); font-size:14px; }
-  .km b { font-size:18px; }
-  .ligne { border-top:1px solid var(--ligne); padding:10px 0; display:flex; gap:10px; align-items:flex-start; font-size:14px; }
-  .ligne:first-of-type { border-top:0; }
-  .ligne > div { flex:1; min-width:0; }
-  .ligne img { width:58px; height:58px; object-fit:cover; border-radius:8px; border:1px solid var(--ligne); flex:none; }
-  .ligne .x { background:none; border:0; color:var(--doux); font-size:18px; cursor:pointer; padding:0 4px; }
-  .ticket-edit { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:6px; }
-  .ticket-edit input, .ticket-edit select { margin:0; padding:7px 9px; font-size:14px; }
-  .ticket-edit .large { grid-column:1/-1; }
-  .tot { display:grid; grid-template-columns:1fr auto; gap:4px 12px; font-size:15px; }
-  .tot b { text-align:right; }
-  .tot .gros { font-size:18px; border-top:1px solid var(--ligne); padding-top:6px; }
-  .ia { font-size:12px; font-weight:700; color:var(--or); }
-  canvas.sig { width:100%; height:140px; border:1px dashed var(--doux); border-radius:10px; background:#fff; touch-action:none; display:block; }
-  .moisbar { display:flex; gap:8px; align-items:center; }
-  .moisbar input { margin:0; }
-  .envoye { color:var(--ok); font-weight:700; font-size:13px; }
+  .km { margin:-4px 0 14px; padding:12px; border-radius:12px; background:color-mix(in srgb,var(--accent) 10%,transparent); font-size:14px; }
+  .km b { font-size:20px; }
+  .voile { position:fixed; inset:0; z-index:50; background:rgba(15,20,28,.5); display:flex; align-items:flex-end; justify-content:center; animation:fondu .15s; }
+  .feuille { background:var(--carte); width:100%; max-width:640px; max-height:92vh; overflow:auto; border-radius:22px 22px 0 0; padding:8px 18px calc(20px + env(safe-area-inset-bottom)); animation:monte .2s ease-out; }
+  .feuille .poignee { width:42px; height:5px; border-radius:3px; background:var(--ligne); margin:4px auto 12px; }
+  .feuille h3 { font-size:20px; margin:0 0 4px; }
+  .choix { display:grid; gap:10px; margin:16px 0 10px; }
+  .choix button { display:flex; gap:14px; align-items:center; text-align:left; padding:16px; border:1px solid var(--ligne); border-radius:16px; background:var(--bg); color:var(--txt); }
+  .choix button > span:first-child { font-size:28px; }
+  .choix button b { display:block; }
+  .choix button small { color:var(--doux); }
+  @keyframes monte { from { transform:translateY(40px); opacity:.4; } }
+  @keyframes fondu { from { opacity:0; } }
+  canvas.sig { width:100%; height:150px; border:1.5px dashed var(--doux); border-radius:14px; background:#fff; touch-action:none; display:block; }
+  .bandeau-test { background:var(--urgc); color:var(--urg); border-radius:12px; padding:10px 12px; font-size:13px; font-weight:600; margin-bottom:14px; }
+  .succes { text-align:center; padding:26px 16px; }
+  .succes .ic { font-size:56px; }
 </style>
 </head>
 <body>
@@ -69,58 +116,71 @@
   import { auth, db } from "./js/firebase-init.js";
   import { signInAnonymously, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
   import { doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, collection, query, where } from "./js/firestore-compte.js";
-  import { ASSOCIATIONS, STATUTS, SITES_PAR_ASSO, TYPES_TICKET, ICONES_TICKET, TARIF_KM, chercherAdresses, pointerSurCarte, distanceKm, totaux, euros, nomMois, genererPdf, livrerPdf, fichierEnImages, dateExif, dateHeure, brouillonZeendoc, empreinte, alertesTicket } from "./js/notes-frais-cg01.js";
+  import { ASSOCIATIONS, STATUTS, SITES_PAR_ASSO, TYPES_TICKET, ICONES_TICKET, chercherAdresses, pointerSurCarte, distanceKm, totaux, euros, nomMois, genererPdf, livrerPdf, fichierEnImages, dateExif, dateHeure, brouillonZeendoc, empreinte, alertesTicket } from "./js/notes-frais-cg01.js";
 
-  // Lien court …/nf/CODE (ou notes-frais-guest.html?l=CODE).
+  // Adresse : lien …/nf/CODE, ou ?l=CODE, ou ?interne=1 (depuis l'appli / SSO).
   const PARAMS = new URLSearchParams(location.search);
   let token = PARAMS.get("l") || (location.pathname.match(/^\/nf\/([A-Za-z0-9_-]+)/) || [])[1] || null;
-  const INTERNE_APPLI = window.top !== window; // affiché dans la tuile de l'appli
-  const INTERNE = PARAMS.get("interne") === "1"; // ouvert depuis l'appli (compte de l'appli ou SSO)
-  
+  const INTERNE = PARAMS.get("interne") === "1";
+  const DANS_APPLI = window.top !== window;
   const app = document.getElementById("app");
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const RE_IMG = /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/i;
   const imgSure = (v) => RE_IMG.test(String(v || "")) ? v : "";
   const moisCourant = () => new Date().toISOString().slice(0, 7);
-  const frDate = (iso) => iso ? new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit" }) : "date ?";
-  const TETE = `<header><img src="img/logo-etablieres-transparent.png" alt="Groupe Établières" class="logo"><small>Groupe Établières · Notes de frais</small>`;
-  let lien = null, profil = null, uid = null, mois = moisCourant(), trajets = [], tickets = [], notes = [];
-  let saisie = null; // déplacement en cours de saisie
+  const frJour = (iso) => iso ? new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }) : "";
+  const frCourt = (iso) => iso ? new Date(iso + "T12:00:00").toLocaleDateString("fr-FR") : "";
+  const mobile = () => matchMedia("(pointer: coarse)").matches;
+  const pl = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 
-  const erreur = (m) => { app.innerHTML = `${TETE}<h1>Lien indisponible</h1></header><div class="carte"><p>${m}</p></div>`; };
+  let lien = null, profil = null, uid = null, notes = [], note = null, trajets = [], tickets = [];
 
-  if (!token && !INTERNE) erreur("Ce lien est incomplet. Demandez le lien au service généraux / maintenance.");
+  const entete = (droite = "") => `<div class="entete"><img src="img/logo-etablieres-transparent.png" alt="Groupe Établières"><div class="t"><small>Groupe Établières</small><b>Notes de frais</b></div>${droite}</div>
+    ${lien?.test ? `<div class="bandeau-test">🧪 Version d'essai : les notes faites ici sont des exercices, elles ne partent pas dans Zeendoc.</div>` : ""}`;
+  const erreur = (m) => { app.innerHTML = `${entete()}<div class="carte"><h1 style="font-size:20px">Lien indisponible</h1><p>${m}</p></div>`; };
+
+  if (!token && !INTERNE) erreur("Ce lien est incomplet. Demandez le lien au service maintenance du Groupe Établières.");
   else onAuthStateChanged(auth, async (user) => {
     if (!user) { try { await signInAnonymously(auth); } catch { erreur("Connexion impossible. Vérifiez votre connexion internet et réessayez."); } return; }
     uid = user.uid;
     if (!token) {
       try { const q = await getDocs(query(collection(db, "liens-notefrais"), where("interne", "==", true))); token = q.docs.find(d => d.data().actif !== false)?.id || null; } catch { }
-      if (!token) { erreur("Les notes de frais ne sont pas encore ouvertes. Contactez le service maintenance du Groupe Établières."); return; }
+      if (!token) { erreur("Les notes de frais ne sont pas encore ouvertes."); return; }
     }
     try { const s = await getDoc(doc(db, "liens-notefrais", token)); lien = s.exists() ? s.data() : null; }
     catch { erreur("Connexion impossible. Réessayez dans un instant."); return; }
     if (!lien) { erreur("Ce lien n'existe pas ou plus."); return; }
     if (lien.actif === false) { erreur("Ce lien a été désactivé. Contactez le service maintenance du Groupe Établières."); return; }
     try { const p = await getDoc(doc(db, "notes-frais-profils", uid)); profil = p.exists() ? p.data() : null; } catch { profil = null; }
-    if (!profil) ecranProfil(true); else await chargerMois();
+    if (!profil) ecranProfil(true); else await accueil();
   });
 
-  // ---------- Champ adresse : recherche (adresse ou lieu) puis pointage sur la carte ----------
-  function champAdresse(input, onChoix, titre = "Pointez l'endroit exact") {
-    let minuteur = null, boite = null, courant = null;
+  // =================== Feuille (fenêtre qui monte du bas) ===================
+  function feuille(html) {
+    const v = document.createElement("div"); v.className = "voile";
+    v.innerHTML = `<div class="feuille" role="dialog"><div class="poignee"></div>${html}</div>`;
+    const fermer = () => v.remove();
+    v.addEventListener("click", (e) => { if (e.target === v) fermer(); });
+    document.body.appendChild(v);
+    v.querySelectorAll("[data-fermer]").forEach(b => b.addEventListener("click", fermer));
+    return { el: v.querySelector(".feuille"), fermer };
+  }
+
+  // =================== Champ adresse : recherche puis pointage sur carte ===================
+  function champAdresse(input, onChoix, titre, initiale = null) {
+    let minuteur = null, boite = null, courant = initiale;
     const fermer = () => { boite?.remove(); boite = null; };
     const pointer = async (a) => {
       fermer();
       let r; try { r = await pointerSurCarte(a, { titre }); } catch (x) { alert(x.message); return; }
       if (!r) return;
-      courant = r; input.value = r.label; input.dataset.choisie = "1"; onChoix(r);
+      courant = r; input.value = r.label; onChoix(r);
     };
-    const btn = document.createElement("button"); btn.type = "button"; btn.className = "lien"; btn.style.cssText = "margin-top:6px;font-weight:600";
+    const btn = document.createElement("button"); btn.type = "button"; btn.className = "lien"; btn.style.marginTop = "6px";
     btn.textContent = "🗺️ Pointer sur la carte"; input.insertAdjacentElement("afterend", btn);
-    btn.addEventListener("click", () => pointer(courant || (input.dataset.choisie && input.__adresse) || profil?.adresse || null));
+    btn.addEventListener("click", () => pointer(courant || profil?.adresse || null));
     input.addEventListener("input", () => {
-      input.dataset.choisie = ""; courant = null; onChoix(null);
-      clearTimeout(minuteur);
+      courant = null; onChoix(null); clearTimeout(minuteur);
       minuteur = setTimeout(async () => {
         let l = []; try { l = await chercherAdresses(input.value); } catch { }
         fermer(); if (!l.length || document.activeElement !== input) return;
@@ -134,318 +194,369 @@
     input.addEventListener("blur", () => setTimeout(fermer, 150));
   }
 
-  // ---------- Première connexion / mes informations ----------
+  // =================== Profil (première connexion / mes informations) ===================
   function ecranProfil(premiere) {
     const dn = String(auth.currentUser?.displayName || "").trim().split(/\s+/);
     const p = profil || (auth.currentUser && !auth.currentUser.isAnonymous && dn[0] ? { prenom: dn.slice(0, -1).join(" ") || dn[0], nom: dn.length > 1 ? dn[dn.length - 1] : "" } : {});
     let adresse = p.adresse || null;
     const asso = p.association || "ECOLE";
-    app.innerHTML = `${TETE}<h1>${premiere ? "Bienvenue" : "Mes informations"}</h1>
-      <p class="sous">${premiere ? "Première connexion : indiquez vos informations, elles seront reprises sur chaque note de frais (formulaire CG01)." : "Ces informations sont reprises sur vos notes de frais."}</p></header>
+    app.innerHTML = `${entete(premiere ? "" : `<button class="rond" id="fp-ret" title="Retour">←</button>`)}
+      <h1>${premiere ? "Bienvenue 👋" : "Mes informations"}</h1>
+      <p class="sous">${premiere ? "Une seule fois : ces informations seront reprises sur toutes vos notes de frais (formulaire CG01)." : "Reprises sur vos prochaines notes de frais."}</p>
       <form id="fp" class="carte" autocomplete="on">
-        <div class="deux"><label>Prénom *<input name="prenom" required autocomplete="given-name" value="${esc(p.prenom)}"></label>
-        <label>Nom *<input name="nom" required autocomplete="family-name" value="${esc(p.nom)}"></label></div>
-        <label>Association *<select name="association">${ASSOCIATIONS.map(a => `<option ${a === asso ? "selected" : ""}>${a}</option>`).join("")}</select></label>
-        <label>Statut *<select name="statut">${Object.entries(STATUTS).map(([k, v]) => `<option value="${k}" ${(p.statut || "salarie_prive") === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
-        <label>Site (case cochée sur le formulaire)<select name="site" id="fp-site"></select></label>
-        <label>Adresse de départ habituelle *<input id="fp-adr" autocomplete="off" placeholder="Adresse ou lieu, ex. 21 chemin du Vieux Renard Challans" value="${esc(p.adresse?.label)}">
-          <span class="petit">Proposée par défaut comme départ de chaque déplacement.</span></label>
+        <div class="deux"><label>Prénom<input name="prenom" required autocomplete="given-name" value="${esc(p.prenom)}"></label>
+        <label>Nom<input name="nom" required autocomplete="family-name" value="${esc(p.nom)}"></label></div>
+        <label>Association<select name="association">${ASSOCIATIONS.map(a => `<option ${a === asso ? "selected" : ""}>${a}</option>`).join("")}</select></label>
+        <label>Statut<select name="statut">${Object.entries(STATUTS).map(([k, v]) => `<option value="${k}" ${(p.statut || "salarie_prive") === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+        <label>Site<select name="site" id="fp-site"></select></label>
+        <label>Adresse de départ habituelle<input id="fp-adr" autocomplete="off" placeholder="ex. 21 chemin du Vieux Renard Challans" value="${esc(p.adresse?.label)}">
+          <span class="petit" style="display:block;font-weight:400;margin-top:4px">Votre lieu de travail habituel : proposé comme départ de chaque déplacement.</span></label>
         <label class="case"><input type="checkbox" name="virement" ${p.virement ? "checked" : ""}>Remboursement par virement (RIB à joindre)</label>
         <p class="err" id="fp-err"></p>
-        <button class="btn">${premiere ? "Continuer" : "Enregistrer"}</button>
-        ${premiere ? "" : `<p style="text-align:center;margin:12px 0 0"><button type="button" class="lien" id="fp-ann">Annuler</button></p>`}
+        <button class="btn large">${premiere ? "Continuer" : "Enregistrer"}</button>
       </form>`;
     const f = document.getElementById("fp"), selSite = document.getElementById("fp-site");
-    const majSites = () => { const l = SITES_PAR_ASSO[f.association.value] || []; selSite.innerHTML = `<option value="">— Aucun —</option>` + l.map(s => `<option ${s === p.site ? "selected" : ""}>${esc(s)}</option>`).join(""); };
+    const majSites = () => { const l = SITES_PAR_ASSO[f.association.value] || []; selSite.innerHTML = `<option value="">— Aucun —</option>` + l.map(x => `<option ${x === p.site ? "selected" : ""}>${esc(x)}</option>`).join(""); };
     majSites(); f.association.addEventListener("change", majSites);
-    const adr = document.getElementById("fp-adr"); if (adresse) { adr.dataset.choisie = "1"; adr.__adresse = adresse; }
-    champAdresse(adr, (a) => { adresse = a; }, "Pointez votre adresse de départ habituelle");
-    document.getElementById("fp-ann")?.addEventListener("click", rendre);
+    champAdresse(document.getElementById("fp-adr"), (a) => { adresse = a; }, "Pointez votre lieu de départ habituel", adresse);
+    document.getElementById("fp-ret")?.addEventListener("click", accueil);
     f.addEventListener("submit", async (e) => {
       e.preventDefault();
       const err = document.getElementById("fp-err");
       if (!f.prenom.value.trim() || !f.nom.value.trim()) { err.textContent = "Merci d'indiquer prénom et nom."; return; }
-      if (!adresse) { err.textContent = "Choisissez l'adresse de départ dans la liste puis validez le point sur la carte."; return; }
+      if (!adresse) { err.textContent = "Choisissez l'adresse dans la liste, puis validez le point sur la carte."; return; }
       const v = { uid, lien: token, ...(auth.currentUser?.email ? { email: auth.currentUser.email.toLowerCase() } : {}), prenom: f.prenom.value.trim(), nom: f.nom.value.trim(), association: f.association.value, statut: f.statut.value, site: f.site.value, adresse, virement: f.virement.checked, majLe: Date.now(), ...(premiere ? { creeLe: Date.now() } : {}) };
       const b = f.querySelector(".btn"); b.disabled = true;
-      try { await setDoc(doc(db, "notes-frais-profils", uid), v, { merge: true }); profil = { ...(profil || {}), ...v }; await chargerMois(); }
+      try { await setDoc(doc(db, "notes-frais-profils", uid), v, { merge: true }); profil = { ...(profil || {}), ...v }; await accueil(); }
       catch (x) { console.error(x); err.textContent = "Enregistrement impossible (connexion ?)."; b.disabled = false; }
     });
   }
 
-  // ---------- Données du mois ----------
-  async function chargerMois() {
-    app.innerHTML = `${TETE}<h1>Notes de frais</h1></header><p class="petit">Chargement…</p>`;
-    try {
-      const [a, b, c] = await Promise.all([
-        getDocs(query(collection(db, "notes-frais-trajets"), where("uid", "==", uid), where("mois", "==", mois))),
-        getDocs(query(collection(db, "notes-frais-tickets"), where("uid", "==", uid), where("mois", "==", mois))),
-        getDocs(query(collection(db, "notes-frais-notes"), where("uid", "==", uid))),
-      ]);
-      // Seules les lignes pas encore clôturées forment la note en cours.
-      trajets = a.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => !x.noteId);
-      tickets = b.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => !x.noteId);
-      notes = c.docs.map(d => ({ id: d.id, ...d.data() })).sort((x, y) => (y.le || 0) - (x.le || 0));
-    } catch (x) { console.error(x); trajets = []; tickets = []; notes = []; }
-    rendre();
+  // =================== Accueil : mes notes ===================
+  async function chargerNotes() {
+    try { const c = await getDocs(query(collection(db, "notes-frais-notes"), where("uid", "==", uid))); notes = c.docs.map(d => ({ id: d.id, ...d.data() })); }
+    catch (x) { console.error(x); notes = []; }
   }
+  const carteNote = (n) => `<button class="note" data-note="${esc(n.id)}"><span class="ic">${n.statut === "brouillon" ? "📝" : "✅"}</span>
+    <span class="m"><b>${esc(nomMois(n.mois))}</b>${n.statut === "brouillon" ? `<span class="badge brouillon">En cours</span>` : `<span class="badge cloturee">Clôturée le ${esc(new Date(n.le).toLocaleDateString("fr-FR"))}</span>`}${n.test ? ` <span class="badge test">Essai</span>` : ""}</span>
+    <span class="p">${n.statut === "brouillon" ? "›" : esc(euros(n.total))}</span></button>`;
 
-  function rendre() {
-    const t = totaux(trajets, tickets);
-    const tr = [...trajets].sort((x, y) => String(x.date).localeCompare(String(y.date)));
-    const tk = [...tickets].sort((x, y) => String(x.date || "9").localeCompare(String(y.date || "9")) || (x.creeLe || 0) - (y.creeLe || 0));
-    const closesMois = notes.filter(n => n.mois === mois);
-    app.innerHTML = `${TETE}<h1>Notes de frais</h1>
-      <p class="sous">👤 <b>${esc(profil.prenom)} ${esc(String(profil.nom).toUpperCase())}</b> · ${esc(profil.association)} <button class="lien" id="b-profil">✏️ Mes informations</button>${auth.currentUser && !auth.currentUser.isAnonymous && !INTERNE_APPLI ? ` · <button class="lien" id="b-deco">Se déconnecter</button>` : ""}</p></header>
-      <div class="carte"><div class="moisbar"><b style="white-space:nowrap">📅 Mois</b><input type="month" id="mois" value="${mois}"></div>
-        ${closesMois.length ? `<p class="envoye" style="margin:8px 0 0">✓ ${closesMois.length > 1 ? `${closesMois.length} notes déjà clôturées` : "Une note déjà clôturée"} pour ce mois (voir l'historique). Ce que vous ajoutez ici forme une nouvelle note.</p>` : ""}</div>
-
-      <div class="carte"><h2><span>🚗 Déplacements</span></h2>
-        ${tr.length ? tr.map(x => `<div class="ligne"><div><b>${esc(frDate(x.date))}</b> · ${esc(x.km)} km ${x.allerRetour ? "A/R" : "aller"}<br>${esc(x.depart?.label || x.depart?.ville)}<br>→ ${esc(x.arrivee?.label || x.arrivee?.ville)}<br><span class="petit">${esc(x.nature)}</span></div><button class="x" data-sup-trajet="${x.id}" title="Supprimer">✕</button></div>`).join("") : `<p class="petit">Aucun déplacement ce mois-ci.</p>`}
-        <div id="form-trajet"></div>
-        <button class="btn2" id="b-trajet" style="width:100%;margin-top:8px">➕ Ajouter un déplacement</button>
-      </div>
-
-      <div class="carte"><h2><span>🧾 Tickets (péage, carburant, parking…)</span></h2>
-        <p class="petit" style="margin-top:-4px">Prenez vos tickets en photo ou importez-les (plusieurs à la fois) : l'IA lit le montant, la date, l'heure et le détail. Pour la sécurité, ces informations ne se saisissent pas à la main.</p>
-        <div id="liste-tickets">${tk.length ? tk.map(ligneTicket).join("") : `<p class="petit">Aucun ticket ce mois-ci.</p>`}</div>
-        <div class="rang" style="margin-top:8px"><button class="btn2" id="b-photo">📷 Prendre en photo</button><button class="btn2" id="b-import">📎 Importer (photos, PDF)</button></div>
-        <input type="file" id="f-photo" accept="image/*" capture="environment" hidden>
-        <input type="file" id="f-import" accept="image/*,application/pdf" multiple hidden>
-        <p class="err" id="t-err"></p>
-      </div>
-
-      <div class="carte"><h2><span>💶 Total du mois</span></h2>
-        <div class="tot"><span>Kilomètres</span><b>${t.km} km</b><span>Indemnités km (${String(TARIF_KM).replace(".", ",")} €/km)</span><b>${euros(t.indemnites)}</b><span>Frais annexes (tickets)</span><b>${euros(t.frais)}</b><span class="gros">Total estimé</span><b class="gros">${euros(t.total)}</b></div>
-      </div>
-
-      <div class="carte"><h2><span>✍️ Signature du demandeur</span>${profil.signature ? `<button class="lien" id="sig-eff">Effacer</button>` : ""}</h2>
-        ${imgSure(profil.signature) ? `<img src="${imgSure(profil.signature)}" alt="Signature" style="max-width:100%;height:90px;object-fit:contain;background:#fff;border-radius:8px">` : `<canvas class="sig" id="sig"></canvas><div class="rang" style="margin-top:8px"><button class="btn2" id="sig-ok">✓ Garder cette signature</button><button class="btn2" id="sig-raz">Recommencer</button></div><p class="petit">Facultatif : signez avec le doigt, elle sera posée dans la case « Signature du demandeur ».</p>`}
-      </div>
-
-      <p class="err" id="pdf-err"></p>
-      <button class="btn vert" id="b-pdf" ${tr.length || tk.length ? "" : "disabled"}>📄 Générer et clôturer la note (PDF pour Zeendoc)</button>
-      <p class="petit" style="text-align:center">Formulaire officiel CG01, suivi des justificatifs. Une fois générée, la note est clôturée et ne peut plus être modifiée ; vous la retrouvez dans l'historique.</p>
-
-      <div class="carte" style="margin-top:18px"><h2><span>🗂️ Mes notes de frais</span></h2>
-        ${notes.length ? notes.map(n => `<div class="ligne"><div><b>${esc(nomMois(n.mois))}</b>${n.numero > 1 ? ` <span class="petit">(note n° ${n.numero})</span>` : ""} · ${esc(String(n.km || 0))} km · <b>${esc(euros(n.total))}</b><br><span class="petit">Clôturée le ${esc(new Date(n.le).toLocaleDateString("fr-FR"))} · ${n.nbTrajets || 0} déplacement${(n.nbTrajets || 0) > 1 ? "s" : ""} · ${n.nbTickets || 0} ticket${(n.nbTickets || 0) > 1 ? "s" : ""}</span></div><button class="btn2" data-pdf-note="${esc(n.id)}">📄 PDF</button></div>`).join("") : `<p class="petit">Aucune note clôturée pour l'instant.</p>`}
-      </div>`;
-    brancher();
-  }
-
-  function ligneTicket(k) {
-    const src = imgSure(k.data);
-    const etat = k.lecture ? `<span class="ia">✨ Lecture du ticket par l'IA…</span>`
-      : !k.ia ? `<span class="err" style="font-size:13px">Ticket non lu${k.iaErreur ? ` : ${esc(k.iaErreur)}` : ""}</span><br><button class="btn2" data-relire="${k.id}" style="margin-top:6px">🔄 Relancer la lecture</button> <span class="petit">ou supprimez-le et reprenez une photo plus nette.</span>`
-      : `<b>${ICONES_TICKET[k.type] || "🧾"} ${esc(TYPES_TICKET[k.type] || "Frais")} · ${esc(euros(k.montant))}</b><br>${esc(k.date ? new Date(k.date + "T12:00:00").toLocaleDateString("fr-FR") : "date non lue")}${k.heure ? ` à ${esc(k.heure)}` : ""}${k.commercant ? ` · ${esc(k.commercant)}` : ""}${k.libelle ? `<br><span class="petit">${esc(k.libelle)}</span>` : ""}<br><span class="ia">✨ Lu automatiquement par l'IA</span>`;
-    return `<div class="ligne" data-ticket="${k.id}">${src ? `<a href="#" data-voir="${k.id}"><img src="${src}" alt=""></a>` : ""}<div>
-      ${k.ia ? alertesTicket(k, { trajets, tickets, mois }).map(x => `<span class="err" style="font-size:12px">⚠️ ${esc(x)}</span><br>`).join("") : ""}
-      ${etat}
-      ${k.prisLe ? `<br><span class="petit">📷 ${k.prisSource === "import" ? "Fichier joint" : "Photo prise"} le ${esc(dateHeure(k.prisLe))}</span>` : ""}
-      </div><button class="x" data-sup-ticket="${k.id}" title="Supprimer">✕</button></div>`;
-  }
-
-  function brancher() {
+  async function accueil() {
+    note = null;
+    app.innerHTML = `${entete()}<p class="petit">Chargement…</p>`;
+    await chargerNotes();
+    const enCours = notes.filter(n => n.statut === "brouillon").sort((a, b) => String(b.mois).localeCompare(String(a.mois)));
+    const closes = notes.filter(n => n.statut === "cloturee").sort((a, b) => (b.le || 0) - (a.le || 0));
+    const duMois = enCours.find(n => n.mois === moisCourant());
+    const autres = enCours.filter(n => n !== duMois);
+    app.innerHTML = `${entete(`<button class="rond" id="b-profil" title="Mes informations">👤</button>`)}
+      <h1>Bonjour ${esc(profil.prenom)}</h1>
+      <p class="sous">Ajoutez vos déplacements et vos tickets : l'appli calcule les kilomètres, lit les tickets et prépare le formulaire CG01.</p>
+      <button class="grosbtn" id="b-creer"><span class="ic">${duMois ? "📝" : "➕"}</span><span><b>${duMois ? `Reprendre ma note de ${esc(nomMois(duMois.mois).split(" ")[0])}` : "Créer ma note de frais"}</b><span>${duMois ? "Continuer là où vous en étiez" : "Déplacements, péages, carburant, parking…"}</span></span></button>
+      ${autres.length ? `<h2>En cours</h2>${autres.map(carteNote).join("")}` : ""}
+      <h2>Mes notes clôturées</h2>
+      ${closes.length ? closes.map(carteNote).join("") : `<div class="carte vide"><span class="ic">🗂️</span>Vos notes clôturées apparaîtront ici.</div>`}
+      ${auth.currentUser && !auth.currentUser.isAnonymous && !DANS_APPLI ? `<p style="text-align:center;margin-top:24px"><button class="lien" id="b-deco">Se déconnecter</button></p>` : ""}`;
     document.getElementById("b-profil").addEventListener("click", () => ecranProfil(false));
     document.getElementById("b-deco")?.addEventListener("click", () => signOut(auth).then(() => location.replace("index.html")));
-    document.getElementById("mois").addEventListener("change", (e) => { if (e.target.value) { mois = e.target.value; chargerMois(); } });
-    document.getElementById("b-trajet").addEventListener("click", formulaireTrajet);
+    document.getElementById("b-creer").addEventListener("click", () => duMois ? ouvrirNote(duMois) : choisirMois());
+    document.querySelectorAll("[data-note]").forEach(b => b.addEventListener("click", () => { const n = notes.find(x => x.id === b.dataset.note); if (n) n.statut === "brouillon" ? ouvrirNote(n) : ecranCloturee(n); }));
+  }
+
+  function choisirMois() {
+    const auj = new Date(), l = [0, 1, 2].map(k => { const d = new Date(auj.getFullYear(), auj.getMonth() - k, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; });
+    const f = feuille(`<h3>Nouvelle note de frais</h3><p class="petit" style="margin:0">Pour quel mois ?</p>
+      <div class="choix">${l.map((m, i) => { const b = notes.find(n => n.statut === "brouillon" && n.mois === m); return `<button data-mois="${m}"><span>📅</span><span><b style="text-transform:capitalize">${esc(nomMois(m))}</b><small>${b ? "Une note est déjà en cours : la reprendre" : i === 0 ? "Mois en cours" : "Mois précédent"}</small></span></button>`; }).join("")}</div>
+      <button class="btn2" data-fermer style="width:100%">Annuler</button>`);
+    f.el.querySelectorAll("[data-mois]").forEach(b => b.addEventListener("click", async () => {
+      const m = b.dataset.mois, exist = notes.find(n => n.statut === "brouillon" && n.mois === m);
+      if (exist) { f.fermer(); return ouvrirNote(exist); }
+      b.disabled = true;
+      try {
+        const v = { uid, lien: token, mois: m, statut: "brouillon", creeLe: Date.now(), nom: profil.nom, prenom: profil.prenom, association: profil.association || "", ...(lien.test ? { test: true } : {}) };
+        const r = await addDoc(collection(db, "notes-frais-notes"), v);
+        f.fermer(); ouvrirNote({ id: r.id, ...v });
+      } catch (x) { console.error(x); alert("Création impossible (connexion ?)."); b.disabled = false; }
+    }));
+  }
+
+  // =================== Note en cours ===================
+  async function ouvrirNote(n) {
+    note = n;
+    app.innerHTML = `${entete()}<p class="petit">Chargement…</p>`;
+    try {
+      const [a, b] = await Promise.all([
+        getDocs(query(collection(db, "notes-frais-trajets"), where("uid", "==", uid), where("noteId", "==", n.id))),
+        getDocs(query(collection(db, "notes-frais-tickets"), where("uid", "==", uid), where("noteId", "==", n.id))),
+      ]);
+      trajets = a.docs.map(d => ({ id: d.id, ...d.data() }));
+      tickets = b.docs.map(d => ({ id: d.id, ...d.data() }));
+    } catch (x) { console.error(x); trajets = []; tickets = []; }
+    rendreNote();
+  }
+
+  const itemTrajet = (x) => `<div class="item"><span class="ic">🚗</span><div class="m"><b>${esc(x.km)} km</b> <span class="petit" style="display:inline">· ${x.allerRetour ? "aller-retour" : "aller simple"}</span>
+      <span class="petit">${esc(x.depart?.label)} → ${esc(x.arrivee?.label)}</span><span class="petit">${esc(x.nature)}</span></div>
+      <button class="x" data-sup-trajet="${x.id}" title="Supprimer">✕</button></div>`;
+  function itemTicket(k) {
+    const src = imgSure(k.data);
+    const contenu = k.lecture ? `<b>Lecture du ticket…</b><span class="ia">✨ L'IA lit le montant, la date et l'heure</span>`
+      : !k.ia ? `<b style="color:var(--urg)">Ticket non lu</b><span class="petit">${esc(k.iaErreur || "La lecture n'a pas abouti.")}</span><button class="lien" data-relire="${k.id}" style="margin-top:6px">🔄 Relancer la lecture</button>`
+      : `<b>${esc(TYPES_TICKET[k.type] || "Frais")}</b>${k.commercant ? ` <span class="petit" style="display:inline">· ${esc(k.commercant)}</span>` : ""}${k.libelle ? `<span class="petit">${esc(k.libelle)}</span>` : ""}<span class="petit">${k.heure ? `Ticket de ${esc(k.heure)} · ` : ""}${k.prisLe ? `${k.prisSource === "import" ? "joint" : "photo"} le ${esc(dateHeure(k.prisLe))}` : ""}</span>${alertesTicket(k, { trajets, tickets, mois: note.mois }).map(a => `<span class="alerte">⚠️ ${esc(a)}</span>`).join("")}`;
+    return `<div class="item">${src ? `<img src="${src}" alt="Ticket" data-voir="${k.id}">` : `<span class="ic">${ICONES_TICKET[k.type] || "🧾"}</span>`}<div class="m">${contenu}</div>
+      ${k.ia ? `<span class="p">${esc(euros(k.montant))}</span>` : ""}<button class="x" data-sup-ticket="${k.id}" title="Supprimer">✕</button></div>`;
+  }
+
+  function rendreNote() {
+    const t = totaux(trajets, tickets);
+    const elements = [...trajets.map(x => ({ d: x.date || "", k: 0, h: itemTrajet(x) })), ...tickets.map(x => ({ d: x.date || "", k: 1, h: itemTicket(x) }))].sort((a, b) => (a.d || "9").localeCompare(b.d || "9") || a.k - b.k);
+    let jour = null;
+    const liste = elements.map(e => { const tete = e.d !== jour ? `<div class="jour">${esc(e.d ? frJour(e.d) : "Date en cours de lecture")}</div>` : ""; jour = e.d; return tete + e.h; }).join("");
+    const pret = (trajets.length || tickets.length) && !tickets.some(k => k.lecture || !k.ia);
+    const attente = tickets.some(k => k.lecture) ? "Lecture des tickets en cours…" : tickets.some(k => !k.ia) ? "Un ticket n'a pas été lu" : "";
+    app.innerHTML = `${entete()}
+      <div class="barre"><button class="rond" id="b-ret" title="Mes notes">←</button><div class="t"><span class="badge brouillon">En cours</span>${note.test ? ` <span class="badge test">Essai</span>` : ""}<b>Note de ${esc(nomMois(note.mois))}</b></div></div>
+      <div class="carte">
+        <div class="tuiles"><div><small>Kilomètres</small><b>${t.km} km</b></div><div><small>Indemnités</small><b>${esc(euros(t.indemnites))}</b></div><div><small>Tickets</small><b>${esc(euros(t.frais))}</b></div></div>
+        <div class="total"><span class="petit">Total à rembourser</span><b>${esc(euros(t.total))}</b></div>
+      </div>
+      <div class="actions"><button class="action" id="b-trajet"><span>🚗</span>Ajouter un déplacement</button><button class="action" id="b-ticket"><span>🧾</span>Ajouter un ticket</button></div>
+      ${liste || `<div class="carte vide" style="margin-top:12px"><span class="ic">🧭</span>Commencez par vos déplacements du mois, puis ajoutez vos tickets de péage, carburant ou parking.<br>Les kilomètres sont calculés automatiquement.</div>`}
+      <p style="text-align:center;margin-top:22px"><button class="lien rouge" id="b-sup-note">Supprimer cette note</button></p>
+      <input type="file" id="f-photo" accept="image/*" capture="environment" hidden>
+      <input type="file" id="f-import" accept="image/*,application/pdf" multiple hidden>
+      <div class="pied"><div><div class="resume">${attente ? esc(attente) : `${pl(trajets.length, "déplacement")} · ${pl(tickets.length, "ticket")}`}<b>${esc(euros(t.total))}</b></div>
+        <button class="btn vert" id="b-terminer" ${pret ? "" : "disabled"}>Terminer ma note →</button></div></div>`;
+    document.getElementById("b-ret").addEventListener("click", accueil);
+    document.getElementById("b-trajet").addEventListener("click", feuilleTrajet);
+    document.getElementById("b-ticket").addEventListener("click", feuilleTicket);
+    document.getElementById("b-terminer").addEventListener("click", ecranValidation);
+    document.getElementById("b-sup-note").addEventListener("click", supprimerNote);
+    const fp = document.getElementById("f-photo"), fi = document.getElementById("f-import");
+    for (const f of [fp, fi]) f.addEventListener("change", () => { const l = [...f.files]; l.__camera = f === fp; f.value = ""; if (l.length) ajouterTickets(l); });
     document.querySelectorAll("[data-sup-trajet]").forEach(b => b.addEventListener("click", async () => {
       if (!confirm("Supprimer ce déplacement ?")) return;
-      try { await deleteDoc(doc(db, "notes-frais-trajets", b.dataset.supTrajet)); trajets = trajets.filter(x => x.id !== b.dataset.supTrajet); rendre(); } catch { alert("Suppression impossible."); }
+      try { await deleteDoc(doc(db, "notes-frais-trajets", b.dataset.supTrajet)); trajets = trajets.filter(x => x.id !== b.dataset.supTrajet); rendreNote(); } catch { alert("Suppression impossible."); }
     }));
     document.querySelectorAll("[data-sup-ticket]").forEach(b => b.addEventListener("click", async () => {
       if (!confirm("Supprimer ce ticket ?")) return;
-      try { await deleteDoc(doc(db, "notes-frais-tickets", b.dataset.supTicket)); tickets = tickets.filter(x => x.id !== b.dataset.supTicket); rendre(); } catch { alert("Suppression impossible."); }
+      try { await deleteDoc(doc(db, "notes-frais-tickets", b.dataset.supTicket)); tickets = tickets.filter(x => x.id !== b.dataset.supTicket); rendreNote(); } catch { alert("Suppression impossible."); }
     }));
-    document.querySelectorAll("[data-voir]").forEach(a => a.addEventListener("click", (e) => { e.preventDefault(); const k = tickets.find(x => x.id === a.dataset.voir); const w = window.open(); if (w && k) w.document.write(`<title>Ticket</title><body style="margin:0;background:#222"><img src="${imgSure(k.data)}" style="max-width:100%">`); }));
-    document.querySelectorAll("[data-relire]").forEach(b => b.addEventListener("click", () => { const k = tickets.find(x => x.id === b.dataset.relire); if (k) { k.lecture = true; k.iaErreur = ""; rendre(); lire(k); } }));
-    const fp = document.getElementById("f-photo"), fi = document.getElementById("f-import");
-    document.getElementById("b-photo").addEventListener("click", () => fp.click());
-    document.getElementById("b-import").addEventListener("click", () => fi.click());
-    for (const f of [fp, fi]) f.addEventListener("change", () => { const l = [...f.files]; l.__camera = f === fp; f.value = ""; if (l.length) ajouterTickets(l); });
-    const sig = document.getElementById("sig");
-    if (sig) padSignature(sig);
-    document.getElementById("sig-eff")?.addEventListener("click", async () => { profil.signature = ""; try { await updateDoc(doc(db, "notes-frais-profils", uid), { signature: "" }); } catch { } rendre(); });
-    document.getElementById("b-pdf").addEventListener("click", genererNote);
-    document.querySelectorAll("[data-pdf-note]").forEach(b => b.addEventListener("click", () => pdfNote(b)));
+    document.querySelectorAll("[data-relire]").forEach(b => b.addEventListener("click", () => { const k = tickets.find(x => x.id === b.dataset.relire); if (k) { k.lecture = true; k.iaErreur = ""; rendreNote(); lire(k); } }));
+    document.querySelectorAll("[data-voir]").forEach(im => im.addEventListener("click", () => { const k = tickets.find(x => x.id === im.dataset.voir); if (k) feuille(`<img src="${imgSure(k.data)}" alt="" style="width:100%;border-radius:12px"><button class="btn2" data-fermer style="width:100%;margin-top:12px">Fermer</button>`); }));
   }
 
-  // ---------- Déplacement ----------
-  function formulaireTrajet() {
-    document.getElementById("b-trajet").hidden = true;
-    const [a, m] = mois.split("-").map(Number);
-    const auj = new Date().toISOString().slice(0, 10), fin = new Date(a, m, 0).getDate();
-    const dateDef = auj.startsWith(mois) ? auj : `${mois}-01`;
-    saisie = { depart: profil.adresse || null, arrivee: null, km: null };
-    const z = document.getElementById("form-trajet");
-    z.innerHTML = `<form id="ft" style="border-top:1px solid var(--ligne);padding-top:12px">
-      <label>Date *<input type="date" name="date" required min="${mois}-01" max="${mois}-${String(fin).padStart(2, "0")}" value="${dateDef}"></label>
-      <label>Adresse de départ *<input id="ft-dep" autocomplete="off" value="${esc(saisie.depart?.label)}" placeholder="Adresse ou lieu"></label>
-      <label>Adresse d'arrivée *<input id="ft-arr" autocomplete="off" placeholder="Adresse ou lieu, ex. Lycée les Établières La Roche-sur-Yon"></label>
-      <label class="case"><input type="checkbox" name="ar" checked>Aller-retour</label>
-      <div class="km" id="ft-km">🧭 Choisissez les deux adresses : l'appli calcule les kilomètres.</div>
-      <label>Nature de la mission / MNA concerné *<input name="nature" required placeholder="ex. Réunion, visite site, accompagnement MNA…"></label>
-      <p class="err" id="ft-err"></p>
-      <div class="rang"><button type="button" class="btn2" id="ft-ann">Annuler</button><button class="btn2" id="ft-ok" style="background:var(--accent);color:#fff;border-color:var(--accent)" disabled>✓ Ajouter</button></div>
-    </form>`;
-    const f = document.getElementById("ft"), boiteKm = document.getElementById("ft-km"), ok = document.getElementById("ft-ok");
-    const dep = document.getElementById("ft-dep"); if (saisie.depart) { dep.dataset.choisie = "1"; dep.__adresse = saisie.depart; }
+  async function supprimerNote() {
+    if (!confirm(`Supprimer la note de ${nomMois(note.mois)} et tout ce qu'elle contient ?`)) return;
+    try {
+      await Promise.all([...trajets.map(x => deleteDoc(doc(db, "notes-frais-trajets", x.id))), ...tickets.map(x => deleteDoc(doc(db, "notes-frais-tickets", x.id)))]);
+      await deleteDoc(doc(db, "notes-frais-notes", note.id));
+      accueil();
+    } catch (x) { console.error(x); alert("Suppression impossible (connexion ?)."); }
+  }
+
+  // ---------- Feuille : ajouter un déplacement ----------
+  function feuilleTrajet() {
+    const [a, m] = note.mois.split("-").map(Number);
+    const fin = new Date(a, m, 0).getDate(), auj = new Date().toISOString().slice(0, 10);
+    const s = { depart: profil.adresse || null, arrivee: null, km: null };
+    const f = feuille(`<h3>🚗 Nouveau déplacement</h3><p class="petit" style="margin:0 0 14px">Les kilomètres sont calculés par l'appli, sur le trajet le plus court.</p>
+      <form id="ft">
+        <label>Date<input type="date" name="date" required min="${note.mois}-01" max="${note.mois}-${String(fin).padStart(2, "0")}" value="${auj.startsWith(note.mois) ? auj : `${note.mois}-01`}"></label>
+        <label>Départ<input id="ft-dep" autocomplete="off" value="${esc(s.depart?.label)}" placeholder="Adresse ou lieu"></label>
+        <label>Arrivée<input id="ft-arr" autocomplete="off" placeholder="ex. Lycée les Établières La Roche-sur-Yon"></label>
+        <label class="case"><input type="checkbox" name="ar" checked>Aller-retour</label>
+        <div class="km" id="ft-km">🧭 Indiquez l'arrivée : le kilométrage s'affiche ici.</div>
+        <label>Motif de la mission / MNA concerné<input name="nature" required placeholder="ex. Réunion, visite de site, accompagnement MNA…"></label>
+        <p class="err" id="ft-err"></p>
+        <div class="deux"><button type="button" class="btn2" data-fermer>Annuler</button><button class="btn" id="ft-ok" disabled>Ajouter</button></div>
+      </form>`);
+    const fo = f.el.querySelector("#ft"), boiteKm = f.el.querySelector("#ft-km"), ok = f.el.querySelector("#ft-ok");
     let jeton = 0;
     const calculer = async () => {
-      saisie.km = null; ok.disabled = true;
-      if (!saisie.depart || !saisie.arrivee) { boiteKm.innerHTML = "🧭 Choisissez les deux adresses : l'appli calcule les kilomètres."; return; }
+      s.km = null; ok.disabled = true;
+      if (!s.depart || !s.arrivee) { boiteKm.innerHTML = "🧭 Indiquez l'arrivée : le kilométrage s'affiche ici."; return; }
       const j = ++jeton; boiteKm.innerHTML = "⏳ Calcul de l'itinéraire…";
       try {
-        const r = await distanceKm(saisie.depart, saisie.arrivee); if (j !== jeton) return;
-        saisie.kmAller = r.km; saisie.source = r.source;
-        saisie.km = f.ar.checked ? r.km * 2 : r.km;
-        boiteKm.innerHTML = `🧭 <b>${saisie.km} km</b> ${f.ar.checked ? `A/R (2 × ${r.km} km)` : "aller simple"}<br><span class="petit">Calcul automatique — trajet le plus court (${esc(r.source)}).</span>`;
+        const r = await distanceKm(s.depart, s.arrivee); if (j !== jeton) return;
+        s.kmAller = r.km; s.source = r.source; s.km = fo.ar.checked ? r.km * 2 : r.km;
+        boiteKm.innerHTML = `<b>${s.km} km</b> ${fo.ar.checked ? `aller-retour (2 × ${r.km} km)` : "aller simple"}<br><span class="petit">Calcul automatique, trajet le plus court (${esc(r.source)}).</span>`;
         ok.disabled = false;
-      } catch (x) { if (j === jeton) boiteKm.innerHTML = `<span class="err">Calcul impossible : ${esc(x.message)}. Réessayez.</span>`; }
+      } catch (x) { if (j === jeton) boiteKm.innerHTML = `<span class="err">Calcul impossible : ${esc(x.message)}.</span>`; }
     };
-    champAdresse(dep, (v) => { saisie.depart = v; calculer(); }, "Pointez le lieu de départ");
-    champAdresse(document.getElementById("ft-arr"), (v) => { saisie.arrivee = v; calculer(); }, "Pointez le lieu où vous êtes allé");
-    f.ar.addEventListener("change", () => { if (saisie.kmAller != null && saisie.arrivee) calculer(); });
-    document.getElementById("ft-ann").addEventListener("click", () => { z.innerHTML = ""; document.getElementById("b-trajet").hidden = false; });
-    f.addEventListener("submit", async (e) => {
+    champAdresse(f.el.querySelector("#ft-dep"), (v) => { s.depart = v; calculer(); }, "Pointez le lieu de départ", s.depart);
+    champAdresse(f.el.querySelector("#ft-arr"), (v) => { s.arrivee = v; calculer(); }, "Pointez le lieu où vous êtes allé");
+    fo.ar.addEventListener("change", () => { if (s.arrivee) calculer(); });
+    fo.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const err = document.getElementById("ft-err");
-      if (saisie.km == null) { err.textContent = "Kilomètres pas encore calculés."; return; }
-      if (!f.nature.value.trim()) { err.textContent = "Indiquez la nature de la mission."; return; }
-      const v = { uid, lien: token, mois: f.date.value.slice(0, 7), date: f.date.value, depart: saisie.depart, arrivee: saisie.arrivee, allerRetour: f.ar.checked, kmAller: saisie.kmAller, km: saisie.km, source: saisie.source, nature: f.nature.value.trim().slice(0, 200), creeLe: Date.now() };
+      const err = f.el.querySelector("#ft-err");
+      if (s.km == null) { err.textContent = "Kilomètres pas encore calculés."; return; }
+      if (!fo.nature.value.trim()) { err.textContent = "Indiquez le motif de la mission."; return; }
+      const v = { uid, lien: token, noteId: note.id, mois: note.mois, date: fo.date.value, depart: s.depart, arrivee: s.arrivee, allerRetour: fo.ar.checked, kmAller: s.kmAller, km: s.km, source: s.source, nature: fo.nature.value.trim().slice(0, 200), creeLe: Date.now() };
       ok.disabled = true;
-      try { const r = await addDoc(collection(db, "notes-frais-trajets"), v); if (v.mois === mois) trajets.push({ id: r.id, ...v }); rendre(); }
+      try { const r = await addDoc(collection(db, "notes-frais-trajets"), v); trajets.push({ id: r.id, ...v }); f.fermer(); rendreNote(); }
       catch (x) { console.error(x); err.textContent = "Enregistrement impossible (connexion ?)."; ok.disabled = false; }
     });
   }
 
-  // ---------- Tickets : photo / import + lecture IA ----------
+  // ---------- Feuille : ajouter un ticket ----------
+  function feuilleTicket() {
+    const f = feuille(`<h3>🧾 Ajouter un ticket</h3><p class="petit" style="margin:0">Péage, carburant, parking, repas… Plusieurs à la fois si besoin. L'IA lit le montant, la date et l'heure : rien à saisir.</p>
+      <div class="choix">
+        ${mobile() ? `<button data-src="photo"><span>📷</span><span><b>Prendre en photo</b><small>Ticket à plat, bien éclairé</small></span></button>` : ""}
+        <button data-src="import"><span>📎</span><span><b>${mobile() ? "Choisir dans mes fichiers" : "Importer un scan ou une photo"}</b><small>Photo, image ou PDF, plusieurs à la fois</small></span></button>
+      </div><button class="btn2" data-fermer style="width:100%">Annuler</button>`);
+    f.el.querySelectorAll("[data-src]").forEach(b => b.addEventListener("click", () => { f.fermer(); document.getElementById(b.dataset.src === "photo" ? "f-photo" : "f-import").click(); }));
+  }
   async function ajouterTickets(fichiers) {
-    const err = document.getElementById("t-err"); if (err) err.textContent = "";
-    for (const f of fichiers) {
-      const camera = fichiers.__camera;
-      const exif = await dateExif(f);
-      const prisLe = exif || (camera ? Date.now() : (f.lastModified || Date.now()));
+    for (const fi of fichiers) {
+      const camera = fichiers.__camera, exif = await dateExif(fi);
+      const prisLe = exif || (camera ? Date.now() : (fi.lastModified || Date.now()));
       let images;
-      try { images = await fichierEnImages(f); } catch (x) { const e = document.getElementById("t-err"); if (e) e.textContent = `${f.name} : ${x.message}`; continue; }
+      try { images = await fichierEnImages(fi); } catch (x) { alert(`${fi.name} : ${x.message}`); continue; }
       if (!images.length) continue;
       const emp = await empreinte(images[0]);
       let doublonDe = "";
-      if (emp) { try { const q = await getDocs(query(collection(db, "notes-frais-tickets"), where("uid", "==", uid), where("empreinte", "==", emp))); const d = q.docs[0]?.data(); if (d) doublonDe = d.date ? new Date(d.date + "T12:00:00").toLocaleDateString("fr-FR") : nomMois(d.mois); } catch { } }
-      const v = { uid, lien: token, mois, empreinte: emp, ...(doublonDe ? { doublonDe } : {}), type: "autre", montant: 0, date: "", commercant: "", libelle: "", data: images[0], pages: images.slice(1), nomFichier: String(f.name || "").slice(0, 120), prisLe, prisSource: camera ? "photo" : exif ? "photo" : "import", jointLe: Date.now(), creeLe: Date.now() };
+      if (emp) { try { const q = await getDocs(query(collection(db, "notes-frais-tickets"), where("uid", "==", uid), where("empreinte", "==", emp))); const d = q.docs[0]?.data(); if (d) doublonDe = d.date ? frCourt(d.date) : nomMois(d.mois); } catch { } }
+      const v = { uid, lien: token, noteId: note.id, mois: note.mois, empreinte: emp, ...(doublonDe ? { doublonDe } : {}), type: "autre", montant: 0, date: "", commercant: "", libelle: "", data: images[0], pages: images.slice(1), nomFichier: String(fi.name || "").slice(0, 120), prisLe, prisSource: camera || exif ? "photo" : "import", jointLe: Date.now(), creeLe: Date.now() };
       let id;
       try { id = (await addDoc(collection(db, "notes-frais-tickets"), v)).id; }
-      catch (x) { console.error(x); const e = document.getElementById("t-err"); if (e) e.textContent = "Envoi du ticket impossible (connexion ou fichier trop lourd)."; continue; }
-      const k = { id, ...v, lecture: true }; tickets.push(k); rendre();
-      lire(k);
+      catch (x) { console.error(x); alert("Envoi du ticket impossible (connexion ou fichier trop lourd)."); continue; }
+      const k = { id, ...v, lecture: true }; tickets.push(k); rendreNote(); lire(k);
     }
   }
   async function lire(k) {
     try {
       const { lireTicket } = await import("./js/ia.js");
       const l = (await lireTicket({ data: k.data })).filter(x => x.montant || x.date || x.libelle);
-      if (!l.length) throw new Error("rien lu");
+      if (!l.length || !l.some(x => x.montant)) throw new Error("rien lu");
       const types = [...new Set(l.map(x => x.type))];
       const maj = {
         type: types.length === 1 ? types[0] : "autre",
         montant: Math.round(l.reduce((s, x) => s + x.montant, 0) * 100) / 100,
-        date: l.find(x => x.date)?.date || "",
-        heure: l.find(x => x.heure)?.heure || "",
+        date: l.find(x => x.date)?.date || "", heure: l.find(x => x.heure)?.heure || "",
         commercant: [...new Set(l.map(x => x.commercant).filter(Boolean))].join(", ").slice(0, 80),
         libelle: (l.length > 1 ? `${l.length} tickets : ` : "") + l.map(x => x.libelle || TYPES_TICKET[x.type]).filter(Boolean).join(" ; ").slice(0, 200),
         ia: true, iaLe: Date.now(),
       };
       Object.assign(k, maj); k.lecture = false;
       await updateDoc(doc(db, "notes-frais-tickets", k.id), maj);
-    } catch (x) { console.warn("Lecture IA :", x); k.lecture = false; k.iaErreur = /rien lu/.test(x?.message) ? "aucun montant lisible sur la photo" : String(x?.message || x).slice(0, 220); }
-    if (document.getElementById("liste-tickets")) rendre();
+    } catch (x) { console.warn("Lecture IA :", x); k.lecture = false; k.iaErreur = /rien lu/.test(x?.message) ? "Aucun montant lisible : reprenez une photo plus nette." : String(x?.message || x).slice(0, 220); }
+    if (note && document.getElementById("b-terminer")) rendreNote();
   }
 
-  // ---------- Signature ----------
-  function padSignature(c) {
-    const r = c.getBoundingClientRect(); c.width = r.width * 2; c.height = r.height * 2;
+  // =================== Validation : récapitulatif, signature, clôture ===================
+  function ecranValidation() {
+    const t = totaux(trajets, tickets);
+    const nbAlertes = tickets.reduce((s, k) => s + alertesTicket(k, { trajets, tickets, mois: note.mois }).length, 0);
+    app.innerHTML = `${entete()}
+      <div class="barre"><button class="rond" id="b-ret" title="Retour">←</button><div class="t"><span class="petit">Dernière étape</span><b>Vérifier et valider</b></div></div>
+      <div class="carte">
+        <b>Note de ${esc(nomMois(note.mois))}</b><span class="petit" style="display:block">${esc(profil.prenom)} ${esc(String(profil.nom).toUpperCase())} · ${esc(profil.association)}</span>
+        <div class="tuiles" style="margin-top:12px"><div><small>${pl(trajets.length, "déplacement")}</small><b>${t.km} km</b></div><div><small>Indemnités</small><b>${esc(euros(t.indemnites))}</b></div><div><small>${pl(tickets.length, "ticket")}</small><b>${esc(euros(t.frais))}</b></div></div>
+        <div class="total"><span class="petit">Total à rembourser</span><b>${esc(euros(t.total))}</b></div>
+        ${nbAlertes ? `<p class="alerte" style="font-size:13px;margin-top:10px">⚠️ ${pl(nbAlertes, "point")} à vérifier par votre manager (signalé${nbAlertes > 1 ? "s" : ""} sur les justificatifs).</p>` : ""}
+      </div>
+      <div class="carte"><label class="case" style="margin:0"><input type="checkbox" id="v-virement" ${profil.virement ? "checked" : ""}>Remboursement par virement (RIB à joindre)</label></div>
+      <div class="carte"><b>✍️ Signature</b> <span class="petit">(facultatif)</span><div id="zone-sig" style="margin-top:10px"></div></div>
+      <p class="err" id="v-err"></p>
+      <div class="pied"><div><div class="resume">Une fois validée, la note est clôturée et ne peut plus être modifiée.</div><button class="btn vert" id="b-valider">✓ Valider ma note</button></div></div>`;
+    document.getElementById("b-ret").addEventListener("click", rendreNote);
+    dessinerSignature();
+    document.getElementById("b-valider").addEventListener("click", cloturer);
+  }
+  function dessinerSignature() {
+    const z = document.getElementById("zone-sig"); if (!z) return;
+    if (imgSure(profil.signature)) {
+      z.innerHTML = `<img src="${imgSure(profil.signature)}" alt="Signature" style="max-width:100%;height:90px;object-fit:contain;background:#fff;border-radius:10px;display:block"><button class="lien" id="sig-eff" style="margin-top:6px">Refaire ma signature</button>`;
+      z.querySelector("#sig-eff").addEventListener("click", () => { profil.signature = ""; updateDoc(doc(db, "notes-frais-profils", uid), { signature: "" }).catch(() => {}); dessinerSignature(); });
+      return;
+    }
+    z.innerHTML = `<canvas class="sig" id="sig"></canvas><div class="deux" style="margin-top:8px"><button class="btn2" id="sig-raz">Effacer</button><button class="btn2" id="sig-ok">✓ Garder</button></div><p class="petit">Avec le doigt ou la souris : elle sera posée dans la case « Signature du demandeur ».</p>`;
+    const c = z.querySelector("#sig"), r = c.getBoundingClientRect(); c.width = r.width * 2; c.height = r.height * 2;
     const g = c.getContext("2d"); g.lineWidth = 4; g.lineCap = "round"; g.strokeStyle = "#0b1f6b";
     let dessine = false, vide = true;
     const pt = (e) => { const b = c.getBoundingClientRect(); return [(e.clientX - b.left) * 2, (e.clientY - b.top) * 2]; };
     c.addEventListener("pointerdown", (e) => { dessine = true; vide = false; c.setPointerCapture(e.pointerId); g.beginPath(); g.moveTo(...pt(e)); });
-    c.addEventListener("pointermove", (e) => { if (!dessine) return; g.lineTo(...pt(e)); g.stroke(); });
+    c.addEventListener("pointermove", (e) => { if (dessine) { g.lineTo(...pt(e)); g.stroke(); } });
     c.addEventListener("pointerup", () => { dessine = false; });
-    document.getElementById("sig-raz").addEventListener("click", () => { g.clearRect(0, 0, c.width, c.height); vide = true; });
-    document.getElementById("sig-ok").addEventListener("click", async () => {
+    z.querySelector("#sig-raz").addEventListener("click", () => { g.clearRect(0, 0, c.width, c.height); vide = true; });
+    z.querySelector("#sig-ok").addEventListener("click", async () => {
       if (vide) return;
       const d = document.createElement("canvas"); d.width = 600; d.height = Math.round(600 * c.height / c.width);
       const dg = d.getContext("2d"); dg.fillStyle = "#fff"; dg.fillRect(0, 0, d.width, d.height); dg.drawImage(c, 0, 0, d.width, d.height);
       profil.signature = d.toDataURL("image/jpeg", 0.8);
-      try { await updateDoc(doc(db, "notes-frais-profils", uid), { signature: profil.signature }); } catch { alert("Signature non enregistrée (connexion ?)."); }
-      rendre();
+      try { await updateDoc(doc(db, "notes-frais-profils", uid), { signature: profil.signature }); } catch { }
+      dessinerSignature();
     });
   }
-
-  // ---------- PDF ----------
-  async function genererNote() {
-    const b = document.getElementById("b-pdf"), err = document.getElementById("pdf-err");
-    if (tickets.some(k => k.lecture)) { err.textContent = "Attendez la fin de la lecture des tickets."; return; }
-    if (tickets.some(k => !k.ia || !k.montant)) { err.textContent = "Un ticket n'a pas pu être lu par l'IA : relancez la lecture ou reprenez la photo."; return; }
-    const t = totaux(trajets, tickets);
-    if (!confirm(`Clôturer la note de ${nomMois(mois)} ?\n\n${trajets.length} déplacement(s) · ${t.km} km · ${tickets.length} ticket(s)\nTotal : ${euros(t.total)}\n\nUne fois clôturée, elle ne peut plus être modifiée.`)) return;
+  async function cloturer() {
+    const b = document.getElementById("b-valider"), err = document.getElementById("v-err");
+    const virement = document.getElementById("v-virement").checked;
     b.disabled = true; b.textContent = "⏳ Création du PDF…"; err.textContent = "";
     try {
-      const pdf = await genererPdf({ profil, mois, trajets, tickets, signature: profil.signature });
-      b.textContent = "⏳ Clôture de la note…";
-      const numero = notes.filter(n => n.mois === mois).length + 1;
-      const note = { uid, lien: token, mois, numero, le: Date.now(), nom: profil.nom, prenom: profil.prenom, association: profil.association || "",
-        km: t.km, indemnites: t.indemnites, frais: t.frais, total: t.total, nbTrajets: trajets.length, nbTickets: tickets.length,
-        profil: { prenom: profil.prenom, nom: profil.nom, association: profil.association, statut: profil.statut, site: profil.site || "", virement: !!profil.virement } };
-      const r = await addDoc(collection(db, "notes-frais-notes"), note);
-      await Promise.all([...trajets.map(x => updateDoc(doc(db, "notes-frais-trajets", x.id), { noteId: r.id })), ...tickets.map(x => updateDoc(doc(db, "notes-frais-tickets", x.id), { noteId: r.id }))]);
-      await chargerMois();
-      ecranEnvoi(pdf, { ...note, id: r.id }, true);
-    } catch (x) { console.error(x); err.textContent = "Clôture impossible : " + (x?.message || x); b.disabled = false; b.textContent = "📄 Générer et clôturer la note (PDF pour Zeendoc)"; }
+      if (virement !== !!profil.virement) { profil.virement = virement; updateDoc(doc(db, "notes-frais-profils", uid), { virement }).catch(() => {}); }
+      const t = totaux(trajets, tickets);
+      const fiche = { prenom: profil.prenom, nom: profil.nom, association: profil.association, statut: profil.statut, site: profil.site || "", virement };
+      const pdf = await genererPdf({ profil: { ...profil, ...fiche }, mois: note.mois, trajets, tickets, signature: profil.signature, test: !!note.test });
+      b.textContent = "⏳ Clôture…";
+      const numero = notes.filter(n => n.mois === note.mois && n.statut === "cloturee").length + 1;
+      const maj = { statut: "cloturee", le: Date.now(), numero, km: t.km, indemnites: t.indemnites, frais: t.frais, total: t.total, nbTrajets: trajets.length, nbTickets: tickets.length, profil: fiche };
+      await updateDoc(doc(db, "notes-frais-notes", note.id), maj);
+      Object.assign(note, maj);
+      ecranSucces(pdf, note);
+    } catch (x) { console.error(x); err.textContent = "Validation impossible : " + (x?.message || x); b.disabled = false; b.textContent = "✓ Valider ma note"; }
   }
 
-  // ---------- Envoi vers Zeendoc (adresse mail de l'association) ----------
+  // =================== Note clôturée : envoi Zeendoc / PDF ===================
   let configZeendoc = null;
   async function adresseZeendoc(asso) {
     if (!configZeendoc) { try { const c = await getDoc(doc(db, "notes-frais-config", "zeendoc")); configZeendoc = c.exists() ? c.data() : {}; } catch { configZeendoc = {}; } }
     return String(configZeendoc[String(asso || "").toUpperCase()] || "").trim();
   }
-  async function ecranEnvoi(pdf, n, vientDeClore) {
-    const a = await adresseZeendoc(n.profil?.association || profil.association);
-    const mobile = matchMedia("(pointer: coarse)").matches;
-    const fond = document.createElement("div");
-    fond.style.cssText = "position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:14px";
-    fond.innerHTML = `<div class="carte" style="max-width:460px;width:100%;margin:0">
-      <h2><span>${vientDeClore ? "✅ Note clôturée" : "📄 " + esc(nomMois(n.mois))}</span></h2>
-      <p style="margin-top:0">${esc(nomMois(n.mois))} · ${esc(String(n.km || 0))} km · <b>${esc(euros(n.total))}</b></p>
-      ${a ? `<p class="petit" style="margin:0 0 10px">Envoi à Zeendoc (${esc(String(n.profil?.association || profil.association || ""))}) : <b>${esc(a)}</b> <button class="lien" data-copier>Copier</button></p>
-        ${mobile ? `<button class="btn vert" data-partager>✉️ Envoyer le PDF (choisir Mail)</button><p class="petit">Dans Mail, collez l'adresse Zeendoc ci-dessus comme destinataire.</p>`
-                 : `<button class="btn vert" data-eml>✉️ Préparer le mail pour Zeendoc (Outlook)</button><p class="petit">Le mail s'ouvre avec le PDF joint et l'adresse Zeendoc : il reste à cliquer sur « Envoyer ».</p>`}`
-        : `<p class="petit">Adresse Zeendoc de votre association pas encore renseignée : téléchargez le PDF et envoyez-le comme d'habitude.</p>`}
-      <div class="rang" style="margin-top:10px"><button class="btn2" data-telecharger>⬇️ Télécharger le PDF</button><button class="btn2" data-fermer>Fermer</button></div>
-    </div>`;
-    document.body.appendChild(fond);
-    const objet = `Note de frais ${nomMois(n.mois)} – ${String(n.profil?.nom || profil.nom || "").toUpperCase()} ${n.profil?.prenom || profil.prenom || ""}`.trim();
-    fond.querySelector("[data-copier]")?.addEventListener("click", async (e) => { try { await navigator.clipboard.writeText(a); e.target.textContent = "✓ Copiée"; } catch { prompt("Adresse Zeendoc :", a); } });
-    fond.querySelector("[data-eml]")?.addEventListener("click", () => brouillonZeendoc(pdf, { a, objet, texte: `Bonjour,\n\nVeuillez trouver ci-joint ma note de frais de déplacements de ${nomMois(n.mois)} (formulaire CG01) et ses justificatifs.\nTotal : ${euros(n.total)} (${n.km || 0} km).\n\n${profil.prenom} ${String(profil.nom || "").toUpperCase()}` }));
-    fond.querySelector("[data-partager]")?.addEventListener("click", () => livrerPdf(pdf, { partager: true }));
-    fond.querySelector("[data-telecharger]").addEventListener("click", () => livrerPdf(pdf));
-    fond.querySelector("[data-fermer]").addEventListener("click", () => fond.remove());
+  async function blocEnvoi(n) {
+    const asso = n.profil?.association || profil.association;
+    const a = n.test ? "" : await adresseZeendoc(asso);
+    const html = n.test ? `<p class="bandeau-test" style="margin:0 0 12px">🧪 Note d'essai : pas d'envoi à Zeendoc. Le PDF porte la mention « ESSAI ».</p><button class="btn large" data-telecharger>⬇️ Télécharger le PDF</button>`
+      : a ? `<p class="petit" style="margin:0 0 12px">Envoi à Zeendoc (${esc(asso)}) : <b>${esc(a)}</b> <button class="lien" data-copier>Copier</button></p>
+        ${mobile() ? `<button class="btn vert large" data-partager>✉️ Envoyer le PDF par mail</button><p class="petit">Choisissez votre appli Mail, puis collez l'adresse Zeendoc comme destinataire.</p>`
+                   : `<button class="btn vert large" data-eml>✉️ Préparer le mail pour Zeendoc</button><p class="petit">Outlook s'ouvre avec le PDF joint et l'adresse Zeendoc : il reste à cliquer sur « Envoyer ».</p>`}
+        <button class="btn2" data-telecharger style="width:100%;margin-top:8px">⬇️ Télécharger le PDF</button>`
+      : `<p class="petit" style="margin:0 0 12px">Adresse Zeendoc de votre association pas encore renseignée : téléchargez le PDF et envoyez-le comme d'habitude.</p><button class="btn large" data-telecharger>⬇️ Télécharger le PDF</button>`;
+    return { a, html };
   }
-
-  // PDF d'une note clôturée (historique) : regénéré à l'identique à partir de ses lignes verrouillées.
-  async function pdfNote(b) {
-    const n = notes.find(x => x.id === b.dataset.pdfNote); if (!n) return;
-    const lib = b.textContent; b.disabled = true; b.textContent = "⏳…";
+  function brancherEnvoi(racine, pdf, n, a) {
+    const objet = `Note de frais ${nomMois(n.mois)} – ${String(n.profil?.nom || profil.nom || "").toUpperCase()} ${n.profil?.prenom || profil.prenom || ""}`.trim();
+    racine.querySelector("[data-copier]")?.addEventListener("click", async (e) => { try { await navigator.clipboard.writeText(a); e.target.textContent = "✓ Copiée"; } catch { prompt("Adresse Zeendoc :", a); } });
+    racine.querySelector("[data-eml]")?.addEventListener("click", () => brouillonZeendoc(pdf, { a, objet, texte: `Bonjour,\n\nVeuillez trouver ci-joint ma note de frais de déplacements de ${nomMois(n.mois)} (formulaire CG01) et ses justificatifs.\nTotal : ${euros(n.total)} (${n.km || 0} km).\n\n${profil.prenom} ${String(profil.nom || "").toUpperCase()}` }));
+    racine.querySelector("[data-partager]")?.addEventListener("click", () => livrerPdf(pdf, { partager: true }));
+    racine.querySelectorAll("[data-telecharger]").forEach(b => b.addEventListener("click", () => livrerPdf(pdf)));
+  }
+  async function ecranSucces(pdf, n) {
+    const { a, html } = await blocEnvoi(n);
+    app.innerHTML = `${entete()}<div class="carte succes"><div class="ic">✅</div><h1 style="font-size:22px">Note clôturée</h1>
+      <p class="sous" style="margin-bottom:0">${esc(nomMois(n.mois))} · ${esc(String(n.km || 0))} km · <b>${esc(euros(n.total))}</b></p></div>
+      <div class="carte">${html}</div>
+      <button class="btn2" id="b-fin" style="width:100%">Retour à mes notes</button>`;
+    brancherEnvoi(app, pdf, n, a);
+    document.getElementById("b-fin").addEventListener("click", accueil);
+  }
+  async function ecranCloturee(n) {
+    app.innerHTML = `${entete()}
+      <div class="barre"><button class="rond" id="b-ret" title="Mes notes">←</button><div class="t"><span class="badge cloturee">Clôturée le ${esc(new Date(n.le).toLocaleDateString("fr-FR"))}</span>${n.test ? ` <span class="badge test">Essai</span>` : ""}<b>Note de ${esc(nomMois(n.mois))}</b></div></div>
+      <div class="carte"><div class="tuiles"><div><small>${pl(n.nbTrajets || 0, "déplacement")}</small><b>${esc(String(n.km || 0))} km</b></div><div><small>Indemnités</small><b>${esc(euros(n.indemnites))}</b></div><div><small>${pl(n.nbTickets || 0, "ticket")}</small><b>${esc(euros(n.frais))}</b></div></div>
+        <div class="total"><span class="petit">Total</span><b>${esc(euros(n.total))}</b></div></div>
+      <div class="carte" id="z-envoi"><p class="petit">⏳ Préparation du PDF…</p></div>`;
+    document.getElementById("b-ret").addEventListener("click", accueil);
     try {
       const [a, c] = await Promise.all([
         getDocs(query(collection(db, "notes-frais-trajets"), where("uid", "==", uid), where("noteId", "==", n.id))),
         getDocs(query(collection(db, "notes-frais-tickets"), where("uid", "==", uid), where("noteId", "==", n.id))),
       ]);
-      const pdf = await genererPdf({ profil: { ...profil, ...(n.profil || {}) }, mois: n.mois, trajets: a.docs.map(d => d.data()), tickets: c.docs.map(d => d.data()), signature: profil.signature });
-      ecranEnvoi(pdf, n, false);
-    } catch (x) { alert("PDF impossible : " + (x?.message || x)); }
-    finally { b.disabled = false; b.textContent = lib; }
+      const pdf = await genererPdf({ profil: { ...profil, ...(n.profil || {}) }, mois: n.mois, trajets: a.docs.map(d => d.data()), tickets: c.docs.map(d => d.data()), signature: profil.signature, test: !!n.test });
+      const z = document.getElementById("z-envoi"); if (!z) return;
+      const b = await blocEnvoi(n); z.innerHTML = b.html; brancherEnvoi(z, pdf, n, b.a);
+    } catch (x) { const z = document.getElementById("z-envoi"); if (z) z.innerHTML = `<p class="err">PDF impossible : ${esc(x?.message || x)}</p>`; }
   }
 </script>
 </body>

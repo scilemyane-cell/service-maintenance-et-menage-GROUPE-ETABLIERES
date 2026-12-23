@@ -53,11 +53,12 @@ export function mountNotesFraisParametres(container, user) {
         <p class="hint">Les personnes ouvrent le lien (sans compte), indiquent nom et prénom à la première connexion, puis ajoutent déplacements et tickets. L'appli calcule les km, l'IA lit les tickets, et le PDF CG01 est prêt pour Zeendoc. Un même lien peut servir à tout le monde (ex. collé dans SharePoint) ou à un groupe de test.</p>
         <form id="nf-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
           <label style="flex:1;min-width:220px">Nom du lien<input name="label" required placeholder="ex. SharePoint — tous les salariés, ou Test services généraux"></label>
+          <label style="display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" name="test" style="width:auto"> 🧪 Lien d'essai (ex. pour la compta : PDF marqué « ESSAI », pas d'envoi Zeendoc)</label>
           <button class="add-btn">➕ Créer le lien</button>
         </form>
       </div>
       ${l.length ? l.map(x => `<div class="form-card" style="${x.actif === false ? "opacity:.6" : ""}">
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b style="flex:1">${esc(x.label)}</b><small>${x.actif === false ? "⛔ coupé" : "✅ actif"}</small></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b style="flex:1">${esc(x.label)}${x.test ? ` <span class="tag" style="background:var(--red)">🧪 Essai</span>` : ""}${x.interne ? ` <span class="tag">Appli</span>` : ""}</b><small>${x.actif === false ? "⛔ coupé" : "✅ actif"}</small></div>
         <code style="display:block;margin:6px 0;word-break:break-all">${esc(urlLien(x.id))}</code>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           <button type="button" class="nav-btn" data-copie="${x.id}">📋 Copier le lien</button>
@@ -80,7 +81,7 @@ export function mountNotesFraisParametres(container, user) {
     container.querySelector("#nf-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const id = crypto.getRandomValues(new Uint32Array(3)).reduce((t, x) => t + x.toString(36), "").slice(0, 16);
-      try { await setDoc(doc(db, LIENS, id), { label: String(new FormData(e.target).get("label")).trim(), actif: true, creeLe: serverTimestamp(), creePar: qui }); window.toast?.("🔗 Lien créé"); }
+      try { const fd = new FormData(e.target); await setDoc(doc(db, LIENS, id), { label: String(fd.get("label")).trim(), actif: true, ...(fd.get("test") ? { test: true } : {}), creeLe: serverTimestamp(), creePar: qui }); window.toast?.("🔗 Lien créé"); }
       catch (err) { alert("Création impossible : " + (err?.message || err) + "\n(Règles Firestore « liens-notefrais » publiées ?)"); }
     });
     container.querySelectorAll("[data-copie]").forEach(b => b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(urlLien(b.dataset.copie)); b.textContent = "✓ Copié"; } catch { prompt("Copie ce lien :", urlLien(b.dataset.copie)); } }));
@@ -120,50 +121,45 @@ export async function mountNotesFraisRecues(container) {
       getDocs(query(collection(db, "notes-frais-tickets"), where("mois", "==", st.mois))),
       getDocs(query(collection(db, "notes-frais-notes"), where("mois", "==", st.mois))),
     ]);
-    notes = n.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.le || 0) - (b.le || 0));
     profils = p.docs.map(d => ({ id: d.id, ...d.data() }));
     trajets = t.docs.map(d => ({ id: d.id, ...d.data() }));
     tickets = k.docs.map(d => ({ id: d.id, ...d.data() }));
+    notes = n.docs.map(d => ({ id: d.id, ...d.data() }));
   } catch (e) { container.innerHTML = `<div class="form-card" style="color:var(--red)">❌ ${esc(e.message)}<br><small>Règles Firestore « notes de frais » à publier.</small></div>`; return; }
   if (!document.contains(container)) return;
-  const parPers = profils.map(p => ({ p, tr: trajets.filter(x => x.uid === p.uid), tk: tickets.filter(x => x.uid === p.uid), nt: notes.filter(x => x.uid === p.uid) }))
-    .filter(x => x.tr.length || x.tk.length).sort((a, b) => nomPrenom(a.p).localeCompare(nomPrenom(b.p), "fr"));
-  const g = totaux(trajets, tickets);
+  const prof = (uid) => profils.find(x => x.uid === uid) || {};
+  const lignes = notes.map(n => { const tr = trajets.filter(x => x.noteId === n.id), tk = tickets.filter(x => x.noteId === n.id); return { n, p: prof(n.uid), tr, tk, t: n.statut === "cloturee" ? n : totaux(tr, tk) }; })
+    .sort((a, b) => (a.n.statut === b.n.statut ? 0 : a.n.statut === "cloturee" ? -1 : 1) || nomPrenom(a.p).localeCompare(nomPrenom(b.p), "fr"));
+  const closes = lignes.filter(l => l.n.statut === "cloturee" && !l.n.test);
+  const somme = closes.reduce((s, l) => s + (l.n.total || 0), 0), kms = closes.reduce((s, l) => s + (l.n.km || 0), 0);
   container.innerHTML = `<div class="stack">
     <div class="form-card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       <b>📅 Mois</b><input type="month" id="nf-mois" value="${st.mois}" style="max-width:180px">
-      <span class="hint" style="flex:1">${parPers.length} personne${parPers.length > 1 ? "s" : ""} · ${g.km} km · frais ${euros(g.frais)} · total ${euros(g.total)}</span>
-      <span class="hint">${profils.length} inscrit${profils.length > 1 ? "s" : ""} au total</span>
+      <span class="hint" style="flex:1">${closes.length} note${closes.length > 1 ? "s" : ""} clôturée${closes.length > 1 ? "s" : ""} · ${kms} km · <b>${euros(somme)}</b>${lignes.length - closes.length ? ` · ${lignes.length - closes.length} en cours ou d'essai` : ""}</span>
+      <span class="hint">${profils.length} inscrit${profils.length > 1 ? "s" : ""}</span>
     </div>
-    ${parPers.length ? parPers.map(({ p, tr, tk, nt }) => { const t = totaux(tr, tk), ouvert = st.ouvert === p.uid; return `<div class="form-card">
+    ${lignes.length ? lignes.map(({ n, p, tr, tk, t }) => { const ouvert = st.ouvert === n.id; const nbAl = tk.reduce((s, k) => s + alertesTicket(k, { trajets: tr, tickets: tk, mois: n.mois }).length, 0); return `<div class="form-card">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <div style="flex:1;min-width:200px"><b>${esc(nomPrenom(p))}</b> <small class="hint">${esc(p.association || "")} · ${esc(STATUTS[p.statut] || "")}${p.site ? ` · ${esc(p.site)}` : ""}</small><br>
-        <small>🚗 ${tr.length} déplacement${tr.length > 1 ? "s" : ""} · ${t.km} km (${euros(t.indemnites)}) · 🧾 ${tk.length} ticket${tk.length > 1 ? "s" : ""} (${euros(t.frais)}) · <b>${euros(t.total)}</b></small><br>
-        ${nt.map(n => `<button type="button" class="add-btn" data-pdf-note="${esc(n.id)}" style="font-size:12px;margin:4px 4px 0 0">📄 Note ${nt.length > 1 ? `n° ${n.numero || ""} ` : ""}clôturée le ${new Date(n.le).toLocaleDateString("fr-FR")} · ${euros(n.total)}</button>`).join("")}
-        ${tr.some(x => !x.noteId) || tk.some(x => !x.noteId) ? `<span class="hint" style="display:inline-block;margin-top:4px">⏳ Saisie en cours (pas encore clôturée)</span> <button type="button" class="nav-btn" data-pdf="${esc(p.uid)}" style="font-size:12px">📄 Aperçu PDF en cours</button>` : ""}</div>
-        <button type="button" class="nav-btn" data-detail="${esc(p.uid)}">${ouvert ? "▲ Masquer" : "▼ Détail"}</button>
+        <div style="flex:1;min-width:220px"><b>${esc(nomPrenom(p.nom ? p : n.profil || n))}</b> <small class="hint">${esc((n.profil || p).association || "")}</small>
+          ${n.statut === "cloturee" ? `<span class="tag" style="background:var(--teal)">✓ Clôturée le ${new Date(n.le).toLocaleDateString("fr-FR")}</span>` : `<span class="tag" style="background:#b7791f">⏳ En cours</span>`}${n.test ? ` <span class="tag" style="background:var(--red)">🧪 Essai</span>` : ""}${nbAl ? ` <span class="tag" style="background:var(--red)">⚠️ ${nbAl} à vérifier</span>` : ""}<br>
+          <small>🚗 ${tr.length} déplacement${tr.length > 1 ? "s" : ""} · ${t.km || 0} km (${euros(t.indemnites)}) · 🧾 ${tk.length} ticket${tk.length > 1 ? "s" : ""} (${euros(t.frais)}) · <b>${euros(t.total)}</b></small></div>
+        <button type="button" class="nav-btn" data-detail="${esc(n.id)}">${ouvert ? "▲ Masquer" : "▼ Détail"}</button>
+        <button type="button" class="add-btn" data-pdf="${esc(n.id)}">📄 PDF</button>
       </div>
       ${ouvert ? `<div style="margin-top:10px;font-size:13px">
         ${[...tr].sort((a, b) => String(a.date).localeCompare(String(b.date))).map(x => `<div style="border-top:1px solid var(--border);padding:6px 0">🚗 <b>${frDate(x.date)}</b> · ${esc(x.depart?.label)} → ${esc(x.arrivee?.label)} · <b>${x.km} km</b> ${x.allerRetour ? "A/R" : "aller"} · ${esc(x.nature)}</div>`).join("")}
-        ${tk.map(k => `<div style="border-top:1px solid var(--border);padding:6px 0;display:flex;gap:8px;align-items:center">${imgSure(k.data) ? `<a href="#" data-voir="${esc(k.id)}"><img src="${imgSure(k.data)}" alt="" style="width:46px;height:46px;object-fit:cover;border-radius:6px"></a>` : ""}<span>${ICONES_TICKET[k.type] || "🧾"} <b>${esc(TYPES_TICKET[k.type] || "Frais")}</b> · ${frDate(k.date)}${k.heure ? ` à ${esc(k.heure)}` : ""} · <b>${euros(k.montant)}</b> · ${esc([k.commercant, k.libelle].filter(Boolean).join(" — "))}${k.ia ? " <small>✨ IA</small>" : " <small style=\"color:var(--red)\">non lu</small>"}${alertesTicket(k, { trajets: tr, tickets: tk, mois: st.mois }).map(x => `<br><small style="color:var(--red);font-weight:700">⚠️ ${esc(x)}</small>`).join("")}${k.prisLe ? `<br><small class="hint">📷 ${k.prisSource === "import" ? "fichier joint" : "photo prise"} le ${new Date(k.prisLe).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}</small>` : ""}</span></div>`).join("")}
+        ${tk.map(k => `<div style="border-top:1px solid var(--border);padding:6px 0;display:flex;gap:8px;align-items:center">${imgSure(k.data) ? `<a href="#" data-voir="${esc(k.id)}"><img src="${imgSure(k.data)}" alt="" style="width:46px;height:46px;object-fit:cover;border-radius:6px"></a>` : ""}<span>${ICONES_TICKET[k.type] || "🧾"} <b>${esc(TYPES_TICKET[k.type] || "Frais")}</b> · ${frDate(k.date)}${k.heure ? ` à ${esc(k.heure)}` : ""} · <b>${euros(k.montant)}</b> · ${esc([k.commercant, k.libelle].filter(Boolean).join(" — "))}${k.ia ? " <small>✨ IA</small>" : ` <small style="color:var(--red)">non lu</small>`}${k.prisLe ? `<br><small class="hint">📷 ${k.prisSource === "import" ? "fichier joint" : "photo prise"} le ${new Date(k.prisLe).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}</small>` : ""}${alertesTicket(k, { trajets: tr, tickets: tk, mois: n.mois }).map(x => `<br><small style="color:var(--red);font-weight:700">⚠️ ${esc(x)}</small>`).join("")}</span></div>`).join("")}
+        ${!tr.length && !tk.length ? `<p class="hint">Note vide.</p>` : ""}
       </div>` : ""}
     </div>`; }).join("") : `<p class="hint">Aucune note de frais pour ${esc(nomMois(st.mois))}.</p>`}
   </div>`;
   container.querySelector("#nf-mois").addEventListener("change", (e) => { if (e.target.value) { st.mois = e.target.value; mountNotesFraisRecues(container); } });
   container.querySelectorAll("[data-detail]").forEach(b => b.addEventListener("click", () => { st.ouvert = st.ouvert === b.dataset.detail ? null : b.dataset.detail; mountNotesFraisRecues(container); }));
   container.querySelectorAll("[data-voir]").forEach(a => a.addEventListener("click", (e) => { e.preventDefault(); const k = tickets.find(x => x.id === a.dataset.voir); const w = window.open(); if (w && k) w.document.write(`<title>Ticket</title><body style="margin:0;background:#222"><img src="${imgSure(k.data)}" style="max-width:100%">`); }));
-  container.querySelectorAll("[data-pdf-note]").forEach(b => b.addEventListener("click", async () => {
-    const n = notes.find(y => y.id === b.dataset.pdfNote); if (!n) return;
-    const p = profils.find(y => y.uid === n.uid) || {};
-    const lib = b.textContent; b.disabled = true; b.textContent = "⏳ PDF…";
-    try { await livrerPdf(await genererPdf({ profil: { ...p, ...(n.profil || {}) }, mois: n.mois, trajets: trajets.filter(x => x.noteId === n.id), tickets: tickets.filter(x => x.noteId === n.id), signature: p.signature })); }
-    catch (e) { alert("PDF impossible : " + (e?.message || e)); }
-    finally { b.disabled = false; b.textContent = lib; }
-  }));
   container.querySelectorAll("[data-pdf]").forEach(b => b.addEventListener("click", async () => {
-    const x = parPers.find(y => y.p.uid === b.dataset.pdf); if (!x) return;
+    const l = lignes.find(y => y.n.id === b.dataset.pdf); if (!l) return;
     const lib = b.textContent; b.disabled = true; b.textContent = "⏳ PDF…";
-    try { await livrerPdf(await genererPdf({ profil: x.p, mois: st.mois, trajets: x.tr.filter(y => !y.noteId), tickets: x.tk.filter(y => !y.noteId), signature: x.p.signature })); }
+    try { await livrerPdf(await genererPdf({ profil: { ...l.p, ...(l.n.profil || {}) }, mois: l.n.mois, trajets: l.tr, tickets: l.tk, signature: l.p.signature, test: !!l.n.test })); }
     catch (e) { alert("PDF impossible : " + (e?.message || e)); }
     finally { b.disabled = false; b.textContent = lib; }
   }));

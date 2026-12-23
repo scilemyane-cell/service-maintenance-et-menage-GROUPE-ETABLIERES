@@ -173,6 +173,7 @@ const CSS = `
 .cg01-page .cg-t{ position:absolute; font:8.5pt Calibri, Carlito, Arial, sans-serif; color:#0b1f6b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.2; }
 .cg01-page .cg-x{ position:absolute; font:700 9.5pt Arial, sans-serif; color:#0b1f6b; line-height:1; }
 .cg01-page .cg-sig{ position:absolute; object-fit:contain; }
+.cg-essai{ position:absolute; left:50%; top:46%; transform:translate(-50%,-50%) rotate(-30deg); font:700 40pt Arial, sans-serif; color:rgba(200,30,30,.28); white-space:nowrap; pointer-events:none; }
 .nf-just{ position:relative; width:210mm; height:296mm; background:#fff; color:#1d2433; font:10pt Arial, sans-serif; padding:12mm 14mm; box-sizing:border-box; display:flex; flex-direction:column; gap:6mm; }
 .nf-just h2{ margin:0; font-size:12pt; color:#0b1f6b; border-bottom:1.5px solid #0b1f6b; padding-bottom:2mm; }
 .nf-just .nf-j{ flex:1; min-height:0; display:flex; flex-direction:column; gap:2mm; border:1px solid #c9ccd6; border-radius:2mm; padding:3mm; }
@@ -182,7 +183,7 @@ const CSS = `
 .nf-just .nf-pied{ font-size:8pt; color:#6b7280; text-align:center; }`;
 function injecterCss() { if (document.getElementById("nf-cg01-css")) return; const s = document.createElement("style"); s.id = "nf-cg01-css"; s.textContent = CSS; document.head.appendChild(s); }
 
-export function pagesFormulaire({ profil, mois, trajets, tickets, signature = "" }) {
+export function pagesFormulaire({ profil, mois, trajets, tickets, signature = "", test = false }) {
   const lignes = lignesFormulaire(trajets, tickets);
   const tot = totaux(trajets, tickets);
   const W = 595.3, H = 841.9;
@@ -229,6 +230,7 @@ export function pagesFormulaire({ profil, mois, trajets, tickets, signature = ""
         + txt(306, 550, `Indemnités km : ${tot.km} km × ${String(TARIF_KM).replace(".", ",")} € = <b>${euros(tot.indemnites)}</b>`, 260, "font-size:7.5pt")
         + txt(306, 559.5, `Frais annexes : ${euros(tot.frais)} — <b>Total à rembourser : ${euros(tot.total)}</b>`, 260, "font-size:7.5pt") : txt(305, 533, `<i>suite page ${pi + 2}</i>`, 108)}
       ${profil.virement ? croix(31, 590) : ""}
+      ${test ? `<div class="cg-essai">ESSAI — NE PAS TRAITER</div>` : ""}
       ${sig ? `<img class="cg-sig" src="${sig}" alt="" style="${pos(345, 672)};width:${(185 / W * 100).toFixed(3)}%;height:${(58 / H * 100).toFixed(3)}%">` : ""}
     </div>`).join("");
 }
@@ -253,13 +255,13 @@ function chargerScript(nom, src, integrity) {
 }
 export const nomFichier = (profil, mois) => `Note de frais - ${nomPrenom(profil)} - ${nomMois(mois)}`.replace(/[^\p{L}\p{N} -]/gu, "").replace(/\s+/g, " ").trim() + ".pdf";
 
-export async function genererPdf({ profil, mois, trajets, tickets, signature }) {
+export async function genererPdf({ profil, mois, trajets, tickets, signature, test = false }) {
   injecterCss();
   const html2pdf = await chargerScript("html2pdf", "https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js", "sha512-GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSuIgh7mbzZ8zBps+dvLusV+eNQATqgA/HdeKFVgA5v3S/cIrLF7QnIg==");
   const html2canvas = window.html2canvas || await chargerScript("html2canvas", "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js");
   const racine = document.createElement("div");
   racine.style.cssText = "position:fixed;left:0;top:0;width:210mm;opacity:0.01;pointer-events:none;z-index:-1;background:#fff";
-  racine.innerHTML = pagesFormulaire({ profil, mois, trajets, tickets, signature }) + pagesJustificatifs({ profil, mois, tickets, trajets });
+  racine.innerHTML = pagesFormulaire({ profil, mois, trajets, tickets, signature, test }) + pagesJustificatifs({ profil, mois, tickets, trajets });
   document.body.appendChild(racine);
   try {
     const images = [...racine.querySelectorAll("img")];
@@ -273,7 +275,7 @@ export async function genererPdf({ profil, mois, trajets, tickets, signature }) 
       if (k) doc.addPage();
       doc.addImage(canvas.toDataURL("image/jpeg", 0.9), "JPEG", 0, 0, 210, 296);
     }
-    return { blob: doc.output("blob"), nom: nomFichier(profil, mois), nbPages: pages.length };
+    return { blob: doc.output("blob"), nom: (test ? "ESSAI - " : "") + nomFichier(profil, mois), nbPages: pages.length };
   } finally { racine.remove(); }
 }
 

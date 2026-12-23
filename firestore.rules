@@ -139,11 +139,17 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow write: if isEditor();
     }
-    // Notes de frais par lien (notes-frais-guest.html, connexion anonyme) :
-    // chacun ne voit et ne modifie que ses propres données ; les responsables voient tout.
+    // Notes de frais (notes-frais-guest.html : lien anonyme, compte de l'appli ou SSO).
+    // Une note est créée « brouillon » ; ses déplacements et tickets portent son noteId.
+    // À la clôture (statut « cloturee »), la note et ses lignes sont verrouillées pour le salarié.
     function lienNfActif(l) {
       return l is string && exists(/databases/$(database)/documents/liens-notefrais/$(l))
         && get(/databases/$(database)/documents/liens-notefrais/$(l)).data.actif == true;
+    }
+    function noteNfOuverte(id) {
+      return id is string && exists(/databases/$(database)/documents/notes-frais-notes/$(id))
+        && get(/databases/$(database)/documents/notes-frais-notes/$(id)).data.uid == request.auth.uid
+        && get(/databases/$(database)/documents/notes-frais-notes/$(id)).data.statut == 'brouillon';
     }
     match /liens-notefrais/{token} {
       allow read: if isSignedIn();
@@ -159,26 +165,26 @@ service cloud.firestore {
       allow update: if isEditor() || (isSignedIn() && request.auth.uid == uid && resource.data.uid == uid && request.resource.data.uid == uid);
       allow delete: if isEditor();
     }
-    match /notes-frais-trajets/{docId} {
-      allow read: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid);
-      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid && lienNfActif(request.resource.data.lien)
-        && request.resource.data.km is number && request.resource.data.km >= 0 && request.resource.data.km < 3000;
-      // Une fois la note clôturée (noteId posé), la ligne est verrouillée pour le salarié.
-      allow update: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid && !('noteId' in resource.data) && request.resource.data.uid == request.auth.uid);
-      allow delete: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid && !('noteId' in resource.data));
-    }
     match /notes-frais-notes/{docId} {
       allow read: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid);
-      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid && lienNfActif(request.resource.data.lien);
-      allow update, delete: if isEditor();
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid && request.resource.data.statut == 'brouillon' && lienNfActif(request.resource.data.lien);
+      allow update: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid && resource.data.statut == 'brouillon' && request.resource.data.uid == request.auth.uid);
+      allow delete: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid && resource.data.statut == 'brouillon');
+    }
+    match /notes-frais-trajets/{docId} {
+      allow read: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid && noteNfOuverte(request.resource.data.noteId)
+        && request.resource.data.km is number && request.resource.data.km >= 0 && request.resource.data.km < 3000;
+      allow update: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid && noteNfOuverte(resource.data.noteId) && request.resource.data.uid == request.auth.uid && request.resource.data.noteId == resource.data.noteId);
+      allow delete: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid && noteNfOuverte(resource.data.noteId));
     }
     match /notes-frais-tickets/{docId} {
       allow read: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid);
-      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid && lienNfActif(request.resource.data.lien);
-      // Une fois la note clôturée (noteId posé), la ligne est verrouillée pour le salarié.
-      allow update: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid && !('noteId' in resource.data) && request.resource.data.uid == request.auth.uid);
-      allow delete: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid && !('noteId' in resource.data));
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid && noteNfOuverte(request.resource.data.noteId);
+      allow update: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid && noteNfOuverte(resource.data.noteId) && request.resource.data.uid == request.auth.uid && request.resource.data.noteId == resource.data.noteId);
+      allow delete: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid && noteNfOuverte(resource.data.noteId));
     }
+
     match /demandes-externes/{docId} {
       allow read: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid);
       allow create: if isSignedIn()
