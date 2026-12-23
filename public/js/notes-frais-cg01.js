@@ -228,9 +228,9 @@ export function pagesFormulaire({ profil, mois, trajets, tickets, signature = ""
       ${CASES_STATUT[statut] ? croix(23, CASES_STATUT[statut]) : ""}
       ${caseSite ? croix(...caseSite) : ""}
       ${pl.map(({ l, y: yy }) => cell(0, yy, frDate(l.date), true) + cell(1, yy, esc(l.lieuDepart)) + cell(2, yy, esc(l.villeDestination)) + cell(3, yy, esc(l.nature)) + cell(4, yy, esc(String(l.km)), true) + cell(5, yy, esc(l.fraisAnnexes))).join("")}
-      ${pi === pages.length - 1 ? cell(4, 533, `<b>${tot.km} km</b>`, true) + cell(5, 533, `<b>${tot.frais ? euros(tot.frais) : ""}</b>`, true)
-        + txt(306, 550, `Indemnités km : ${tot.km} km × ${String(TARIF_KM).replace(".", ",")} € = <b>${euros(tot.indemnites)}</b>`, 260, "font-size:7.5pt")
-        + txt(306, 559.5, `Frais annexes : ${euros(tot.frais)} — <b>Total à rembourser : ${euros(tot.total)}</b>`, 260, "font-size:7.5pt") : txt(305, 533, `<i>suite page ${pi + 2}</i>`, 108)}
+      ${pi === pages.length - 1 ? cell(4, 533, `<b>${tot.km} km</b>`, true) + cell(5, 533, `<b>${euros(tot.total)}</b>`, true)
+        + txt(306, 550, `Total de toutes les dépenses = indemnités km ${tot.km} km × ${String(TARIF_KM).replace(".", ",")} € (${euros(tot.indemnites)})`, 260, "font-size:7.5pt")
+        + txt(306, 559.5, `+ frais annexes (${euros(tot.frais)}) = <b>${euros(tot.total)}</b>`, 260, "font-size:7.5pt") : txt(305, 533, `<i>suite page ${pi + 2}</i>`, 108)}
       ${profil.virement ? croix(31, 590) : ""}
       ${test ? `<div class="cg-essai">ESSAI — NE PAS TRAITER</div>` : ""}
       ${sig ? `<img class="cg-sig" src="${sig}" alt="" style="${pos(345, 672)};width:${(185 / W * 100).toFixed(3)}%;height:${(58 / H * 100).toFixed(3)}%">` : ""}
