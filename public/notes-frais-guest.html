@@ -171,7 +171,7 @@
     let minuteur = null, boite = null, courant = initiale;
     const fermer = () => { boite?.remove(); boite = null; };
     const pointer = async (a) => {
-      fermer();
+      fermer(); input.blur(); // ferme le clavier du téléphone avant d'ouvrir la carte
       let r; try { r = await pointerSurCarte(a, { titre }); } catch (x) { alert(x.message); return; }
       if (!r) return;
       courant = r; input.value = r.label; onChoix(r);

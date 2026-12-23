@@ -85,11 +85,12 @@ const FONDS = {
 // Ouvre une carte plein écran centrée sur « depart » ; on touche / déplace le repère à l'endroit exact.
 // Renvoie l'adresse validée (avec ses coordonnées) ou null si annulé.
 export async function pointerSurCarte(depart, { titre = "Pointez l'endroit exact" } = {}) {
+  try { document.activeElement?.blur?.(); } catch { /* */ }
   const L = await chargerLeaflet();
   return new Promise((fin) => {
     const fond = document.createElement("div");
     fond.style.cssText = "position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:10px";
-    fond.innerHTML = `<div style="background:#fff;color:#1d2433;border-radius:14px;width:100%;max-width:720px;height:min(92vh,760px);display:flex;flex-direction:column;overflow:hidden;font:15px system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
+    fond.innerHTML = `<div style="background:#fff;color:#1d2433;border-radius:14px;width:100%;max-width:720px;height:min(92dvh,760px);display:flex;flex-direction:column;overflow:hidden;font:15px system-ui,-apple-system,Segoe UI,Roboto,sans-serif">
       <div style="padding:12px 14px;display:flex;gap:8px;align-items:center;border-bottom:1px solid #e3e0d6"><b style="flex:1">📍 ${esc(titre)}</b>
         <button type="button" data-fond="plan" style="padding:6px 10px;border:1px solid #ccc;border-radius:8px;background:#1f5f8b;color:#fff;font:inherit;font-size:13px">Plan</button>
         <button type="button" data-fond="photo" style="padding:6px 10px;border:1px solid #ccc;border-radius:8px;background:#fff;font:inherit;font-size:13px">Satellite</button></div>
