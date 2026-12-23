@@ -140,6 +140,7 @@
   const mountEquipeTerrain = aLaDemande(() => import("./equipe-terrain.js"), "mountEquipeTerrain");
   const charger_notes_frais = () => import("./notes-frais.js");
   const mountNotesFraisMoi = aLaDemande(charger_notes_frais, "mountNotesFraisMoi");
+  const mountNotesFraisTableau = aLaDemande(charger_notes_frais, "mountNotesFraisTableau");
   const mountNotesFraisRecues = aLaDemande(charger_notes_frais, "mountNotesFraisRecues");
   const mountNotesFraisParametres = aLaDemande(charger_notes_frais, "mountNotesFraisParametres");
   // SSIAP360 : appli de formation SSIAP / SST, affichée dans l'appli (même connexion).
@@ -666,6 +667,7 @@
         id: "notes-frais", label: "Notes de frais", icon: "🧾", desc: "Notes de frais de déplacements (CG01) par lien : km calculés automatiquement, tickets lus par l'IA, PDF pour Zeendoc",
         subtabs: [
           { id: "moi", label: "Ma note de frais", icon: "📷", roles: GESTION, mount: mountNotesFraisMoi },
+          { id: "tableau", label: "Tableau de bord", icon: "📊", roles: GESTION, mount: mountNotesFraisTableau },
           { id: "recues", label: "Notes reçues", icon: "🧾", roles: GESTION, mount: mountNotesFraisRecues },
           { id: "parametres", label: "Paramètres", icon: "⚙️", roles: GESTION, mount: mountNotesFraisParametres },
         ],

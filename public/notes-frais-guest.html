@@ -107,6 +107,11 @@
   canvas.sig { width:100%; height:150px; border:1.5px dashed var(--doux); border-radius:14px; background:#fff; touch-action:none; display:block; }
   .bandeau-test { background:var(--urgc); color:var(--urg); border-radius:12px; padding:10px 12px; font-size:13px; font-weight:600; margin-bottom:14px; }
   .succes { text-align:center; padding:26px 16px; }
+  .etapes { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin:0 0 14px; }
+  .etapes div { display:flex; flex-direction:column; gap:6px; font-size:12px; font-weight:600; color:var(--doux); }
+  .etapes div::before { content:""; height:5px; border-radius:3px; background:var(--ligne); }
+  .etapes .fait { color:var(--ok); } .etapes .fait::before { background:var(--ok); }
+  .etapes .cours { color:var(--accent); } .etapes .cours::before { background:var(--accent); }
   .succes .ic { font-size:56px; }
 </style>
 </head>
@@ -280,6 +285,15 @@
     }));
   }
 
+  // Barre d'étapes : 1 Déplacements · 2 Tickets · 3 Vérifier et signer
+  function barreEtapes(validation = false) {
+    const lus = tickets.length && !tickets.some(k => k.lecture || !k.ia);
+    const e1 = trajets.length ? "fait" : "cours";
+    const e2 = validation || (lus && !ticketsSansTrajet(trajets, tickets).length) ? "fait" : trajets.length ? "cours" : "";
+    const e3 = validation ? "cours" : "";
+    return `<div class="etapes"><div class="${e1}">${e1 === "fait" ? "✓" : "1"} Déplacements</div><div class="${e2}">${e2 === "fait" ? "✓" : "2"} Tickets</div><div class="${e3}">3 Vérifier et signer</div></div>`;
+  }
+
   // =================== Note en cours ===================
   async function ouvrirNote(n) {
     note = n;
@@ -317,6 +331,7 @@
     const attente = tickets.some(k => k.lecture) ? "Lecture des tickets en cours…" : tickets.some(k => !k.ia) ? "Un ticket n'a pas été lu" : manquants.length ? `Déplacement à déclarer pour ${manquants.length > 1 ? `${manquants.length} tickets` : "un ticket"}` : "";
     app.innerHTML = `${entete()}
       <div class="barre"><button class="rond" id="b-ret" title="Mes notes">←</button><div class="t"><span class="badge brouillon">En cours</span>${note.test ? ` <span class="badge test">Essai</span>` : ""}<b>Note de ${esc(nomMois(note.mois))}</b></div></div>
+      ${barreEtapes()}
       <div class="carte">
         <div class="tuiles"><div><small>Kilomètres</small><b>${t.km} km</b></div><div><small>Indemnités</small><b>${esc(euros(t.indemnites))}</b></div><div><small>Tickets</small><b>${esc(euros(t.frais))}</b></div></div>
         <div class="total"><span class="petit">Total à rembourser</span><b>${esc(euros(t.total))}</b></div>
@@ -468,12 +483,13 @@
     const t = totaux(trajets, tickets);
     const nbAlertes = tickets.reduce((s, k) => s + alertesTicket(k, { trajets, tickets, mois: note.mois }).length, 0);
     app.innerHTML = `${entete()}
-      <div class="barre"><button class="rond" id="b-ret" title="Retour">←</button><div class="t"><span class="petit">Dernière étape</span><b>Vérifier et valider</b></div></div>
+      <div class="barre"><button class="rond" id="b-ret" title="Retour">←</button><div class="t"><span class="petit">Dernière étape</span><b>Vérifier et signer</b></div></div>
+      ${barreEtapes(true)}
       <div class="carte">
         <b>Note de ${esc(nomMois(note.mois))}</b><span class="petit" style="display:block">${esc(profil.prenom)} ${esc(String(profil.nom).toUpperCase())} · ${esc(profil.association)}</span>
         <div class="tuiles" style="margin-top:12px"><div><small>${pl(trajets.length, "déplacement")}</small><b>${t.km} km</b></div><div><small>Indemnités</small><b>${esc(euros(t.indemnites))}</b></div><div><small>${pl(tickets.length, "ticket")}</small><b>${esc(euros(t.frais))}</b></div></div>
-        <div class="total"><span class="petit">Total à rembourser</span><b>${esc(euros(t.total))}</b></div>
         ${nbAlertes ? `<p class="alerte" style="font-size:13px;margin-top:10px">⚠️ ${pl(nbAlertes, "point")} à vérifier par votre manager (signalé${nbAlertes > 1 ? "s" : ""} sur les justificatifs).</p>` : ""}
+        <div class="total" style="background:var(--okc);margin:12px -16px -16px;padding:16px;border-radius:0 0 18px 18px;border-top:0"><span style="font-weight:700;color:var(--ok)">Total à rembourser</span><b style="font-size:30px;color:var(--ok)">${esc(euros(t.total))}</b></div>
       </div>
       <div class="carte"><label class="case" style="margin:0"><input type="checkbox" id="v-virement" ${profil.virement ? "checked" : ""}>Remboursement par virement (RIB à joindre)</label>
         <div id="zone-rib" style="margin-top:10px" ${profil.virement ? "" : "hidden"}></div>

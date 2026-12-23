@@ -164,3 +164,57 @@ export async function mountNotesFraisRecues(container) {
     finally { b.disabled = false; b.textContent = lib; }
   }));
 }
+
+// ---------- Tableau de bord (compta) ----------
+const tb = { periode: "mois", mois: new Date().toISOString().slice(0, 7), annee: String(new Date().getFullYear()) };
+export async function mountNotesFraisTableau(container) {
+  container.innerHTML = `<div class="hint">Chargement…</div>`;
+  const moisListe = tb.periode === "mois" ? [tb.mois] : Array.from({ length: 12 }, (_, i) => `${tb.annee}-${String(i + 1).padStart(2, "0")}`);
+  let notes = [], tickets = [], profils = [];
+  try {
+    const [n, p] = await Promise.all([
+      getDocs(query(collection(db, "notes-frais-notes"), where("statut", "==", "cloturee"))),
+      getDocs(collection(db, "notes-frais-profils")),
+    ]);
+    notes = n.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => !x.test && moisListe.includes(x.mois));
+    profils = p.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (tb.periode === "mois") { const k = await getDocs(query(collection(db, "notes-frais-tickets"), where("mois", "==", tb.mois))); tickets = k.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => notes.some(n => n.id === x.noteId)); }
+  } catch (e) { container.innerHTML = `<div class="form-card" style="color:var(--red)">❌ ${esc(e.message)}</div>`; return; }
+  if (!document.contains(container)) return;
+  const som = (l, k) => Math.round(l.reduce((s, x) => s + (Number(x[k]) || 0), 0) * 100) / 100;
+  const asso = (x) => String(x.profil?.association || x.association || "—").toUpperCase();
+  const parAsso = ["ECOLE", "ARMONIA", "AGROPOLIS"].map(a => { const l = notes.filter(x => asso(x) === a); return { a, n: l.length, km: som(l, "km"), ind: som(l, "indemnites"), frais: som(l, "frais"), total: som(l, "total") }; });
+  const alertes = tickets.filter(k => k.doublonDe || k.doublonAutre || (k.date && !k.date.startsWith(k.mois)));
+  const nomDe = (uid) => nomPrenom(profils.find(p => p.uid === uid) || {});
+  const tuile = (lib, val, sous = "") => `<div class="form-card" style="margin:0;text-align:center"><small class="hint">${lib}</small><div style="font-size:22px;font-weight:800">${val}</div>${sous ? `<small class="hint">${sous}</small>` : ""}</div>`;
+  container.innerHTML = `<div class="stack">
+    <div class="form-card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <select id="tb-per" style="max-width:150px"><option value="mois" ${tb.periode === "mois" ? "selected" : ""}>Par mois</option><option value="annee" ${tb.periode === "annee" ? "selected" : ""}>Par année</option></select>
+      ${tb.periode === "mois" ? `<input type="month" id="tb-mois" value="${tb.mois}" style="max-width:180px">` : `<input type="number" id="tb-annee" value="${tb.annee}" min="2025" max="2100" style="max-width:110px">`}
+      <span class="hint" style="flex:1">Notes clôturées uniquement (hors essais)</span>
+      <button type="button" class="nav-btn" id="tb-csv">⬇️ Export Excel (CSV)</button>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
+      ${tuile("Notes clôturées", notes.length, `${new Set(notes.map(x => x.uid)).size} personne(s)`)}
+      ${tuile("Total à rembourser", euros(som(notes, "total")))}
+      ${tuile("Indemnités km", euros(som(notes, "indemnites")), `${som(notes, "km")} km`)}
+      ${tuile("Frais annexes", euros(som(notes, "frais")), "tickets")}
+    </div>
+    <div class="form-card"><h3 style="margin-top:0">Par association</h3>
+      <table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr style="text-align:left"><th>Association</th><th>Notes</th><th>Km</th><th>Indemnités</th><th>Frais</th><th>Total</th></tr></thead>
+      <tbody>${parAsso.map(r => `<tr style="border-top:1px solid var(--border)"><td><b>${r.a}</b></td><td>${r.n}</td><td>${r.km}</td><td>${euros(r.ind)}</td><td>${euros(r.frais)}</td><td><b>${euros(r.total)}</b></td></tr>`).join("")}</tbody></table>
+    </div>
+    ${tb.periode === "mois" ? `<div class="form-card"><h3 style="margin-top:0">⚠️ Tickets à vérifier (${alertes.length})</h3>
+      ${alertes.length ? alertes.map(k => `<div style="border-top:1px solid var(--border);padding:6px 0;font-size:13px"><b>${esc(nomDe(k.uid))}</b> · ${esc(TYPES_TICKET[k.type] || "Frais")} ${euros(k.montant)} du ${frDate(k.date)} — <span style="color:var(--red)">${esc([k.doublonDe ? "même justificatif déjà envoyé" : "", k.doublonAutre ? "déjà déposé par un autre salarié" : "", k.date && !k.date.startsWith(k.mois) ? "hors du mois" : ""].filter(Boolean).join(" ; "))}</span></div>`).join("") : `<p class="hint">Aucun ticket signalé.</p>`}</div>` : ""}
+  </div>`;
+  container.querySelector("#tb-per").addEventListener("change", (e) => { tb.periode = e.target.value; mountNotesFraisTableau(container); });
+  container.querySelector("#tb-mois")?.addEventListener("change", (e) => { if (e.target.value) { tb.mois = e.target.value; mountNotesFraisTableau(container); } });
+  container.querySelector("#tb-annee")?.addEventListener("change", (e) => { if (e.target.value) { tb.annee = e.target.value; mountNotesFraisTableau(container); } });
+  container.querySelector("#tb-csv").addEventListener("click", () => {
+    const n2 = (v) => String(Math.round((Number(v) || 0) * 100) / 100).replace(".", ",");
+    const lignes = [["Mois", "Nom", "Prénom", "Association", "Clôturée le", "Km", "Indemnités km", "Frais annexes", "Total"], ...notes.sort((a, b) => String(a.mois).localeCompare(String(b.mois))).map(x => [x.mois, String(x.profil?.nom || x.nom || "").toUpperCase(), x.profil?.prenom || x.prenom || "", asso(x), new Date(x.le).toLocaleDateString("fr-FR"), x.km || 0, n2(x.indemnites), n2(x.frais), n2(x.total)])];
+    const csv = "\ufeff" + lignes.map(l => l.map(v => `"${String(v).replace(/"/g, '""')}"`).join(";")).join("\r\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    a.download = `Notes de frais ${tb.periode === "mois" ? tb.mois : tb.annee}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+  });
+}
