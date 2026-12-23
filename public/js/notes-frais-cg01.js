@@ -234,13 +234,13 @@ export function pagesFormulaire({ profil, mois, trajets, tickets, signature = ""
 }
 
 // Justificatifs : 2 par page, avec type, date, montant et libellé lus sur le ticket.
-export function pagesJustificatifs({ profil, mois, tickets }) {
-  const l = (tickets || []).filter(k => imgSure(k.data) || (k.pages || []).some(imgSure));
+export function pagesJustificatifs({ profil, mois, tickets, trajets: trajetsCtrl = [] }) {
+  const l = (tickets || []).filter(k => imgSure(k.data) || (k.pages || []).some(imgSure)).map(k => ({ ...k, alertes: alertesTicket(k, { trajets: trajetsCtrl, tickets, mois }) }));
   const morceaux = l.flatMap(k => [imgSure(k.data), ...(k.pages || []).map(imgSure)].filter(Boolean).map((src, i) => ({ k, src, i })));
   const pages = []; for (let i = 0; i < morceaux.length; i += 2) pages.push(morceaux.slice(i, i + 2));
   return pages.map((p, n) => `<div class="nf-just">
     <h2>Justificatifs — ${esc(nomPrenom(profil))} — ${esc(nomMois(mois))}</h2>
-    ${p.map(({ k, src, i }) => `<div class="nf-j"><b>${esc(TYPES_TICKET[k.type] || "Frais")} · ${esc(frDate(k.date) || "date non lue")}${k.heure ? ` à ${esc(k.heure)}` : ""} · ${esc(euros(k.montant))}${i ? ` (page ${i + 1})` : ""}</b><small>${esc([k.commercant, k.libelle].filter(Boolean).join(" — "))}</small><small>${k.prisLe ? `📷 ${esc(k.prisSource === "import" ? "Fichier joint le" : "Photo prise le")} ${esc(dateHeure(k.prisLe))}` : ""}${k.ia ? " · lu automatiquement (IA)" : ""}</small><div><img src="${src}" alt=""></div></div>`).join("")}
+    ${p.map(({ k, src, i }) => `<div class="nf-j"><b>${esc(TYPES_TICKET[k.type] || "Frais")} · ${esc(frDate(k.date) || "date non lue")}${k.heure ? ` à ${esc(k.heure)}` : ""} · ${esc(euros(k.montant))}${i ? ` (page ${i + 1})` : ""}</b><small>${esc([k.commercant, k.libelle].filter(Boolean).join(" — "))}</small><small>${k.prisLe ? `📷 ${esc(k.prisSource === "import" ? "Fichier joint le" : "Photo prise le")} ${esc(dateHeure(k.prisLe))}` : ""}${k.ia ? " · lu automatiquement (IA)" : ""}</small>${(k.alertes || []).length ? `<small style="color:#b3261e;font-weight:700">⚠️ À vérifier : ${esc(k.alertes.join(" ; "))}</small>` : ""}<div><img src="${src}" alt=""></div></div>`).join("")}
     <div class="nf-pied">Annexe à la note de frais CG01 — justificatifs ${n + 1}/${pages.length}</div>
   </div>`).join("");
 }
@@ -259,7 +259,7 @@ export async function genererPdf({ profil, mois, trajets, tickets, signature }) 
   const html2canvas = window.html2canvas || await chargerScript("html2canvas", "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js");
   const racine = document.createElement("div");
   racine.style.cssText = "position:fixed;left:0;top:0;width:210mm;opacity:0.01;pointer-events:none;z-index:-1;background:#fff";
-  racine.innerHTML = pagesFormulaire({ profil, mois, trajets, tickets, signature }) + pagesJustificatifs({ profil, mois, tickets });
+  racine.innerHTML = pagesFormulaire({ profil, mois, trajets, tickets, signature }) + pagesJustificatifs({ profil, mois, tickets, trajets });
   document.body.appendChild(racine);
   try {
     const images = [...racine.querySelectorAll("img")];
@@ -362,4 +362,18 @@ export async function brouillonZeendoc({ blob, nom }, { a, objet, texte }) {
   const url = URL.createObjectURL(new Blob([eml], { type: "message/rfc822" }));
   const l = document.createElement("a"); l.href = url; l.download = nom.replace(/\.pdf$/i, "") + " - envoi Zeendoc.eml"; document.body.appendChild(l); l.click(); l.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+// ---------- Alertes de contrôle (aide au manager, rien n'est bloqué) ----------
+// Empreinte d'une image : repère un même ticket envoyé deux fois.
+export async function empreinte(dataUrl) {
+  try { const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(dataUrl || ""))); return [...new Uint8Array(h)].slice(0, 12).map(b => b.toString(16).padStart(2, "0")).join(""); } catch { return ""; }
+}
+export function alertesTicket(k, { trajets = [], tickets = [], mois = "" } = {}) {
+  const a = [];
+  if (k.doublonDe) a.push(`même justificatif déjà envoyé (${k.doublonDe})`);
+  if (k.date && mois && !k.date.startsWith(mois)) a.push(`daté du ${frDate(k.date)}, hors du mois de la note`);
+  if (k.montant && tickets.some(x => x !== k && (x.id ? x.id !== k.id : true) && x.type === k.type && x.date === k.date && Math.abs((x.montant || 0) - k.montant) < 0.005)) a.push("deux tickets identiques (même type, date et montant)");
+  if (["peage", "carburant", "parking"].includes(k.type) && k.date && !trajets.some(t => t.date === k.date)) a.push("aucun déplacement déclaré ce jour-là");
+  return a;
 }

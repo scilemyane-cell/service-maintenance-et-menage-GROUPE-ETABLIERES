@@ -69,7 +69,7 @@
   import { auth, db } from "./js/firebase-init.js";
   import { signInAnonymously, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
   import { doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, collection, query, where } from "./js/firestore-compte.js";
-  import { ASSOCIATIONS, STATUTS, SITES_PAR_ASSO, TYPES_TICKET, ICONES_TICKET, TARIF_KM, chercherAdresses, pointerSurCarte, distanceKm, totaux, euros, nomMois, genererPdf, livrerPdf, fichierEnImages, dateExif, dateHeure, brouillonZeendoc } from "./js/notes-frais-cg01.js";
+  import { ASSOCIATIONS, STATUTS, SITES_PAR_ASSO, TYPES_TICKET, ICONES_TICKET, TARIF_KM, chercherAdresses, pointerSurCarte, distanceKm, totaux, euros, nomMois, genererPdf, livrerPdf, fichierEnImages, dateExif, dateHeure, brouillonZeendoc, empreinte, alertesTicket } from "./js/notes-frais-cg01.js";
 
   // Lien court …/nf/CODE (ou notes-frais-guest.html?l=CODE).
   const PARAMS = new URLSearchParams(location.search);
@@ -239,7 +239,7 @@
       : !k.ia ? `<span class="err" style="font-size:13px">Ticket non lu${k.iaErreur ? ` : ${esc(k.iaErreur)}` : ""}</span><br><button class="btn2" data-relire="${k.id}" style="margin-top:6px">🔄 Relancer la lecture</button> <span class="petit">ou supprimez-le et reprenez une photo plus nette.</span>`
       : `<b>${ICONES_TICKET[k.type] || "🧾"} ${esc(TYPES_TICKET[k.type] || "Frais")} · ${esc(euros(k.montant))}</b><br>${esc(k.date ? new Date(k.date + "T12:00:00").toLocaleDateString("fr-FR") : "date non lue")}${k.heure ? ` à ${esc(k.heure)}` : ""}${k.commercant ? ` · ${esc(k.commercant)}` : ""}${k.libelle ? `<br><span class="petit">${esc(k.libelle)}</span>` : ""}<br><span class="ia">✨ Lu automatiquement par l'IA</span>`;
     return `<div class="ligne" data-ticket="${k.id}">${src ? `<a href="#" data-voir="${k.id}"><img src="${src}" alt=""></a>` : ""}<div>
-      ${k.date && !k.date.startsWith(mois) ? `<span class="err" style="font-size:12px">⚠️ Ticket daté du ${esc(new Date(k.date + "T12:00:00").toLocaleDateString("fr-FR"))}, hors de ce mois.</span><br>` : ""}
+      ${k.ia ? alertesTicket(k, { trajets, tickets, mois }).map(x => `<span class="err" style="font-size:12px">⚠️ ${esc(x)}</span><br>`).join("") : ""}
       ${etat}
       ${k.prisLe ? `<br><span class="petit">📷 ${k.prisSource === "import" ? "Fichier joint" : "Photo prise"} le ${esc(dateHeure(k.prisLe))}</span>` : ""}
       </div><button class="x" data-sup-ticket="${k.id}" title="Supprimer">✕</button></div>`;
@@ -330,7 +330,10 @@
       let images;
       try { images = await fichierEnImages(f); } catch (x) { const e = document.getElementById("t-err"); if (e) e.textContent = `${f.name} : ${x.message}`; continue; }
       if (!images.length) continue;
-      const v = { uid, lien: token, mois, type: "autre", montant: 0, date: "", commercant: "", libelle: "", data: images[0], pages: images.slice(1), nomFichier: String(f.name || "").slice(0, 120), prisLe, prisSource: camera ? "photo" : exif ? "photo" : "import", jointLe: Date.now(), creeLe: Date.now() };
+      const emp = await empreinte(images[0]);
+      let doublonDe = "";
+      if (emp) { try { const q = await getDocs(query(collection(db, "notes-frais-tickets"), where("uid", "==", uid), where("empreinte", "==", emp))); const d = q.docs[0]?.data(); if (d) doublonDe = d.date ? new Date(d.date + "T12:00:00").toLocaleDateString("fr-FR") : nomMois(d.mois); } catch { } }
+      const v = { uid, lien: token, mois, empreinte: emp, ...(doublonDe ? { doublonDe } : {}), type: "autre", montant: 0, date: "", commercant: "", libelle: "", data: images[0], pages: images.slice(1), nomFichier: String(f.name || "").slice(0, 120), prisLe, prisSource: camera ? "photo" : exif ? "photo" : "import", jointLe: Date.now(), creeLe: Date.now() };
       let id;
       try { id = (await addDoc(collection(db, "notes-frais-tickets"), v)).id; }
       catch (x) { console.error(x); const e = document.getElementById("t-err"); if (e) e.textContent = "Envoi du ticket impossible (connexion ou fichier trop lourd)."; continue; }

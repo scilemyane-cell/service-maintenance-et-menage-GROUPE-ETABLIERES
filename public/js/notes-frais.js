@@ -7,7 +7,7 @@
 import { db } from "./firebase-init.js";
 import { collection, doc, setDoc, getDoc, updateDoc, getDocs, onSnapshot, query, where, serverTimestamp } from "./firestore-compte.js";
 import { ouvrirMailPresta } from "./mail-presta.js";
-import { genererPdf, livrerPdf, totaux, euros, nomMois, nomPrenom, TYPES_TICKET, ICONES_TICKET, STATUTS } from "./notes-frais-cg01.js";
+import { genererPdf, livrerPdf, totaux, euros, nomMois, nomPrenom, alertesTicket, TYPES_TICKET, ICONES_TICKET, STATUTS } from "./notes-frais-cg01.js";
 
 const LIENS = "liens-notefrais";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -145,7 +145,7 @@ export async function mountNotesFraisRecues(container) {
       </div>
       ${ouvert ? `<div style="margin-top:10px;font-size:13px">
         ${[...tr].sort((a, b) => String(a.date).localeCompare(String(b.date))).map(x => `<div style="border-top:1px solid var(--border);padding:6px 0">🚗 <b>${frDate(x.date)}</b> · ${esc(x.depart?.label)} → ${esc(x.arrivee?.label)} · <b>${x.km} km</b> ${x.allerRetour ? "A/R" : "aller"} · ${esc(x.nature)}</div>`).join("")}
-        ${tk.map(k => `<div style="border-top:1px solid var(--border);padding:6px 0;display:flex;gap:8px;align-items:center">${imgSure(k.data) ? `<a href="#" data-voir="${esc(k.id)}"><img src="${imgSure(k.data)}" alt="" style="width:46px;height:46px;object-fit:cover;border-radius:6px"></a>` : ""}<span>${ICONES_TICKET[k.type] || "🧾"} <b>${esc(TYPES_TICKET[k.type] || "Frais")}</b> · ${frDate(k.date)}${k.heure ? ` à ${esc(k.heure)}` : ""} · <b>${euros(k.montant)}</b> · ${esc([k.commercant, k.libelle].filter(Boolean).join(" — "))}${k.ia ? " <small>✨ IA</small>" : " <small style=\"color:var(--red)\">non lu</small>"}${k.prisLe ? `<br><small class="hint">📷 ${k.prisSource === "import" ? "fichier joint" : "photo prise"} le ${new Date(k.prisLe).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}</small>` : ""}</span></div>`).join("")}
+        ${tk.map(k => `<div style="border-top:1px solid var(--border);padding:6px 0;display:flex;gap:8px;align-items:center">${imgSure(k.data) ? `<a href="#" data-voir="${esc(k.id)}"><img src="${imgSure(k.data)}" alt="" style="width:46px;height:46px;object-fit:cover;border-radius:6px"></a>` : ""}<span>${ICONES_TICKET[k.type] || "🧾"} <b>${esc(TYPES_TICKET[k.type] || "Frais")}</b> · ${frDate(k.date)}${k.heure ? ` à ${esc(k.heure)}` : ""} · <b>${euros(k.montant)}</b> · ${esc([k.commercant, k.libelle].filter(Boolean).join(" — "))}${k.ia ? " <small>✨ IA</small>" : " <small style=\"color:var(--red)\">non lu</small>"}${alertesTicket(k, { trajets: tr, tickets: tk, mois: st.mois }).map(x => `<br><small style="color:var(--red);font-weight:700">⚠️ ${esc(x)}</small>`).join("")}${k.prisLe ? `<br><small class="hint">📷 ${k.prisSource === "import" ? "fichier joint" : "photo prise"} le ${new Date(k.prisLe).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}</small>` : ""}</span></div>`).join("")}
       </div>` : ""}
     </div>`; }).join("") : `<p class="hint">Aucune note de frais pour ${esc(nomMois(st.mois))}.</p>`}
   </div>`;
