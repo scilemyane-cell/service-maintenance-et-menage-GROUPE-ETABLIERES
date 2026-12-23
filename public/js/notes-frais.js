@@ -5,7 +5,7 @@
 //  • « notes-frais-trajets » / « notes-frais-tickets » : ses déplacements et justificatifs.
 // La page du lien est notes-frais-guest.html (adresse courte …/nf/CODE).
 import { db } from "./firebase-init.js";
-import { collection, doc, setDoc, getDoc, updateDoc, getDocs, onSnapshot, query, where, serverTimestamp } from "./firestore-compte.js";
+import { collection, doc, setDoc, getDoc, updateDoc, deleteDoc, getDocs, onSnapshot, query, where, serverTimestamp } from "./firestore-compte.js";
 import { ouvrirMailPresta } from "./mail-presta.js";
 import { genererPdf, livrerPdf, totaux, euros, nomMois, nomPrenom, alertesTicket, TYPES_TICKET, ICONES_TICKET, STATUTS } from "./notes-frais-cg01.js";
 
@@ -147,15 +147,36 @@ export async function mountNotesFraisRecues(container) {
         <button type="button" class="add-btn" data-pdf="${esc(n.id)}">📄 PDF</button>
       </div>
       ${ouvert ? `<div style="margin-top:10px;font-size:13px">
-        ${[...tr].sort((a, b) => String(a.date).localeCompare(String(b.date))).map(x => `<div style="border-top:1px solid var(--border);padding:6px 0">${x.vehicule === "service" ? "🚐" : "🚗"} <b>${frDate(x.date)}</b> · ${esc(x.depart?.label)} → ${esc(x.arrivee?.label)} · <b>${x.km} km</b> ${x.allerRetour ? "A/R" : "aller"}${x.vehicule === "service" ? " · véhicule de service" : ""} · ${esc(x.nature)}</div>`).join("")}
-        ${tk.map(k => `<div style="border-top:1px solid var(--border);padding:6px 0;display:flex;gap:8px;align-items:center">${imgSure(k.data) ? `<a href="#" data-voir="${esc(k.id)}"><img src="${imgSure(k.data)}" alt="" style="width:46px;height:46px;object-fit:cover;border-radius:6px"></a>` : ""}<span>${ICONES_TICKET[k.type] || "🧾"} <b>${esc(TYPES_TICKET[k.type] || "Frais")}</b> · ${frDate(k.date)}${k.heure ? ` à ${esc(k.heure)}` : ""} · <b>${euros(k.montant)}</b> · ${esc([k.commercant, k.libelle].filter(Boolean).join(" — "))}${k.ia ? " <small>✨ IA</small>" : ` <small style="color:var(--red)">non lu</small>`}${k.prisLe ? `<br><small class="hint">📷 ${k.prisSource === "import" ? "fichier joint" : "photo prise"} le ${new Date(k.prisLe).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}</small>` : ""}${alertesTicket(k, { trajets: tr, tickets: tk, mois: n.mois }).map(x => `<br><small style="color:var(--red);font-weight:700">⚠️ ${esc(x)}</small>`).join("")}</span></div>`).join("")}
+        ${[...tr].sort((a, b) => String(a.date).localeCompare(String(b.date))).map(x => `<div style="border-top:1px solid var(--border);padding:6px 0">${x.vehicule === "service" ? "🚐" : "🚗"} <b>${frDate(x.date)}</b> · ${esc(x.depart?.label)} → ${esc(x.arrivee?.label)} · <b>${x.km} km</b> ${x.allerRetour ? "A/R" : "aller"}${x.vehicule === "service" ? " · véhicule de service" : ""} · ${esc(x.nature)} <button type="button" class="nav-btn" data-sup="notes-frais-trajets/${esc(x.id)}" style="font-size:11px;padding:2px 8px;color:var(--red)">🗑 Supprimer</button></div>`).join("")}
+        ${tk.map(k => `<div style="border-top:1px solid var(--border);padding:6px 0;display:flex;gap:8px;align-items:center">${imgSure(k.data) ? `<a href="#" data-voir="${esc(k.id)}"><img src="${imgSure(k.data)}" alt="" style="width:46px;height:46px;object-fit:cover;border-radius:6px"></a>` : ""}<span>${ICONES_TICKET[k.type] || "🧾"} <b>${esc(TYPES_TICKET[k.type] || "Frais")}</b> · ${frDate(k.date)}${k.heure ? ` à ${esc(k.heure)}` : ""} · <b>${euros(k.montant)}</b> · ${esc([k.commercant, k.libelle].filter(Boolean).join(" — "))}${k.ia ? " <small>✨ IA</small>" : ` <small style="color:var(--red)">non lu</small>`}${k.prisLe ? `<br><small class="hint">📷 ${k.prisSource === "import" ? "fichier joint" : "photo prise"} le ${new Date(k.prisLe).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}</small>` : ""}${alertesTicket(k, { trajets: tr, tickets: tk, mois: n.mois }).map(x => `<br><small style="color:var(--red);font-weight:700">⚠️ ${esc(x)}</small>`).join("")}</span><button type="button" class="nav-btn" data-sup="notes-frais-tickets/${esc(k.id)}" style="font-size:11px;padding:2px 8px;color:var(--red);margin-left:auto">🗑</button></div>`).join("")}
         ${!tr.length && !tk.length ? `<p class="hint">Note vide.</p>` : ""}
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;border-top:1px solid var(--border);padding-top:10px">
+          ${n.statut === "cloturee" ? `<button type="button" class="nav-btn" data-rouvrir="${esc(n.id)}">↩️ Rouvrir la note (le salarié pourra la corriger)</button>` : ""}
+          <button type="button" class="nav-btn" data-sup-note="${esc(n.id)}" style="color:var(--red)">🗑 Supprimer toute la note</button>
+        </div>
       </div>` : ""}
     </div>`; }).join("") : `<p class="hint">Aucune note de frais pour ${esc(nomMois(st.mois))}.</p>`}
   </div>`;
   container.querySelector("#nf-mois").addEventListener("change", (e) => { if (e.target.value) { st.mois = e.target.value; mountNotesFraisRecues(container); } });
   container.querySelectorAll("[data-detail]").forEach(b => b.addEventListener("click", () => { st.ouvert = st.ouvert === b.dataset.detail ? null : b.dataset.detail; mountNotesFraisRecues(container); }));
   container.querySelectorAll("[data-voir]").forEach(a => a.addEventListener("click", (e) => { e.preventDefault(); const k = tickets.find(x => x.id === a.dataset.voir); const w = window.open(); if (w && k) w.document.write(`<title>Ticket</title><body style="margin:0;background:#222"><img src="${imgSure(k.data)}" style="max-width:100%">`); }));
+  // Administration : suppression d'un déplacement / ticket, réouverture ou suppression d'une note.
+  container.querySelectorAll("[data-sup]").forEach(b => b.addEventListener("click", async () => {
+    if (!confirm("Supprimer définitivement cet élément de la note ?")) return;
+    try { await deleteDoc(doc(db, ...b.dataset.sup.split("/"))); mountNotesFraisRecues(container); } catch (e) { alert("Suppression impossible : " + (e?.message || e)); }
+  }));
+  container.querySelectorAll("[data-rouvrir]").forEach(b => b.addEventListener("click", async () => {
+    if (!confirm("Rouvrir cette note ? Elle repasse « en cours » : le salarié pourra la modifier puis la valider à nouveau.")) return;
+    try { await updateDoc(doc(db, "notes-frais-notes", b.dataset.rouvrir), { statut: "brouillon", rouverteLe: Date.now() }); mountNotesFraisRecues(container); } catch (e) { alert("Impossible : " + (e?.message || e)); }
+  }));
+  container.querySelectorAll("[data-sup-note]").forEach(b => b.addEventListener("click", async () => {
+    const l = lignes.find(y => y.n.id === b.dataset.supNote); if (!l) return;
+    if (!confirm(`Supprimer définitivement la note de ${nomPrenom(l.p.nom ? l.p : l.n.profil || l.n)} (${nomMois(l.n.mois)}) avec ses ${l.tr.length} déplacement(s) et ${l.tk.length} ticket(s) ?\n\nCette suppression ne peut pas être annulée.`)) return;
+    try {
+      await Promise.all([...l.tr.map(x => deleteDoc(doc(db, "notes-frais-trajets", x.id))), ...l.tk.map(x => deleteDoc(doc(db, "notes-frais-tickets", x.id)))]);
+      await deleteDoc(doc(db, "notes-frais-notes", l.n.id)); st.ouvert = null; mountNotesFraisRecues(container);
+    } catch (e) { alert("Suppression impossible : " + (e?.message || e)); }
+  }));
   container.querySelectorAll("[data-pdf]").forEach(b => b.addEventListener("click", async () => {
     const l = lignes.find(y => y.n.id === b.dataset.pdf); if (!l) return;
     const lib = b.textContent; b.disabled = true; b.textContent = "⏳ PDF…";
