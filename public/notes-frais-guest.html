@@ -149,7 +149,7 @@
   import { auth, db } from "./js/firebase-init.js";
   import { signInAnonymously, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
   import { doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, collection, query, where } from "./js/firestore-compte.js";
-  import { ASSOCIATIONS, STATUTS, SITES_PAR_ASSO, TYPES_TICKET, ICONES_TICKET, chercherAdresses, pointerSurCarte, distanceKm, distanceKmAutoroute, kmEffectif, parAutoroute, totaux, euros, nomMois, genererPdf, livrerPdf, fichierEnImages, dateExif, dateHeure, brouillonZeendoc, empreinte, alertesTicket, ticketsSansTrajet } from "./js/notes-frais-cg01.js";
+  import { ASSOCIATIONS, STATUTS, SITES_PAR_ASSO, TYPES_TICKET, ICONES_TICKET, chercherAdresses, pointerSurCarte, distanceKm, distanceKmAutoroute, kmEffectif, parAutoroute, totaux, euros, nomMois, genererPdf, livrerPdf, fichierEnImages, compresserImage, dateExif, dateHeure, brouillonZeendoc, empreinte, alertesTicket, ticketsSansTrajet } from "./js/notes-frais-cg01.js";
 
   // Page restée en mémoire (téléphone, réseau lent) alors qu'une version plus récente est en ligne :
   // on recharge une fois la dernière version.
@@ -342,6 +342,9 @@
   // =================== Note en cours ===================
   async function ouvrirNote(n) {
     note = n;
+    // L'IA (bibliothèque Google + vérification anti-robot) est préparée dès l'ouverture de la note :
+    // la lecture du premier ticket démarre alors sans attente.
+    import("/js/ia.js").then(m => m.prechargerIA?.()).catch(() => {});
     app.innerHTML = `${entete()}<p class="petit">Chargement…</p>`;
     try {
       const [a, b] = await Promise.all([
@@ -551,7 +554,9 @@
   setInterval(() => { document.querySelectorAll("[data-lecture]").forEach(el => { const n = (+el.dataset.n || 0) + 1; el.dataset.n = n; el.textContent = ETAPES_IA[Math.min(n, ETAPES_IA.length - 1)] + (n >= ETAPES_IA.length - 1 ? ` (${n * 2} s)` : ""); }); }, 2000);
   async function lireIA(data) {
     const { lireTicket } = await import("/js/ia.js");
-    const l = (await lireTicket({ data })).filter(x => x.montant || x.date || x.libelle);
+    // Image allégée pour l'IA (1100 px suffisent pour lire un ticket) : envoi et lecture plus rapides.
+    let petite = data; try { petite = await compresserImage(data, { max: 1100, poids: 160000 }); } catch { }
+    const l = (await lireTicket({ data: petite })).filter(x => x.montant || x.date || x.libelle);
     if (!l.length || !l.some(x => x.montant)) throw new Error("rien lu");
     const types = [...new Set(l.map(x => x.type))];
     return {
