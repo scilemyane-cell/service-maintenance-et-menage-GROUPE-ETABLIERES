@@ -273,25 +273,27 @@ export async function mountNotesFraisNettoyage(container) {
   if (!document.contains(container)) return;
   const nom = (uid) => nomPrenom(profils.find(x => x.uid === uid) || {}) || "(sans profil)";
   const noteDe = (x) => notes.find(n => n.id === x.noteId);
-  const etat = (x) => { const n = noteDe(x); return !n ? "orpheline" : n.test ? "essai" : n.statut === "cloturee" ? "cloturee" : "brouillon"; };
+  const etat = (x) => { if (st.quoi === "notes") return x.test ? "essai" : x.statut === "cloturee" ? "cloturee" : "brouillon"; const n = noteDe(x); return !n ? "orpheline" : n.test ? "essai" : n.statut === "cloturee" ? "cloturee" : "brouillon"; };
   const ETATS = { orpheline: "note supprimée", essai: "note d'essai", cloturee: "note clôturée", brouillon: "note en cours" };
-  const liste = (st.quoi === "tickets" ? tickets : trajets)
+  const liste = (st.quoi === "tickets" ? tickets : st.quoi === "notes" ? notes : trajets)
     .filter(x => (!st.qui || x.uid === st.qui) && (st.filtre === "tous" || etat(x) === st.filtre))
     .sort((a, b) => (b.creeLe || 0) - (a.creeLe || 0) || String(b.date).localeCompare(String(a.date)));
   [...st.sel].forEach(id => { if (!liste.some(x => x.id === id)) st.sel.delete(id); });
-  const deposants = [...new Set([...tickets, ...trajets].map(x => x.uid))].sort((a, b) => nom(a).localeCompare(nom(b), "fr"));
-  const ligne = (x) => st.quoi === "tickets"
+  const deposants = [...new Set([...tickets, ...trajets, ...notes].map(x => x.uid))].sort((a, b) => nom(a).localeCompare(nom(b), "fr"));
+  const ligne = (x) => st.quoi === "notes"
+    ? `<span style="font-size:22px">${x.test ? "🧪" : x.statut === "cloturee" ? "✅" : "📝"}</span><span><b>${esc(nom(x.uid))}</b> · note de ${esc(nomMois(x.mois))}${x.total != null && x.statut === "cloturee" ? ` · <b>${euros(x.total)}</b>` : ""}<br><small class="hint">${esc(ETATS[etat(x)])} · ${tickets.filter(k => k.noteId === x.id).length} ticket(s), ${trajets.filter(t => t.noteId === x.id).length} déplacement(s)${x.creeLe ? ` · créée le ${new Date(x.creeLe).toLocaleDateString("fr-FR")}` : ""}</small></span>`
+    : st.quoi === "tickets"
     ? `${imgSure(x.data) ? `<img src="${imgSure(x.data)}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px">` : `<span style="font-size:22px">${ICONES_TICKET[x.type] || "🧾"}</span>`}<span><b>${esc(nom(x.uid))}</b> · ${esc(TYPES_TICKET[x.type] || "Frais")} · ${frDate(x.date)}${x.heure ? ` ${esc(x.heure)}` : ""} · <b>${euros(x.montant)}</b>${x.commercant ? ` · ${esc(x.commercant)}` : ""}<br><small class="hint">${esc(ETATS[etat(x)])}${noteDe(x) ? ` (${esc(nomMois(noteDe(x).mois))})` : ""}${x.creeLe ? ` · déposé le ${new Date(x.creeLe).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}${x.ia ? "" : x.manuel ? " · saisi à la main" : " · non lu"}</small></span>`
     : `<span style="font-size:22px">${x.vehicule === "service" ? "🚐" : "🚗"}</span><span><b>${esc(nom(x.uid))}</b> · ${frDate(x.date)} · <b>${x.km} km</b> ${x.allerRetour ? "A/R" : "aller"}<br><small class="hint">${esc(x.depart?.label)} → ${esc(x.arrivee?.label)} · ${esc(ETATS[etat(x)])}</small></span>`;
   const nbEssais = notes.filter(n => n.test).length;
   container.innerHTML = `<div class="stack">
     <div class="form-card">
-      <h3 style="margin:0 0 6px">🧹 Tous les tickets et déplacements</h3>
+      <h3 style="margin:0 0 6px">🧹 Toutes les notes, tickets et déplacements</h3>
       <p class="hint" style="margin:0 0 10px">Réservé au Super Admin. Supprimer un ticket libère aussi son empreinte anti-doublon : un vrai ticket identique ne sera plus signalé à cause d'un essai.</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px">
-        <select id="nt-quoi"><option value="tickets" ${st.quoi === "tickets" ? "selected" : ""}>Tickets (${tickets.length})</option><option value="trajets" ${st.quoi === "trajets" ? "selected" : ""}>Déplacements (${trajets.length})</option></select>
+        <select id="nt-quoi"><option value="tickets" ${st.quoi === "tickets" ? "selected" : ""}>Tickets (${tickets.length})</option><option value="trajets" ${st.quoi === "trajets" ? "selected" : ""}>Déplacements (${trajets.length})</option><option value="notes" ${st.quoi === "notes" ? "selected" : ""}>Notes entières (${notes.length})</option></select>
         <select id="nt-qui"><option value="">Tous les salariés</option>${deposants.map(u => `<option value="${esc(u)}" ${st.qui === u ? "selected" : ""}>${esc(nom(u))}</option>`).join("")}</select>
-        <select id="nt-filtre">${[["tous", "Toutes les notes"], ["essai", "Notes d'essai"], ["brouillon", "Notes en cours"], ["cloturee", "Notes clôturées"], ["orpheline", "Note supprimée"]].map(([v, l]) => `<option value="${v}" ${st.filtre === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+        <select id="nt-filtre">${(st.quoi === "notes" ? [["tous", "Toutes les notes"], ["essai", "Notes d'essai"], ["brouillon", "Notes en cours"], ["cloturee", "Notes clôturées"]] : [["tous", "Toutes les notes"], ["essai", "Notes d'essai"], ["brouillon", "Notes en cours"], ["cloturee", "Notes clôturées"], ["orpheline", "Note supprimée"]]).map(([v, l]) => `<option value="${v}" ${st.filtre === v ? "selected" : ""}>${l}</option>`).join("")}</select>
       </div>
     </div>
     <div class="form-card">
@@ -324,9 +326,15 @@ export async function mountNotesFraisNettoyage(container) {
   }
   container.querySelector("#nt-sup").addEventListener("click", async (e) => {
     const n = st.sel.size; if (!n) return;
-    if (!confirm(`Supprimer définitivement ${n} ${st.quoi === "tickets" ? "ticket(s)" : "déplacement(s)"} ? Impossible d'annuler.`)) return;
+    if (!confirm(`Supprimer définitivement ${n} ${st.quoi === "tickets" ? "ticket(s)" : st.quoi === "notes" ? "note(s) avec leurs tickets et déplacements" : "déplacement(s)"} ? Impossible d'annuler.`)) return;
     e.target.disabled = true; e.target.textContent = "Suppression…";
-    const ok = await supprimer([...st.sel], st.quoi === "tickets" ? "notes-frais-tickets" : "notes-frais-trajets");
+    let ok;
+    if (st.quoi === "notes") {
+      const ids = [...st.sel];
+      await supprimer(tickets.filter(k => ids.includes(k.noteId)).map(k => k.id), "notes-frais-tickets");
+      await supprimer(trajets.filter(t => ids.includes(t.noteId)).map(t => t.id), "notes-frais-trajets");
+      ok = await supprimer(ids, "notes-frais-notes");
+    } else ok = await supprimer([...st.sel], st.quoi === "tickets" ? "notes-frais-tickets" : "notes-frais-trajets");
     st.sel.clear(); if (ok < n) alert(`${n - ok} élément(s) n'ont pas pu être supprimés.`); relancer();
   });
   container.querySelector("#nt-essais")?.addEventListener("click", async (e) => {
