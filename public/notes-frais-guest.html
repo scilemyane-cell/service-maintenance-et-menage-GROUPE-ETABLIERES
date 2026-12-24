@@ -550,7 +550,7 @@
   const ETAPES_IA = ["Je repère le type de ticket…", "Je lis le montant…", "Je lis la date et l'heure…", "Je repère l'enseigne…", "Je vérifie les informations…", "Encore un instant…"];
   setInterval(() => { document.querySelectorAll("[data-lecture]").forEach(el => { const n = (+el.dataset.n || 0) + 1; el.dataset.n = n; el.textContent = ETAPES_IA[Math.min(n, ETAPES_IA.length - 1)] + (n >= ETAPES_IA.length - 1 ? ` (${n * 2} s)` : ""); }); }, 2000);
   async function lireIA(data) {
-    const { lireTicket } = await import("./js/ia.js");
+    const { lireTicket } = await import("/js/ia.js");
     const l = (await lireTicket({ data })).filter(x => x.montant || x.date || x.libelle);
     if (!l.length || !l.some(x => x.montant)) throw new Error("rien lu");
     const types = [...new Set(l.map(x => x.type))];
