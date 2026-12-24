@@ -177,7 +177,11 @@
 
   let lien = null, profil = null, uid = null, notes = [], note = null, trajets = [], tickets = [];
 
+  // Navigateur intégré (lien ouvert depuis Outlook, Teams, Messenger…) : la vérification de Google
+  // qui protège l'IA y échoue souvent. On invite à ouvrir le lien dans Chrome, Safari ou Edge.
+  const NAV_INTEGRE = /\b(Outlook|Teams|FBAN|FBAV|Instagram|LinkedInApp|Line\/|MicroMessenger|GSA\/|; wv\))/i.test(navigator.userAgent);
   const entete = (droite = "") => `<div class="entete"><img src="img/logo-etablieres-transparent.png" alt="Groupe Établières"><div class="t"><small>Groupe Établières</small><b>Notes de frais</b></div>${droite}</div>
+    ${NAV_INTEGRE ? `<div class="bandeau-test" style="background:var(--orc);color:var(--or)">⚠️ Vous avez ouvert ce lien dans une appli (Outlook, Teams…). Pour que la lecture des tickets fonctionne, ouvrez-le dans Chrome, Safari ou Edge : menu ⋮ puis « Ouvrir dans le navigateur ».</div>` : ""}
     ${lien?.test ? `<div class="bandeau-test">🧪 Version d'essai : les notes faites ici sont des exercices, elles ne partent pas dans Zeendoc.</div>` : ""}`;
   const erreur = (m) => { app.innerHTML = `${entete()}<div class="carte"><h1 style="font-size:20px">Lien indisponible</h1><p>${m}</p></div>`; };
 
@@ -566,7 +570,12 @@
       if (maj.heure && maj.date && !k.doublonAutre && await verifierRegistre("t" + await empreinte(`${maj.type}|${maj.date}|${maj.heure}|${maj.montant.toFixed(2)}`))) maj.doublonAutre = true;
       Object.assign(k, maj); k.lecture = false; k.vientDetreLu = true; setTimeout(() => { k.vientDetreLu = false; }, 2500);
       await updateDoc(doc(db, "notes-frais-tickets", k.id), maj);
-    } catch (x) { console.warn("Lecture IA :", x); k.lecture = false; k.iaErreur = /rien lu/.test(x?.message) ? "Aucun montant lisible : reprenez une photo plus nette." : String(x?.message || x).slice(0, 220); }
+    } catch (x) {
+      console.warn("Lecture IA :", x); k.lecture = false;
+      k.iaErreur = /rien lu/.test(x?.message) ? "Aucun montant lisible : reprenez une photo plus nette." : String(x?.message || x).slice(0, 220);
+      // Gardé dans le ticket pour que l'administrateur voie la cause dans la tuile (navigateur compris).
+      if (k.id && !String(k.id).startsWith("tmp")) updateDoc(doc(db, "notes-frais-tickets", k.id), { iaErreur: k.iaErreur, iaNavigateur: navigator.userAgent.slice(0, 200), iaEchecLe: Date.now() }).catch(() => {});
+    }
     if (note && document.getElementById("b-terminer")) rendreNote();
   }
   const lire = (k) => finirLecture(k, lireIA(k.data));
