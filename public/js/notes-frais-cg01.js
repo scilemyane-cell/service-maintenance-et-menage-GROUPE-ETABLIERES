@@ -247,7 +247,7 @@ export function pagesFormulaire({ profil, mois, trajets, tickets, signature = ""
   const sig = imgSure(signature);
   return pages.map((pl, pi) => `
     <div class="cg01-page">
-      <img class="cg-fond" src="img/cg01-note-frais.jpg" alt="">
+      <img class="cg-fond" src="/img/cg01-note-frais.jpg" alt="">
       ${txt(96, 118, esc(nomPrenom(profil)), 182)}${txt(339, 118, esc(nomMois(mois)), 182)}
       ${CASES_ASSO[asso] ? croix(...CASES_ASSO[asso]) : ""}
       ${CASES_STATUT[statut] ? croix(23, CASES_STATUT[statut]) : ""}
@@ -407,11 +407,12 @@ export async function brouillonZeendoc({ blob, nom }, { a, objet, texte }) {
 export async function empreinte(dataUrl) {
   try { const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(dataUrl || ""))); return [...new Uint8Array(h)].slice(0, 12).map(b => b.toString(16).padStart(2, "0")).join(""); } catch { return ""; }
 }
-export function alertesTicket(k, { trajets = [], tickets = [], mois = "" } = {}) {
+export function alertesTicket(k, { trajets = [], tickets = [], mois = "", nomDe = null } = {}) {
   const a = [];
   if (k.manuel) a.push("saisi à la main par le salarié (lecture automatique impossible) : comparer à la photo");
   if (k.doublonDe) a.push(`même justificatif déjà envoyé (${k.doublonDe})`);
-  if (k.doublonAutre) a.push("ticket déjà déposé par un autre salarié");
+  // Nom et date de l'autre dépôt : seulement pour l'administrateur (nomDe fourni), jamais pour le salarié.
+  if (k.doublonAutre) a.push(nomDe && k.doublonAutreUid ? `ticket déjà déposé par ${nomDe(k.doublonAutreUid)}${k.doublonAutreLe ? ` le ${new Date(k.doublonAutreLe).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}` : "ticket déjà déposé par un autre salarié");
   if (k.date && mois && !k.date.startsWith(mois)) a.push(`daté du ${frDate(k.date)}, hors du mois de la note`);
   if (k.montant && tickets.some(x => x !== k && (x.id ? x.id !== k.id : true) && x.type === k.type && x.date === k.date && Math.abs((x.montant || 0) - k.montant) < 0.005)) a.push("deux tickets identiques (même type, date et montant)");
   if (k.date && !trajets.some(t => t.date === k.date)) a.push("aucun déplacement déclaré ce jour-là");

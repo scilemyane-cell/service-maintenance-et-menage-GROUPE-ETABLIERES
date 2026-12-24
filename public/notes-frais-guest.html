@@ -154,7 +154,7 @@
   // Page restée en mémoire (téléphone, réseau lent) alors qu'une version plus récente est en ligne :
   // on recharge une fois la dernière version.
   const VERSION_PAGE = "__VERSION_PAGE__";
-  fetch("version.json", { cache: "no-store" }).then(r => r.json()).then(v => {
+  fetch("/version.json", { cache: "no-store" }).then(r => r.json()).then(v => {
     if (/^\d+$/.test(VERSION_PAGE) && +v.version > +VERSION_PAGE && !sessionStorage.getItem("nf-recharge-" + v.version)) {
       sessionStorage.setItem("nf-recharge-" + v.version, "1");
       const u = new URL(location.href); u.searchParams.set("v", v.version); location.replace(u.toString());
@@ -180,7 +180,7 @@
   // Navigateur intégré (lien ouvert depuis Outlook, Teams, Messenger…) : la vérification de Google
   // qui protège l'IA y échoue souvent. On invite à ouvrir le lien dans Chrome, Safari ou Edge.
   const NAV_INTEGRE = /\b(Outlook|Teams|FBAN|FBAV|Instagram|LinkedInApp|Line\/|MicroMessenger|GSA\/|; wv\))/i.test(navigator.userAgent);
-  const entete = (droite = "") => `<div class="entete"><img src="img/logo-etablieres-transparent.png" alt="Groupe Établières"><div class="t"><small>Groupe Établières</small><b>Notes de frais</b></div>${droite}</div>
+  const entete = (droite = "") => `<div class="entete"><img src="/img/logo-etablieres-transparent.png" alt="Groupe Établières"><div class="t"><small>Groupe Établières</small><b>Notes de frais</b></div>${droite}</div>
     ${NAV_INTEGRE ? `<div class="bandeau-test" style="background:var(--orc);color:var(--or)">⚠️ Vous avez ouvert ce lien dans une appli (Outlook, Teams…). Pour que la lecture des tickets fonctionne, ouvrez-le dans Chrome, Safari ou Edge : menu ⋮ puis « Ouvrir dans le navigateur ».</div>` : ""}
     ${lien?.test ? `<div class="bandeau-test">🧪 Version d'essai : les notes faites ici sont des exercices, elles ne partent pas dans Zeendoc.</div>` : ""}`;
   const erreur = (m) => { app.innerHTML = `${entete()}<div class="carte"><h1 style="font-size:20px">Lien indisponible</h1><p>${m}</p></div>`; };
@@ -499,7 +499,8 @@
       const montant = Math.round(parseFloat(String(d.get("montant")).replace(",", ".").replace(/[^\d.]/g, "")) * 100) / 100;
       if (!(montant > 0) || montant > 5000) { alert("Montant invalide."); return; }
       const maj = { type: d.get("type"), montant, date: d.get("date"), heure: d.get("heure") || "", commercant: String(d.get("commercant") || "").trim().slice(0, 80), libelle: "", manuel: true, manuelLe: Date.now(), ia: false };
-      if (maj.heure && await verifierRegistre("t" + await empreinte(`${maj.type}|${maj.date}|${maj.heure}|${maj.montant.toFixed(2)}`))) maj.doublonAutre = true;
+      const autreM = maj.heure ? await verifierRegistre("t" + await empreinte(`${maj.type}|${maj.date}|${maj.heure}|${maj.montant.toFixed(2)}`)) : null;
+      if (autreM) Object.assign(maj, { doublonAutre: true, doublonAutreUid: autreM.uid, doublonAutreLe: autreM.le });
       try { await updateDoc(doc(db, "notes-frais-tickets", k.id), maj); Object.assign(k, maj); f.fermer(); rendreNote(); }
       catch { alert("Enregistrement impossible, réessayez."); }
     });
@@ -514,9 +515,10 @@
   }
   // Registre commun : même ticket déjà déposé par une autre personne ? (vérifie une empreinte précise, puis l'inscrit)
   async function verifierRegistre(h) {
-    if (!h) return false;
-    let autre = false;
-    try { const r = await getDoc(doc(db, "notes-frais-empreintes", h)); if (r.exists()) autre = r.data().uid !== uid; else await setDoc(doc(db, "notes-frais-empreintes", h), { uid, le: Date.now() }); } catch { }
+    // Renvoie l'autre dépôt ({ uid, le }) ou null. Le nom n'est jamais affiché au salarié : seul l'administrateur le voit.
+    if (!h) return null;
+    let autre = null;
+    try { const r = await getDoc(doc(db, "notes-frais-empreintes", h)); if (r.exists()) { if (r.data().uid !== uid) autre = { uid: r.data().uid, le: r.data().le || 0 }; } else await setDoc(doc(db, "notes-frais-empreintes", h), { uid, le: Date.now() }); } catch { }
     return autre;
   }
   // Fenêtre plein écran pendant la lecture : la photo est « scannée », puis le résultat s'affiche.
@@ -564,7 +566,7 @@
       let doublonDe = "";
       if (emp) { try { const q = await getDocs(query(collection(db, "notes-frais-tickets"), where("uid", "==", uid), where("empreinte", "==", emp))); const d = q.docs[0]?.data(); if (d) doublonDe = d.date ? frCourt(d.date) : nomMois(d.mois); } catch { } }
       const doublonAutre = !doublonDe && await verifierRegistre(emp ? "f" + emp : "");
-      const v = { uid, lien: token, noteId: note.id, mois: note.mois, empreinte: emp, ...(doublonDe ? { doublonDe } : {}), ...(doublonAutre ? { doublonAutre: true } : {}), type: "autre", montant: 0, date: "", commercant: "", libelle: "", data: images[0], pages: images.slice(1), nomFichier: String(fi.name || "").slice(0, 120), prisLe, prisSource: camera || exif ? "photo" : "import", jointLe: Date.now(), creeLe: Date.now() };
+      const v = { uid, lien: token, noteId: note.id, mois: note.mois, empreinte: emp, ...(doublonDe ? { doublonDe } : {}), ...(doublonAutre ? { doublonAutre: true, doublonAutreUid: doublonAutre.uid, doublonAutreLe: doublonAutre.le } : {}), type: "autre", montant: 0, date: "", commercant: "", libelle: "", data: images[0], pages: images.slice(1), nomFichier: String(fi.name || "").slice(0, 120), prisLe, prisSource: camera || exif ? "photo" : "import", jointLe: Date.now(), creeLe: Date.now() };
       const r = await addDoc(collection(db, "notes-frais-tickets"), v);
       Object.assign(k, v, { id: r.id });
       await finirLecture(k, lecture);
@@ -601,7 +603,8 @@
     try {
       const maj = await promesse;
       // Même ticket photographié à nouveau par quelqu'un d'autre : même type, date, heure et montant.
-      if (maj.heure && maj.date && !k.doublonAutre && await verifierRegistre("t" + await empreinte(`${maj.type}|${maj.date}|${maj.heure}|${maj.montant.toFixed(2)}`))) maj.doublonAutre = true;
+      const autreT = maj.heure && maj.date && !k.doublonAutre ? await verifierRegistre("t" + await empreinte(`${maj.type}|${maj.date}|${maj.heure}|${maj.montant.toFixed(2)}`)) : null;
+      if (autreT) Object.assign(maj, { doublonAutre: true, doublonAutreUid: autreT.uid, doublonAutreLe: autreT.le });
       Object.assign(k, maj); k.lecture = false; k.vientDetreLu = true; setTimeout(() => { k.vientDetreLu = false; }, 2500);
       await updateDoc(doc(db, "notes-frais-tickets", k.id), maj);
     } catch (x) {
