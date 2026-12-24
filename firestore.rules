@@ -178,7 +178,9 @@ service cloud.firestore {
       allow get: if isSignedIn();
       allow list: if isEditor();
       allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
-      allow update, delete: if isEditor();
+      allow update: if isEditor();
+      // Le salarié peut retirer ses propres traces quand il supprime un de ses tickets.
+      allow delete: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid);
     }
     match /notes-frais-trajets/{docId} {
       allow read: if isEditor() || (isSignedIn() && resource.data.uid == request.auth.uid);

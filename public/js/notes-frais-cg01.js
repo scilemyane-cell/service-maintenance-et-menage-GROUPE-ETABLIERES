@@ -407,6 +407,13 @@ export async function brouillonZeendoc({ blob, nom }, { a, objet, texte }) {
 export async function empreinte(dataUrl) {
   try { const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(dataUrl || ""))); return [...new Uint8Array(h)].slice(0, 12).map(b => b.toString(16).padStart(2, "0")).join(""); } catch { return ""; }
 }
+// Clés du registre anti-doublon d'un ticket : « f » + empreinte du fichier, « t » + type/date/heure/montant.
+export async function clesRegistre(k) {
+  const c = [];
+  if (k?.empreinte) c.push("f" + k.empreinte);
+  if (k?.date && k?.heure && k?.montant) c.push("t" + await empreinte(`${k.type}|${k.date}|${k.heure}|${Number(k.montant).toFixed(2)}`));
+  return c;
+}
 export function alertesTicket(k, { trajets = [], tickets = [], mois = "", nomDe = null } = {}) {
   const a = [];
   if (k.manuel) a.push("saisi à la main par le salarié (lecture automatique impossible) : comparer à la photo");

@@ -149,7 +149,7 @@
   import { auth, db } from "./js/firebase-init.js";
   import { signInAnonymously, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
   import { doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc, collection, query, where } from "./js/firestore-compte.js";
-  import { ASSOCIATIONS, STATUTS, SITES_PAR_ASSO, TYPES_TICKET, ICONES_TICKET, chercherAdresses, pointerSurCarte, distanceKm, distanceKmAutoroute, kmEffectif, parAutoroute, totaux, euros, nomMois, genererPdf, livrerPdf, fichierEnImages, compresserImage, dateExif, dateHeure, brouillonZeendoc, empreinte, alertesTicket, ticketsSansTrajet } from "./js/notes-frais-cg01.js";
+  import { ASSOCIATIONS, STATUTS, SITES_PAR_ASSO, TYPES_TICKET, ICONES_TICKET, chercherAdresses, pointerSurCarte, distanceKm, distanceKmAutoroute, kmEffectif, parAutoroute, totaux, euros, nomMois, genererPdf, livrerPdf, fichierEnImages, compresserImage, clesRegistre, dateExif, dateHeure, brouillonZeendoc, empreinte, alertesTicket, ticketsSansTrajet } from "./js/notes-frais-cg01.js";
 
   // Page restée en mémoire (téléphone, réseau lent) alors qu'une version plus récente est en ligne :
   // on recharge une fois la dernière version.
@@ -408,17 +408,22 @@
     }));
     document.querySelectorAll("[data-sup-ticket]").forEach(b => b.addEventListener("click", async () => {
       if (!confirm("Supprimer ce ticket ?")) return;
-      try { await deleteDoc(doc(db, "notes-frais-tickets", b.dataset.supTicket)); tickets = tickets.filter(x => x.id !== b.dataset.supTicket); rendreNote(); } catch { alert("Suppression impossible."); }
+      try { const kk = tickets.find(x => x.id === b.dataset.supTicket); if (kk) await libererTicket(kk); await deleteDoc(doc(db, "notes-frais-tickets", b.dataset.supTicket)); tickets = tickets.filter(x => x.id !== b.dataset.supTicket); rendreNote(); } catch { alert("Suppression impossible."); }
     }));
     document.querySelectorAll("[data-manuel]").forEach(b => b.addEventListener("click", () => { const k = tickets.find(x => x.id === b.dataset.manuel); if (k) feuilleManuelle(k); }));
     document.querySelectorAll("[data-relire]").forEach(b => b.addEventListener("click", () => { const k = tickets.find(x => x.id === b.dataset.relire); if (k) { k.lecture = true; k.iaErreur = ""; rendreNote(); lire(k); } }));
     document.querySelectorAll("[data-voir]").forEach(im => im.addEventListener("click", () => { const k = tickets.find(x => x.id === im.dataset.voir); if (k) feuille(`<img src="${imgSure(k.data)}" alt="" style="width:100%;border-radius:12px"><button class="btn2" data-fermer style="width:100%;margin-top:12px">Fermer</button>`); }));
   }
 
+  // Ticket supprimé : on retire aussi ses traces du registre anti-doublon (si c'est lui qui les a posées),
+  // sinon un ticket identique redéposé plus tard serait signalé « déjà déposé ».
+  async function libererTicket(k) {
+    for (const c of await clesRegistre(k)) { try { const r = await getDoc(doc(db, "notes-frais-empreintes", c)); if (r.exists() && r.data().uid === uid) await deleteDoc(r.ref); } catch { } }
+  }
   async function supprimerNote() {
     if (!confirm(`Supprimer la note de ${nomMois(note.mois)} et tout ce qu'elle contient ?`)) return;
     try {
-      await Promise.all([...trajets.map(x => deleteDoc(doc(db, "notes-frais-trajets", x.id))), ...tickets.map(x => deleteDoc(doc(db, "notes-frais-tickets", x.id)))]);
+      await Promise.all([...trajets.map(x => deleteDoc(doc(db, "notes-frais-trajets", x.id))), ...tickets.map(async x => { await libererTicket(x); await deleteDoc(doc(db, "notes-frais-tickets", x.id)); })]);
       await deleteDoc(doc(db, "notes-frais-notes", note.id));
       accueil();
     } catch (x) { console.error(x); alert("Suppression impossible (connexion ?)."); }

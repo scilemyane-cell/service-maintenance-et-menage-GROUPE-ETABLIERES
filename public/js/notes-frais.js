@@ -7,7 +7,7 @@
 import { db } from "./firebase-init.js";
 import { collection, doc, setDoc, getDoc, updateDoc, deleteDoc, getDocs, onSnapshot, query, where, serverTimestamp } from "./firestore-compte.js";
 import { ouvrirMailPresta } from "./mail-presta.js";
-import { genererPdf, livrerPdf, totaux, euros, nomMois, nomPrenom, alertesTicket, empreinte, TYPES_TICKET, ICONES_TICKET, STATUTS } from "./notes-frais-cg01.js";
+import { genererPdf, livrerPdf, totaux, euros, nomMois, nomPrenom, alertesTicket, empreinte, clesRegistre, TYPES_TICKET, ICONES_TICKET, STATUTS } from "./notes-frais-cg01.js";
 
 // Tickets « déjà déposés par un autre salarié » sans nom (déposés avant la version 1299) : on retrouve l'autre dépôt
 // dans les tickets (même fichier, ou même type/date/heure/montant). Réservé à l'administrateur.
@@ -180,7 +180,7 @@ export async function mountNotesFraisRecues(container) {
   // Administration : suppression d'un déplacement / ticket, réouverture ou suppression d'une note.
   container.querySelectorAll("[data-sup]").forEach(b => b.addEventListener("click", async () => {
     if (!confirm("Supprimer définitivement cet élément de la note ?")) return;
-    try { await deleteDoc(doc(db, ...b.dataset.sup.split("/"))); mountNotesFraisRecues(container); } catch (e) { alert("Suppression impossible : " + (e?.message || e)); }
+    try { await deleteDoc(doc(db, ...b.dataset.sup.split("/"))); await recalculerDoublons().catch(() => {}); mountNotesFraisRecues(container); } catch (e) { alert("Suppression impossible : " + (e?.message || e)); }
   }));
   container.querySelectorAll("[data-rouvrir]").forEach(b => b.addEventListener("click", async () => {
     if (!confirm("Rouvrir cette note ? Elle repasse « en cours » : le salarié pourra la modifier puis la valider à nouveau.")) return;
@@ -191,7 +191,7 @@ export async function mountNotesFraisRecues(container) {
     if (!confirm(`Supprimer définitivement la note de ${nomPrenom(l.p.nom ? l.p : l.n.profil || l.n)} (${nomMois(l.n.mois)}) avec ses ${l.tr.length} déplacement(s) et ${l.tk.length} ticket(s) ?\n\nCette suppression ne peut pas être annulée.`)) return;
     try {
       await Promise.all([...l.tr.map(x => deleteDoc(doc(db, "notes-frais-trajets", x.id))), ...l.tk.map(x => deleteDoc(doc(db, "notes-frais-tickets", x.id)))]);
-      await deleteDoc(doc(db, "notes-frais-notes", l.n.id)); st.ouvert = null; mountNotesFraisRecues(container);
+      await deleteDoc(doc(db, "notes-frais-notes", l.n.id)); await recalculerDoublons().catch(() => {}); st.ouvert = null; mountNotesFraisRecues(container);
     } catch (e) { alert("Suppression impossible : " + (e?.message || e)); }
   }));
   container.querySelectorAll("[data-pdf]").forEach(b => b.addEventListener("click", async () => {
@@ -259,6 +259,33 @@ export async function mountNotesFraisTableau(container) {
 }
 
 
+// Recalcule le registre anti-doublon à partir des tickets qui existent encore (Super Admin / admin) :
+// supprime les traces de tickets effacés et retire l'alerte « déjà déposé » des tickets qui n'ont plus de double.
+export async function recalculerDoublons() {
+  const [k, e] = await Promise.all([getDocs(collection(db, "notes-frais-tickets")), getDocs(collection(db, "notes-frais-empreintes"))]);
+  const tickets = k.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.creeLe || 0) - (b.creeLe || 0));
+  const premier = new Map(), cles = new Map();
+  for (const t of tickets) { const c = await clesRegistre(t); cles.set(t.id, c); c.forEach(x => { if (!premier.has(x)) premier.set(x, t); }); }
+  let nettoyees = 0, corriges = 0;
+  for (const d of e.docs) {
+    const p = premier.get(d.id);
+    try {
+      if (!p) { await deleteDoc(d.ref); nettoyees++; }
+      else if (d.data().uid !== p.uid) await setDoc(d.ref, { uid: p.uid, le: p.creeLe || Date.now() });
+    } catch { }
+  }
+  for (const t of tickets) {
+    const c = cles.get(t.id) || [];
+    const autre = c.map(x => premier.get(x)).find(p => p && p.id !== t.id && p.uid !== t.uid);
+    const meme = t.empreinte && tickets.find(x => x.id !== t.id && x.uid === t.uid && x.empreinte === t.empreinte && (x.creeLe || 0) < (t.creeLe || 0));
+    const maj = {};
+    if (t.doublonAutre && !autre) Object.assign(maj, { doublonAutre: false, doublonAutreUid: null, doublonAutreLe: null });
+    if (t.doublonDe && !meme) maj.doublonDe = "";
+    if (Object.keys(maj).length) { try { await updateDoc(doc(db, "notes-frais-tickets", t.id), maj); corriges++; } catch { } }
+  }
+  return { nettoyees, corriges };
+}
+
 // =================== Super Admin : tous les tickets et déplacements, suppression en masse (nettoyage des essais) ===================
 // Supprimer un ticket libère aussi ses empreintes du registre des doublons (si elles viennent de ce salarié),
 // pour qu'un vrai ticket déposé ensuite ne soit pas signalé « déjà déposé » à cause d'un essai.
@@ -303,6 +330,7 @@ export async function mountNotesFraisNettoyage(container) {
       </div>
       ${liste.length ? liste.map(x => `<label style="display:flex;gap:8px;align-items:center;border-top:1px solid var(--border);padding:6px 0;margin:0;font-weight:400"><input type="checkbox" data-sel="${esc(x.id)}" ${st.sel.has(x.id) ? "checked" : ""}>${ligne(x)}</label>`).join("") : `<p class="hint">Rien à afficher.</p>`}
     </div>
+    <div class="form-card"><b>Contrôle des doublons</b><p class="hint" style="margin:4px 0 8px">Efface les traces des tickets supprimés et retire l'alerte « déjà déposé / déjà envoyé » des tickets qui n'ont plus de double.</p><button type="button" class="nav-btn" id="nt-recalc">🔄 Recalculer les doublons</button></div>
     ${nbEssais ? `<div class="form-card"><b>Notes d'essai : ${nbEssais}</b><p class="hint" style="margin:4px 0 8px">Supprime d'un coup toutes les notes faites avec un lien d'essai, avec leurs tickets et déplacements.</p><button type="button" class="nav-btn" id="nt-essais" style="color:var(--red)">🗑 Supprimer toutes les notes d'essai</button></div>` : ""}
   </div>`;
   const relancer = () => mountNotesFraisNettoyage(container);
@@ -335,7 +363,13 @@ export async function mountNotesFraisNettoyage(container) {
       await supprimer(trajets.filter(t => ids.includes(t.noteId)).map(t => t.id), "notes-frais-trajets");
       ok = await supprimer(ids, "notes-frais-notes");
     } else ok = await supprimer([...st.sel], st.quoi === "tickets" ? "notes-frais-tickets" : "notes-frais-trajets");
+    await recalculerDoublons().catch(() => {});
     st.sel.clear(); if (ok < n) alert(`${n - ok} élément(s) n'ont pas pu être supprimés.`); relancer();
+  });
+  container.querySelector("#nt-recalc").addEventListener("click", async (e) => {
+    e.target.disabled = true; e.target.textContent = "Recalcul…";
+    try { const r = await recalculerDoublons(); alert(`Terminé : ${r.nettoyees} trace(s) de tickets supprimés effacée(s), ${r.corriges} ticket(s) corrigé(s).`); } catch (x) { alert("Impossible : " + (x?.message || x)); }
+    relancer();
   });
   container.querySelector("#nt-essais")?.addEventListener("click", async (e) => {
     const ess = notes.filter(n => n.test);
@@ -345,6 +379,7 @@ export async function mountNotesFraisNettoyage(container) {
     await supprimer(tk.map(x => x.id), "notes-frais-tickets");
     await supprimer(tr.map(x => x.id), "notes-frais-trajets");
     await supprimer(ess.map(x => x.id), "notes-frais-notes");
+    await recalculerDoublons().catch(() => {});
     relancer();
   });
 }
