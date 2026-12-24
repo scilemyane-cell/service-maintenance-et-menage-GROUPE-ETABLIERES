@@ -47,8 +47,8 @@
       onglet = o; try { localStorage.setItem("agent-onglet", o); } catch { /* */ }
       app.querySelectorAll("[data-o]").forEach(b => b.classList.toggle("active", b.dataset.o === o));
       const c = document.getElementById("content"); c.innerHTML = `<p class="hint">Chargement…</p>`;
-      if (o === "poubelles") (await import("./js/poubelles.js")).mountPoubelles(c, agent, inv.dispositif);
-      else (await import("./js/pointage.js")).mountPointage(c, agent, inv.dispositif);
+      if (o === "poubelles") (await import("/js/poubelles.js")).mountPoubelles(c, agent, inv.dispositif);
+      else (await import("/js/pointage.js")).mountPointage(c, agent, inv.dispositif);
     };
     app.querySelectorAll("[data-o]").forEach(b => b.onclick = () => ouvrir(b.dataset.o));
     ouvrir(onglet);

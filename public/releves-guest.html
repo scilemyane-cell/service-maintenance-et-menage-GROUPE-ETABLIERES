@@ -68,7 +68,7 @@
       const apercu = params.get("apercu") === "1" && !user.isAnonymous;
       if (!apercu && invitation.active === false) { showError("Cet accès a été coupé. Contacte le service maintenance du Groupe Établières."); return; }
       try {
-        const { mountRelevesGuest } = await import("./js/releves-guest.js");
+        const { mountRelevesGuest } = await import("/js/releves-guest.js");
         mountRelevesGuest(app, { invitation, user, apercu });
       } catch (e) { showError(`Erreur au démarrage : ${e.message || e}`); }
     });

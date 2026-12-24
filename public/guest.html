@@ -79,7 +79,7 @@
         <header class="topbar"><div class="topbar-title"><span class="topbar-eyebrow">Groupe Établières · Ménage ponctuel</span><h1>${(invitation.siteName || "").replace(/[<>&"]/g, "")}</h1></div>
           <div class="topbar-user"><span>${invitation.fin ? `Accès jusqu'au <b>${fr(invitation.fin)}</b>` : ""}</span></div></header>
         <main class="content" id="content"></main>`;
-        const { mountGuestPonctuel } = await import("./js/guest-ponctuel.js");
+        const { mountGuestPonctuel } = await import("/js/guest-ponctuel.js");
         mountGuestPonctuel(document.getElementById("content"), user, invitation);
         return;
       }
