@@ -409,6 +409,7 @@ export async function empreinte(dataUrl) {
 }
 export function alertesTicket(k, { trajets = [], tickets = [], mois = "" } = {}) {
   const a = [];
+  if (k.manuel) a.push("saisi à la main par le salarié (lecture automatique impossible) : comparer à la photo");
   if (k.doublonDe) a.push(`même justificatif déjà envoyé (${k.doublonDe})`);
   if (k.doublonAutre) a.push("ticket déjà déposé par un autre salarié");
   if (k.date && mois && !k.date.startsWith(mois)) a.push(`daté du ${frDate(k.date)}, hors du mois de la note`);
@@ -420,5 +421,5 @@ export function alertesTicket(k, { trajets = [], tickets = [], mois = "" } = {})
 // Tickets sans déplacement déclaré le même jour (obligatoire, sauf hôtel) : la note ne peut pas être validée.
 export const TYPES_SANS_TRAJET = ["hotel"];
 export function ticketsSansTrajet(trajets, tickets) {
-  return (tickets || []).filter(k => k.ia && !TYPES_SANS_TRAJET.includes(k.type) && (!k.date || !(trajets || []).some(t => t.date === k.date)));
+  return (tickets || []).filter(k => (k.ia || k.manuel) && !TYPES_SANS_TRAJET.includes(k.type) && (!k.date || !(trajets || []).some(t => t.date === k.date)));
 }

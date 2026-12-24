@@ -202,6 +202,7 @@
   });
 
   // =================== Feuille (fenêtre qui monte du bas) ===================
+  const traite = (k) => !!(k.ia || k.manuel);
   function feuille(html) {
     const v = document.createElement("div"); v.className = "voile";
     v.innerHTML = `<div class="feuille" role="dialog"><div class="poignee"></div>${html}</div>`;
@@ -332,7 +333,7 @@
 
   // Barre d'étapes : 1 Déplacements · 2 Tickets · 3 Vérifier et signer
   function barreEtapes(validation = false) {
-    const lus = tickets.length && !tickets.some(k => k.lecture || !k.ia);
+    const lus = tickets.length && !tickets.some(k => k.lecture || !traite(k));
     const e1 = trajets.length ? "fait" : "cours";
     const e2 = validation || (lus && !ticketsSansTrajet(trajets, tickets).length) ? "fait" : trajets.length ? "cours" : "";
     const e3 = validation ? "cours" : "";
@@ -364,11 +365,11 @@
     const src = imgSure(k.data);
     const contenu = k.lecture && !k.data ? `<b>📤 Préparation du ticket…</b><span class="petit">Mise en forme de la photo</span><div class="barre-ia"><i></i></div>`
       : k.lecture ? `<b>✨ Lecture du ticket par l'IA…</b><span class="petit" data-lecture="${k.id}">Je repère le type de ticket…</span><div class="barre-ia"><i></i></div>`
-      : !k.ia ? `<b style="color:var(--urg)">Ticket non lu</b><span class="petit">${esc(k.iaErreur || "La lecture n'a pas abouti.")}</span><button class="lien" data-relire="${k.id}" style="margin-top:6px">🔄 Relancer la lecture</button>`
-      : `<b>${esc(TYPES_TICKET[k.type] || "Frais")}</b>${k.commercant ? ` <span class="petit" style="display:inline">· ${esc(k.commercant)}</span>` : ""}${k.libelle ? `<span class="petit">${esc(k.libelle)}</span>` : ""}<span class="petit">${k.heure ? `Ticket de ${esc(k.heure)} · ` : ""}${k.prisLe ? `${k.prisSource === "import" ? "joint" : "photo"} le ${esc(dateHeure(k.prisLe))}` : ""}</span>${alertesTicket(k, { trajets, tickets, mois: note.mois }).map(a => `<span class="alerte">⚠️ ${esc(a)}</span>`).join("")}${ticketsSansTrajet(trajets, [k]).length ? (k.date ? `<button class="lien" data-trajet-du="${esc(k.date)}" style="margin-top:6px">➕ Déclarer le déplacement du ${esc(frCourt(k.date))}</button>` : `<span class="alerte">Date illisible : reprenez une photo plus nette.</span>`) : ""}`;
+      : !traite(k) ? `<b style="color:var(--urg)">Ticket non lu</b><span class="petit">${esc(/Error fetching|délai|503|500|429|satur/i.test(k.iaErreur || "") ? "Le service de lecture de Google ne répond pas pour le moment." : k.iaErreur || "La lecture n'a pas abouti.")}</span><button class="lien" data-relire="${k.id}" style="margin-top:6px">🔄 Relancer la lecture</button><button class="lien" data-manuel="${k.id}" style="margin-top:4px">✍️ Saisir le ticket moi-même</button>`
+      : `${k.manuel ? `<span class="alerte" style="margin:0 0 4px">✍️ Saisi à la main, sera vérifié par votre manager</span>` : ""}<b>${esc(TYPES_TICKET[k.type] || "Frais")}</b>${k.commercant ? ` <span class="petit" style="display:inline">· ${esc(k.commercant)}</span>` : ""}${k.libelle ? `<span class="petit">${esc(k.libelle)}</span>` : ""}<span class="petit">${k.heure ? `Ticket de ${esc(k.heure)} · ` : ""}${k.prisLe ? `${k.prisSource === "import" ? "joint" : "photo"} le ${esc(dateHeure(k.prisLe))}` : ""}</span>${alertesTicket(k, { trajets, tickets, mois: note.mois }).map(a => `<span class="alerte">⚠️ ${esc(a)}</span>`).join("")}${ticketsSansTrajet(trajets, [k]).length ? (k.date ? `<button class="lien" data-trajet-du="${esc(k.date)}" style="margin-top:6px">➕ Déclarer le déplacement du ${esc(frCourt(k.date))}</button>` : `<span class="alerte">Date illisible : reprenez une photo plus nette.</span>`) : ""}`;
     const vign = src ? (k.lecture ? `<span class="vign"><img src="${src}" alt="Ticket"></span>` : `<img src="${src}" alt="Ticket" data-voir="${k.id}">`) : `<span class="ic">${ICONES_TICKET[k.type] || "🧾"}</span>`;
     return `<div class="item${k.lecture ? " lecture" : k.vientDetreLu ? " lu" : ""}">${vign}<div class="m">${contenu}${k.vientDetreLu ? `<span class="ia" style="color:var(--ok)">✓ Ticket lu</span>` : ""}</div>
-      ${k.ia ? `<span class="p">${esc(euros(k.montant))}</span>` : ""}${String(k.id).startsWith("tmp") ? "" : `<button class="x" data-sup-ticket="${k.id}" title="Supprimer">✕</button>`}</div>`;
+      ${traite(k) ? `<span class="p">${esc(euros(k.montant))}</span>` : ""}${String(k.id).startsWith("tmp") ? "" : `<button class="x" data-sup-ticket="${k.id}" title="Supprimer">✕</button>`}</div>`;
   }
 
   function rendreNote() {
@@ -377,8 +378,8 @@
     let jour = null;
     const liste = elements.map(e => { const tete = e.d !== jour ? `<div class="jour">${esc(e.d ? frJour(e.d) : "Date en cours de lecture")}</div>` : ""; jour = e.d; return tete + e.h; }).join("");
     const manquants = ticketsSansTrajet(trajets, tickets);
-    const pret = (trajets.length || tickets.length) && !tickets.some(k => k.lecture || !k.ia) && !manquants.length;
-    const attente = tickets.some(k => k.lecture) ? "Lecture des tickets en cours…" : tickets.some(k => !k.ia) ? "Un ticket n'a pas été lu" : manquants.length ? `Déplacement à déclarer pour ${manquants.length > 1 ? `${manquants.length} tickets` : "un ticket"}` : "";
+    const pret = (trajets.length || tickets.length) && !tickets.some(k => k.lecture || !traite(k)) && !manquants.length;
+    const attente = tickets.some(k => k.lecture) ? "Lecture des tickets en cours…" : tickets.some(k => !traite(k)) ? "Un ticket n'a pas été lu" : manquants.length ? `Déplacement à déclarer pour ${manquants.length > 1 ? `${manquants.length} tickets` : "un ticket"}` : "";
     app.innerHTML = `${entete()}
       <div class="barre"><button class="rond" id="b-ret" title="Mes notes">←</button><div class="t"><span class="badge brouillon">En cours</span>${note.test ? ` <span class="badge test">Essai</span>` : ""}<b>Note de ${esc(nomMois(note.mois))}</b></div></div>
       ${barreEtapes()}
@@ -409,6 +410,7 @@
       if (!confirm("Supprimer ce ticket ?")) return;
       try { await deleteDoc(doc(db, "notes-frais-tickets", b.dataset.supTicket)); tickets = tickets.filter(x => x.id !== b.dataset.supTicket); rendreNote(); } catch { alert("Suppression impossible."); }
     }));
+    document.querySelectorAll("[data-manuel]").forEach(b => b.addEventListener("click", () => { const k = tickets.find(x => x.id === b.dataset.manuel); if (k) feuilleManuelle(k); }));
     document.querySelectorAll("[data-relire]").forEach(b => b.addEventListener("click", () => { const k = tickets.find(x => x.id === b.dataset.relire); if (k) { k.lecture = true; k.iaErreur = ""; rendreNote(); lire(k); } }));
     document.querySelectorAll("[data-voir]").forEach(im => im.addEventListener("click", () => { const k = tickets.find(x => x.id === im.dataset.voir); if (k) feuille(`<img src="${imgSure(k.data)}" alt="" style="width:100%;border-radius:12px"><button class="btn2" data-fermer style="width:100%;margin-top:12px">Fermer</button>`); }));
   }
@@ -475,6 +477,33 @@
   }
 
   // ---------- Feuille : ajouter un ticket ----------
+  // Secours quand l'IA n'a pas pu lire : le salarié saisit le ticket, qui est marqué « saisi à la main » partout (écran, PDF, tuile admin).
+  function feuilleManuelle(k) {
+    const [a, m] = note.mois.split("-").map(Number);
+    const fin = new Date(a, m, 0).getDate();
+    const src = imgSure(k.data);
+    const f = feuille(`<h3>✍️ Saisir le ticket</h3><p class="petit" style="margin:0 0 12px">La lecture automatique n'a pas abouti. Recopiez le ticket : il sera signalé « saisi à la main » à votre manager, qui le comparera à la photo.</p>
+      ${src ? `<img src="${src}" alt="Ticket" style="width:100%;max-height:34vh;object-fit:contain;border-radius:12px;background:#f3f3f3;margin-bottom:12px">` : ""}
+      <form id="fm">
+        <label>Type de frais<select name="type">${Object.entries(TYPES_TICKET).map(([c, v]) => `<option value="${c}">${esc(v)}</option>`).join("")}</select></label>
+        <div class="deux"><label>Montant TTC (€)<input name="montant" inputmode="decimal" required placeholder="ex. 12,40"></label>
+        <label>Heure <small>(si indiquée)</small><input type="time" name="heure"></label></div>
+        <label>Date du ticket<input type="date" name="date" required min="${note.mois}-01" max="${note.mois}-${String(fin).padStart(2, "0")}"></label>
+        <label>Commerçant <small>(facultatif)</small><input name="commercant" maxlength="80" placeholder="ex. Total, Vinci Autoroutes"></label>
+        <button class="btn" type="submit" style="width:100%">Enregistrer le ticket</button>
+        <button class="btn2" type="button" data-fermer style="width:100%;margin-top:8px">Annuler</button>
+      </form>`);
+    f.el.querySelector("#fm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const d = new FormData(e.target);
+      const montant = Math.round(parseFloat(String(d.get("montant")).replace(",", ".").replace(/[^\d.]/g, "")) * 100) / 100;
+      if (!(montant > 0) || montant > 5000) { alert("Montant invalide."); return; }
+      const maj = { type: d.get("type"), montant, date: d.get("date"), heure: d.get("heure") || "", commercant: String(d.get("commercant") || "").trim().slice(0, 80), libelle: "", manuel: true, manuelLe: Date.now(), ia: false };
+      if (maj.heure && await verifierRegistre("t" + await empreinte(`${maj.type}|${maj.date}|${maj.heure}|${maj.montant.toFixed(2)}`))) maj.doublonAutre = true;
+      try { await updateDoc(doc(db, "notes-frais-tickets", k.id), maj); Object.assign(k, maj); f.fermer(); rendreNote(); }
+      catch { alert("Enregistrement impossible, réessayez."); }
+    });
+  }
   function feuilleTicket() {
     const f = feuille(`<h3>🧾 Ajouter un ticket</h3><p class="petit" style="margin:0">Péage, carburant, parking, repas… Plusieurs à la fois si besoin. L'IA lit le montant, la date et l'heure : rien à saisir.</p>
       <div class="choix">
