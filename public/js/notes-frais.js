@@ -263,7 +263,7 @@ export async function mountNotesFraisTableau(container) {
 // Supprimer un ticket libère aussi ses empreintes du registre des doublons (si elles viennent de ce salarié),
 // pour qu'un vrai ticket déposé ensuite ne soit pas signalé « déjà déposé » à cause d'un essai.
 export async function mountNotesFraisNettoyage(container) {
-  const st = container.__nett || (container.__nett = { qui: "", quoi: "tickets", filtre: "tous", sel: new Set() });
+  const st = container.__nett || (container.__nett = { qui: "", quoi: "notes", filtre: "tous", sel: new Set() });
   container.innerHTML = `<div class="hint">Chargement de tous les tickets…</div>`;
   let profils = [], tickets = [], trajets = [], notes = [];
   try {
@@ -291,7 +291,7 @@ export async function mountNotesFraisNettoyage(container) {
       <h3 style="margin:0 0 6px">🧹 Toutes les notes, tickets et déplacements</h3>
       <p class="hint" style="margin:0 0 10px">Réservé au Super Admin. Supprimer un ticket libère aussi son empreinte anti-doublon : un vrai ticket identique ne sera plus signalé à cause d'un essai.</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px">
-        <select id="nt-quoi"><option value="tickets" ${st.quoi === "tickets" ? "selected" : ""}>Tickets (${tickets.length})</option><option value="trajets" ${st.quoi === "trajets" ? "selected" : ""}>Déplacements (${trajets.length})</option><option value="notes" ${st.quoi === "notes" ? "selected" : ""}>Notes entières (${notes.length})</option></select>
+        <select id="nt-quoi"><option value="notes" ${st.quoi === "notes" ? "selected" : ""}>Notes entières (${notes.length})</option><option value="tickets" ${st.quoi === "tickets" ? "selected" : ""}>Tickets seuls (${tickets.length})</option><option value="trajets" ${st.quoi === "trajets" ? "selected" : ""}>Déplacements seuls (${trajets.length})</option></select>
         <select id="nt-qui"><option value="">Tous les salariés</option>${deposants.map(u => `<option value="${esc(u)}" ${st.qui === u ? "selected" : ""}>${esc(nom(u))}</option>`).join("")}</select>
         <select id="nt-filtre">${(st.quoi === "notes" ? [["tous", "Toutes les notes"], ["essai", "Notes d'essai"], ["brouillon", "Notes en cours"], ["cloturee", "Notes clôturées"]] : [["tous", "Toutes les notes"], ["essai", "Notes d'essai"], ["brouillon", "Notes en cours"], ["cloturee", "Notes clôturées"], ["orpheline", "Note supprimée"]]).map(([v, l]) => `<option value="${v}" ${st.filtre === v ? "selected" : ""}>${l}</option>`).join("")}</select>
       </div>
