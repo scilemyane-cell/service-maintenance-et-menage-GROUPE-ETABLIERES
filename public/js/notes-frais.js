@@ -7,7 +7,7 @@
 import { db } from "./firebase-init.js";
 import { collection, doc, setDoc, getDoc, updateDoc, deleteDoc, getDocs, onSnapshot, query, where, serverTimestamp } from "./firestore-compte.js";
 import { ouvrirMailPresta } from "./mail-presta.js";
-import { genererPdf, livrerPdf, totaux, euros, nomMois, nomPrenom, alertesTicket, TYPES_TICKET, ICONES_TICKET, STATUTS } from "./notes-frais-cg01.js";
+import { genererPdf, livrerPdf, totaux, euros, nomMois, nomPrenom, alertesTicket, empreinte, TYPES_TICKET, ICONES_TICKET, STATUTS } from "./notes-frais-cg01.js";
 
 // Tickets « déjà déposés par un autre salarié » sans nom (déposés avant la version 1299) : on retrouve l'autre dépôt
 // dans les tickets (même fichier, ou même type/date/heure/montant). Réservé à l'administrateur.
@@ -255,5 +255,88 @@ export async function mountNotesFraisTableau(container) {
     const csv = "\ufeff" + lignes.map(l => l.map(v => `"${String(v).replace(/"/g, '""')}"`).join(";")).join("\r\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     a.download = `Notes de frais ${tb.periode === "mois" ? tb.mois : tb.annee}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+  });
+}
+
+
+// =================== Super Admin : tous les tickets et déplacements, suppression en masse (nettoyage des essais) ===================
+// Supprimer un ticket libère aussi ses empreintes du registre des doublons (si elles viennent de ce salarié),
+// pour qu'un vrai ticket déposé ensuite ne soit pas signalé « déjà déposé » à cause d'un essai.
+export async function mountNotesFraisNettoyage(container) {
+  const st = container.__nett || (container.__nett = { qui: "", quoi: "tickets", filtre: "tous", sel: new Set() });
+  container.innerHTML = `<div class="hint">Chargement de tous les tickets…</div>`;
+  let profils = [], tickets = [], trajets = [], notes = [];
+  try {
+    const [p, k, t, n] = await Promise.all(["notes-frais-profils", "notes-frais-tickets", "notes-frais-trajets", "notes-frais-notes"].map(c => getDocs(collection(db, c))));
+    [profils, tickets, trajets, notes] = [p, k, t, n].map(r => r.docs.map(d => ({ id: d.id, ...d.data() })));
+  } catch (e) { container.innerHTML = `<div class="form-card" style="color:var(--red)">❌ ${esc(e.message)}</div>`; return; }
+  if (!document.contains(container)) return;
+  const nom = (uid) => nomPrenom(profils.find(x => x.uid === uid) || {}) || "(sans profil)";
+  const noteDe = (x) => notes.find(n => n.id === x.noteId);
+  const etat = (x) => { const n = noteDe(x); return !n ? "orpheline" : n.test ? "essai" : n.statut === "cloturee" ? "cloturee" : "brouillon"; };
+  const ETATS = { orpheline: "note supprimée", essai: "note d'essai", cloturee: "note clôturée", brouillon: "note en cours" };
+  const liste = (st.quoi === "tickets" ? tickets : trajets)
+    .filter(x => (!st.qui || x.uid === st.qui) && (st.filtre === "tous" || etat(x) === st.filtre))
+    .sort((a, b) => (b.creeLe || 0) - (a.creeLe || 0) || String(b.date).localeCompare(String(a.date)));
+  [...st.sel].forEach(id => { if (!liste.some(x => x.id === id)) st.sel.delete(id); });
+  const deposants = [...new Set([...tickets, ...trajets].map(x => x.uid))].sort((a, b) => nom(a).localeCompare(nom(b), "fr"));
+  const ligne = (x) => st.quoi === "tickets"
+    ? `${imgSure(x.data) ? `<img src="${imgSure(x.data)}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px">` : `<span style="font-size:22px">${ICONES_TICKET[x.type] || "🧾"}</span>`}<span><b>${esc(nom(x.uid))}</b> · ${esc(TYPES_TICKET[x.type] || "Frais")} · ${frDate(x.date)}${x.heure ? ` ${esc(x.heure)}` : ""} · <b>${euros(x.montant)}</b>${x.commercant ? ` · ${esc(x.commercant)}` : ""}<br><small class="hint">${esc(ETATS[etat(x)])}${noteDe(x) ? ` (${esc(nomMois(noteDe(x).mois))})` : ""}${x.creeLe ? ` · déposé le ${new Date(x.creeLe).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}${x.ia ? "" : x.manuel ? " · saisi à la main" : " · non lu"}</small></span>`
+    : `<span style="font-size:22px">${x.vehicule === "service" ? "🚐" : "🚗"}</span><span><b>${esc(nom(x.uid))}</b> · ${frDate(x.date)} · <b>${x.km} km</b> ${x.allerRetour ? "A/R" : "aller"}<br><small class="hint">${esc(x.depart?.label)} → ${esc(x.arrivee?.label)} · ${esc(ETATS[etat(x)])}</small></span>`;
+  const nbEssais = notes.filter(n => n.test).length;
+  container.innerHTML = `<div class="stack">
+    <div class="form-card">
+      <h3 style="margin:0 0 6px">🧹 Tous les tickets et déplacements</h3>
+      <p class="hint" style="margin:0 0 10px">Réservé au Super Admin. Supprimer un ticket libère aussi son empreinte anti-doublon : un vrai ticket identique ne sera plus signalé à cause d'un essai.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        <select id="nt-quoi"><option value="tickets" ${st.quoi === "tickets" ? "selected" : ""}>Tickets (${tickets.length})</option><option value="trajets" ${st.quoi === "trajets" ? "selected" : ""}>Déplacements (${trajets.length})</option></select>
+        <select id="nt-qui"><option value="">Tous les salariés</option>${deposants.map(u => `<option value="${esc(u)}" ${st.qui === u ? "selected" : ""}>${esc(nom(u))}</option>`).join("")}</select>
+        <select id="nt-filtre">${[["tous", "Toutes les notes"], ["essai", "Notes d'essai"], ["brouillon", "Notes en cours"], ["cloturee", "Notes clôturées"], ["orpheline", "Note supprimée"]].map(([v, l]) => `<option value="${v}" ${st.filtre === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+      </div>
+    </div>
+    <div class="form-card">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
+        <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="nt-tout" ${liste.length && st.sel.size === liste.length ? "checked" : ""}> Tout sélectionner (${liste.length})</label>
+        <button type="button" class="nav-btn" id="nt-sup" style="margin-left:auto;color:var(--red)" ${st.sel.size ? "" : "disabled"}>🗑 Supprimer la sélection (${st.sel.size})</button>
+      </div>
+      ${liste.length ? liste.map(x => `<label style="display:flex;gap:8px;align-items:center;border-top:1px solid var(--border);padding:6px 0;margin:0;font-weight:400"><input type="checkbox" data-sel="${esc(x.id)}" ${st.sel.has(x.id) ? "checked" : ""}>${ligne(x)}</label>`).join("") : `<p class="hint">Rien à afficher.</p>`}
+    </div>
+    ${nbEssais ? `<div class="form-card"><b>Notes d'essai : ${nbEssais}</b><p class="hint" style="margin:4px 0 8px">Supprime d'un coup toutes les notes faites avec un lien d'essai, avec leurs tickets et déplacements.</p><button type="button" class="nav-btn" id="nt-essais" style="color:var(--red)">🗑 Supprimer toutes les notes d'essai</button></div>` : ""}
+  </div>`;
+  const relancer = () => mountNotesFraisNettoyage(container);
+  container.querySelector("#nt-quoi").addEventListener("change", e => { st.quoi = e.target.value; st.sel.clear(); relancer(); });
+  container.querySelector("#nt-qui").addEventListener("change", e => { st.qui = e.target.value; st.sel.clear(); relancer(); });
+  container.querySelector("#nt-filtre").addEventListener("change", e => { st.filtre = e.target.value; st.sel.clear(); relancer(); });
+  container.querySelector("#nt-tout").addEventListener("change", e => { st.sel = new Set(e.target.checked ? liste.map(x => x.id) : []); relancer(); });
+  container.querySelectorAll("[data-sel]").forEach(c => c.addEventListener("change", () => { c.checked ? st.sel.add(c.dataset.sel) : st.sel.delete(c.dataset.sel); relancer(); }));
+  async function liberer(k) {
+    const cles = [];
+    if (k.empreinte) cles.push("f" + k.empreinte);
+    if (k.date && k.heure && k.montant) cles.push("t" + await empreinte(`${k.type}|${k.date}|${k.heure}|${Number(k.montant).toFixed(2)}`));
+    for (const c of cles) { try { const r = await getDoc(doc(db, "notes-frais-empreintes", c)); if (r.exists() && r.data().uid === k.uid) await deleteDoc(r.ref); } catch { } }
+  }
+  async function supprimer(ids, coll) {
+    let ok = 0;
+    for (const id of ids) {
+      try { if (coll === "notes-frais-tickets") { const k = tickets.find(x => x.id === id); if (k) await liberer(k); } await deleteDoc(doc(db, coll, id)); ok++; } catch (e) { console.warn(e); }
+    }
+    return ok;
+  }
+  container.querySelector("#nt-sup").addEventListener("click", async (e) => {
+    const n = st.sel.size; if (!n) return;
+    if (!confirm(`Supprimer définitivement ${n} ${st.quoi === "tickets" ? "ticket(s)" : "déplacement(s)"} ? Impossible d'annuler.`)) return;
+    e.target.disabled = true; e.target.textContent = "Suppression…";
+    const ok = await supprimer([...st.sel], st.quoi === "tickets" ? "notes-frais-tickets" : "notes-frais-trajets");
+    st.sel.clear(); if (ok < n) alert(`${n - ok} élément(s) n'ont pas pu être supprimés.`); relancer();
+  });
+  container.querySelector("#nt-essais")?.addEventListener("click", async (e) => {
+    const ess = notes.filter(n => n.test);
+    const tk = tickets.filter(x => ess.some(n => n.id === x.noteId)), tr = trajets.filter(x => ess.some(n => n.id === x.noteId));
+    if (!confirm(`Supprimer définitivement ${ess.length} note(s) d'essai, ${tk.length} ticket(s) et ${tr.length} déplacement(s) ? Impossible d'annuler.`)) return;
+    e.target.disabled = true; e.target.textContent = "Suppression…";
+    await supprimer(tk.map(x => x.id), "notes-frais-tickets");
+    await supprimer(tr.map(x => x.id), "notes-frais-trajets");
+    await supprimer(ess.map(x => x.id), "notes-frais-notes");
+    relancer();
   });
 }

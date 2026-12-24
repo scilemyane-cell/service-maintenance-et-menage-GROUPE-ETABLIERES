@@ -143,6 +143,7 @@
   const mountNotesFraisTableau = aLaDemande(charger_notes_frais, "mountNotesFraisTableau");
   const mountNotesFraisRecues = aLaDemande(charger_notes_frais, "mountNotesFraisRecues");
   const mountNotesFraisParametres = aLaDemande(charger_notes_frais, "mountNotesFraisParametres");
+  const mountNotesFraisNettoyage = aLaDemande(charger_notes_frais, "mountNotesFraisNettoyage");
   // SSIAP360 : appli de formation SSIAP / SST, affichée dans l'appli (même connexion).
   const mountSsiap360 = (c, u) => {
     window.__smmRole = u?.role || null;
@@ -670,6 +671,7 @@
           { id: "tableau", label: "Tableau de bord", icon: "📊", roles: ADMIN_ONLY, mount: mountNotesFraisTableau },
           { id: "recues", label: "Notes reçues", icon: "🧾", roles: ADMIN_ONLY, mount: mountNotesFraisRecues },
           { id: "parametres", label: "Paramètres", icon: "⚙️", roles: ADMIN_ONLY, mount: mountNotesFraisParametres },
+          { id: "nettoyage", label: "Tous les tickets", icon: "🧹", roles: SUPER_ADMIN_ONLY, mount: mountNotesFraisNettoyage },
         ],
       },
       {
