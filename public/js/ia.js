@@ -426,8 +426,9 @@ Pour CHAQUE ticket visible sur l'image, donne :
 N'invente rien : un champ illisible reste vide (montant 0).
 Réponds UNIQUEMENT par un tableau JSON, sans Markdown. Exemple : [{"type":"peage","montant":4.6,"date":"2026-12-03","heure":"08:42","commercant":"Vinci Autoroutes","libelle":"Péage A87 La Roche-sur-Yon"}]` }, { inlineData: { data: b64, mimeType: mime } }], {
     // Tickets : modèles stables d'abord (les plus récents étaient saturés), 20 s max chacun.
-    delai: 20000, cleMemo: "etablieres-ia-modele-ticket", passages: 1,
-    modeles: ["gemini-3.5-flash", "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-3.5-flash-lite"],
+    // Modèles « Lite » d'abord : 2 à 3 fois plus rapides, suffisants pour lire un ticket de caisse ; 12 s max chacun.
+    delai: 12000, cleMemo: "etablieres-ia-modele-ticket-v2", passages: 1,
+    modeles: ["gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-flash-latest"],
   });
   const m = t.match(/\[[\s\S]*\]/) || t.match(/\{[\s\S]*\}/);
   let r; try { r = JSON.parse(m ? m[0] : t); } catch { throw new Error("Réponse de l'IA illisible"); }
