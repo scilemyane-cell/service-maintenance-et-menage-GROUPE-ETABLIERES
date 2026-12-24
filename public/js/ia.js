@@ -53,17 +53,18 @@ async function modele() {
 // est déjà prête quand on clique sur ✨.
 export function prechargerIA() { modele().catch(() => {}); }
 
-export async function genererTexte(prompt, { rapide = false, delai = 15000 } = {}) {
+export async function genererTexte(prompt, { rapide = false, delai = 15000, modeles = null, cleMemo = null, passages = 2 } = {}) {
   const { ai, getGenerativeModel } = await modele();
   let derniereErreur = null;
   const essais = [], erreurs = {};
-  const dejaBon = rapide ? modeleRapideQuiMarche : modeleQuiMarche;
-  const base = rapide ? [...MODELES_RAPIDES, ...MODELES] : MODELES;
+  // Liste de modèles propre à un usage (ex. lecture de tickets), avec son propre « modèle qui marche » mémorisé.
+  const dejaBon = modeles ? memo0(cleMemo) : rapide ? modeleRapideQuiMarche : modeleQuiMarche;
+  const base = modeles || (rapide ? [...MODELES_RAPIDES, ...MODELES] : MODELES);
   const ordre = dejaBon ? [dejaBon, ...base.filter(m => m !== dejaBon)] : [...new Set(base)];
   if (sansThinking) ordre.__sansThinking = true;
   // 2 passages : un modèle momentanément surchargé (500/503/429) ou absent
   // (404) → on essaie le suivant ; on repasse une fois après une pause.
-  for (let passage = 0; passage < 2; passage++) {
+  for (let passage = 0; passage < passages; passage++) {
     for (let k = 0; k < ordre.length; k++) {
       const nom = ordre[k];
       try {
@@ -78,7 +79,8 @@ export async function genererTexte(prompt, { rapide = false, delai = 15000 } = {
         const fin = r.response.candidates?.[0]?.finishReason;
         if (fin && /MAX_TOKENS/i.test(String(fin))) { erreurs[nom] = "réponse coupée (MAX_TOKENS)"; continue; }
         if (t && t.trim()) {
-          if (rapide) { modeleRapideQuiMarche = nom; try { localStorage.setItem("etablieres-ia-modele-rapide", nom); } catch {} }
+          if (modeles) { try { if (cleMemo) localStorage.setItem(cleMemo, nom); } catch {} }
+          else if (rapide) { modeleRapideQuiMarche = nom; try { localStorage.setItem("etablieres-ia-modele-rapide", nom); } catch {} }
           else { modeleQuiMarche = nom; try { localStorage.setItem("etablieres-ia-modele", nom); } catch {} }
           return t.trim();
         }
@@ -95,7 +97,7 @@ export async function genererTexte(prompt, { rapide = false, delai = 15000 } = {
         if (!passager && !absent) { passage = 2; break; } // autre erreur : inutile d'insister
       }
     }
-    if (passage < 1) await new Promise(r => setTimeout(r, 4000));
+    if (passage < passages - 1) await new Promise(r => setTimeout(r, 4000));
   }
   const msg = String(derniereErreur?.message || derniereErreur || "Réponse vide");
   let conseil = "";
@@ -422,7 +424,11 @@ Pour CHAQUE ticket visible sur l'image, donne :
 - "commercant" : enseigne ou société (ex. "Vinci Autoroutes", "TotalEnergies")
 - "libelle" : description courte utile (ex. "Péage A83 Nantes → Sainte-Hermine", "Gazole 32,5 L")
 N'invente rien : un champ illisible reste vide (montant 0).
-Réponds UNIQUEMENT par un tableau JSON, sans Markdown. Exemple : [{"type":"peage","montant":4.6,"date":"2026-12-03","heure":"08:42","commercant":"Vinci Autoroutes","libelle":"Péage A87 La Roche-sur-Yon"}]` }, { inlineData: { data: b64, mimeType: mime } }], { delai: 45000 });
+Réponds UNIQUEMENT par un tableau JSON, sans Markdown. Exemple : [{"type":"peage","montant":4.6,"date":"2026-12-03","heure":"08:42","commercant":"Vinci Autoroutes","libelle":"Péage A87 La Roche-sur-Yon"}]` }, { inlineData: { data: b64, mimeType: mime } }], {
+    // Tickets : modèles stables d'abord (les plus récents étaient saturés), 20 s max chacun.
+    delai: 20000, cleMemo: "etablieres-ia-modele-ticket", passages: 1,
+    modeles: ["gemini-3.5-flash", "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-3.5-flash-lite"],
+  });
   const m = t.match(/\[[\s\S]*\]/) || t.match(/\{[\s\S]*\}/);
   let r; try { r = JSON.parse(m ? m[0] : t); } catch { throw new Error("Réponse de l'IA illisible"); }
   const TYPES = ["peage", "carburant", "parking", "repas", "hotel", "transport", "autre"];
