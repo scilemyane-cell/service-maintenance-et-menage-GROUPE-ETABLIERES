@@ -9,6 +9,22 @@ import { collection, doc, setDoc, getDoc, updateDoc, deleteDoc, getDocs, onSnaps
 import { ouvrirMailPresta } from "./mail-presta.js";
 import { genererPdf, livrerPdf, totaux, euros, nomMois, nomPrenom, alertesTicket, TYPES_TICKET, ICONES_TICKET, STATUTS } from "./notes-frais-cg01.js";
 
+// Tickets « déjà déposés par un autre salarié » sans nom (déposés avant la version 1299) : on retrouve l'autre dépôt
+// dans les tickets (même fichier, ou même type/date/heure/montant). Réservé à l'administrateur.
+async function retrouverAutresDeposants(tickets) {
+  const manque = (tickets || []).filter(k => k.doublonAutre && !k.doublonAutreUid);
+  await Promise.all(manque.map(async (k) => {
+    try {
+      let autres = [];
+      if (k.empreinte) autres = (await getDocs(query(collection(db, "notes-frais-tickets"), where("empreinte", "==", k.empreinte)))).docs.map(d => ({ id: d.id, ...d.data() }));
+      if (!autres.some(x => x.uid !== k.uid) && k.date) autres = (await getDocs(query(collection(db, "notes-frais-tickets"), where("date", "==", k.date)))).docs.map(d => ({ id: d.id, ...d.data() }))
+        .filter(x => x.type === k.type && Math.abs((x.montant || 0) - (k.montant || 0)) < 0.005 && (!k.heure || !x.heure || x.heure === k.heure));
+      const a = autres.filter(x => x.uid !== k.uid && x.id !== k.id).sort((x, y) => (x.creeLe || 0) - (y.creeLe || 0))[0];
+      if (a) { k.doublonAutreUid = a.uid; k.doublonAutreLe = a.creeLe || a.jointLe || 0; }
+    } catch { }
+  }));
+}
+
 const LIENS = "liens-notefrais";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const urlLien = (t) => `${location.origin}/nf/${t}`;
@@ -126,6 +142,7 @@ export async function mountNotesFraisRecues(container) {
     tickets = k.docs.map(d => ({ id: d.id, ...d.data() }));
     notes = n.docs.map(d => ({ id: d.id, ...d.data() }));
   } catch (e) { container.innerHTML = `<div class="form-card" style="color:var(--red)">❌ ${esc(e.message)}<br><small>Règles Firestore « notes de frais » à publier.</small></div>`; return; }
+  await retrouverAutresDeposants(tickets);
   if (!document.contains(container)) return;
   const prof = (uid) => profils.find(x => x.uid === uid) || {};
   const lignes = notes.map(n => { const tr = trajets.filter(x => x.noteId === n.id), tk = tickets.filter(x => x.noteId === n.id); return { n, p: prof(n.uid), tr, tk, t: n.statut === "cloturee" ? n : totaux(tr, tk) }; })
@@ -201,6 +218,7 @@ export async function mountNotesFraisTableau(container) {
     profils = p.docs.map(d => ({ id: d.id, ...d.data() }));
     if (tb.periode === "mois") { const k = await getDocs(query(collection(db, "notes-frais-tickets"), where("mois", "==", tb.mois))); tickets = k.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => notes.some(n => n.id === x.noteId)); }
   } catch (e) { container.innerHTML = `<div class="form-card" style="color:var(--red)">❌ ${esc(e.message)}</div>`; return; }
+  await retrouverAutresDeposants(tickets);
   if (!document.contains(container)) return;
   const som = (l, k) => Math.round(l.reduce((s, x) => s + (Number(x[k]) || 0), 0) * 100) / 100;
   const asso = (x) => String(x.profil?.association || x.association || "—").toUpperCase();
